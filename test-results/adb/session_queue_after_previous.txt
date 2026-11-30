@@ -1,0 +1,119 @@
+﻿MEDIA SESSION SERVICE (dumpsys media_session)
+
+12 sessions listeners.
+Global priority session is com.android.server.telecom/HeadsetMediaButton/1 (userId=0)
+  HeadsetMediaButton com.android.server.telecom/HeadsetMediaButton/1 (userId=0)
+    ownerPid=3348, ownerUid=1000, userId=0
+    package=com.android.server.telecom
+    launchIntent=null
+    mediaButtonReceiver=null
+    active=false
+    flags=65537
+    rating type=0
+    controllers: 0
+    state=null
+    audioAttrs=AudioAttributes: usage=USAGE_VOICE_COMMUNICATION content=CONTENT_TYPE_SPEECH flags=0x800 tags= bundle=null
+    volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+    metadata: null
+    queueTitle=null, size=0
+User Records:
+Record for full_user=0, profile_user=999
+  Volume key long-press listener: null
+  Volume key long-press listener package: 
+  Media key listener: null
+  Media key listener package: 
+  OnMediaKeyEventDispatchedListener: added 0 listener(s)
+  OnMediaKeyEventSessionChangedListener: added 1 listener(s)
+    from com.android.bluetooth
+  Last MediaButtonReceiver: MBR {pi=PendingIntent{d007593: PendingIntentRecord{fb709d0 cn.toside.music.nativeapp broadcastIntent}}, componentName=ComponentInfo{cn.toside.music.nativeapp/androidx.media.session.MediaButtonReceiver}, type=1, pkg=cn.toside.music.nativeapp}
+  Media button session is cn.toside.music.nativeapp/AuroraMusicPlayback/416 (userId=0)
+  Sessions Stack - have 5 sessions:
+    AuroraMusicPlayback cn.toside.music.nativeapp/AuroraMusicPlayback/416 (userId=0)
+      ownerPid=24307, ownerUid=10512, userId=0
+      package=cn.toside.music.nativeapp
+      launchIntent=null
+      mediaButtonReceiver=MBR {pi=PendingIntent{d007593: PendingIntentRecord{fb709d0 cn.toside.music.nativeapp broadcastIntent}}, componentName=ComponentInfo{cn.toside.music.nativeapp/androidx.media.session.MediaButtonReceiver}, type=1, pkg=cn.toside.music.nativeapp}
+      active=true
+      flags=3
+      rating type=0
+      controllers: 14
+      state=PlaybackState {state=PLAYING(3), position=1661, buffered position=0, speed=1.0, updated=397235766, actions=816, custom actions=[], active item id=-1, error=null}
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: size=4, description=娴烽様澶╃┖ (Live)-鏃跺厜闊充箰浼? G.E.M.閭撶传妫? null
+      queueTitle=null, size=0
+    HeadsetControlPlayAdapter.Session tv.danmaku.bili/HeadsetControlPlayAdapter.Session/413 (userId=0)
+      ownerPid=3728, ownerUid=10322, userId=0
+      package=tv.danmaku.bili
+      launchIntent=null
+      mediaButtonReceiver=MBR {pi=PendingIntent{74e9ac3: PendingIntentRecord{5717f40 tv.danmaku.bili broadcastIntent}}, componentName=null, type=0, pkg=tv.danmaku.bili}
+      active=true
+      flags=3
+      rating type=0
+      controllers: 7
+      state=PlaybackState {state=PAUSED(2), position=1735667, buffered position=0, speed=1.0, updated=391591083, actions=823, custom actions=[Action:mName='like, mIcon=2131235832, mExtras=null, Action:mName='close, mIcon=2131235826, mExtras=null], active item id=-1, error=null}
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: size=9, description=鍖堝ゴ銆佺獊鍘ャ€侀矞鍗?..杩欎簺娓哥墽姘戞棌浠庡摢鏉ョ殑鉂撳張閮藉幓鍝簡鉂? 鑷姩杩炴挱(1/41), null
+      queueTitle=null, size=0
+    TrackPlayer cn.toside.music.mobile/TrackPlayer/396 (userId=0)
+      ownerPid=1946, ownerUid=10526, userId=0
+      package=cn.toside.music.mobile
+      launchIntent=null
+      mediaButtonReceiver=MBR {pi=PendingIntent{8be0c0d: PendingIntentRecord{fa547c2 cn.toside.music.mobile broadcastIntent}}, componentName=ComponentInfo{cn.toside.music.mobile/androidx.media.session.MediaButtonReceiver}, type=1, pkg=cn.toside.music.mobile}
+      active=true
+      flags=7
+      rating type=0
+      controllers: 6
+      state=PlaybackState {state=PAUSED(2), position=193780, buffered position=260437, speed=1.0, updated=379413922, actions=311, custom actions=[], active item id=-1, error=null}
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: size=8, description=濮愬鎴戠瓑浣? 璁搁, 鏃犻挓琛ㄧ兢宀?
+      queueTitle=null, size=0
+    Audio com.dragon.read/Audio/329 (userId=0)
+      ownerPid=27141, ownerUid=10309, userId=0
+      package=com.dragon.read
+      launchIntent=null
+      mediaButtonReceiver=MBR {pi=PendingIntent{f1987: PendingIntentRecord{59f30b4 com.dragon.read broadcastIntent}}, componentName=null, type=0, pkg=com.dragon.read}
+      active=true
+      flags=3
+      rating type=0
+      controllers: 4
+      state=null
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: null
+      queueTitle=null, size=0
+    MediaSessionManager com.dragon.read/MediaSessionManager/330 (userId=0)
+      ownerPid=27141, ownerUid=10309, userId=0
+      package=com.dragon.read
+      launchIntent=null
+      mediaButtonReceiver=null
+      active=true
+      flags=3
+      rating type=0
+      controllers: 4
+      state=null
+      audioAttrs=AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_UNKNOWN flags=0x800 tags= bundle=null
+      volumeType=LOCAL, controlType=ABSOLUTE, max=0, current=0, volumeControlId=null
+      metadata: null
+      queueTitle=null, size=0
+Record for full_user=10
+  Volume key long-press listener: null
+  Volume key long-press listener package: 
+  Media key listener: null
+  Media key listener package: 
+  OnMediaKeyEventDispatchedListener: added 0 listener(s)
+  OnMediaKeyEventSessionChangedListener: added 0 listener(s)
+  Last MediaButtonReceiver: null
+  Media button session is null
+  Sessions Stack - have 0 sessions:
+Audio playback (lastly played comes first)
+  uid=10512 packages=cn.toside.music.nativeapp 
+  uid=10323 packages=com.ss.android.ugc.aweme 
+Media session config:
+  media_button_receiver_fgs_allowlist_duration_ms: [cur: 10000, def: 10000]
+  media_session_calback_fgs_allowlist_duration_ms: [cur: 10000, def: 10000]
+  media_session_callback_fgs_while_in_use_temp_allow_duration_ms: [cur: 10000, def: 10000]
+  media_session_temp_user_engaged_duration_ms: [cur: 600000, def: 600000]
+
