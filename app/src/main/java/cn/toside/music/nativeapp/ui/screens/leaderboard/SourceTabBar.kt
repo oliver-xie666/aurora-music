@@ -30,13 +30,14 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 fun SourceTabBar(
     selectedSource: SourceType,
     onSourceSelected: (SourceType) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp)
 ) {
     val sources = listOf(SourceType.KW, SourceType.KG, SourceType.TX, SourceType.WY, SourceType.MG)
 
     LazyRow(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(sources) { source ->

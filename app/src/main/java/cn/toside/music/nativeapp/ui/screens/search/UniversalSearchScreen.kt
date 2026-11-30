@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,9 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
-import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
+import cn.toside.music.nativeapp.ui.screens.leaderboard.SourceTabBar
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
@@ -63,12 +61,6 @@ fun UniversalSearchScreen(
 ) {
     val uiState by playbackViewModel.uiState.collectAsState()
     var query by remember { mutableStateOf(uiState.searchQuery) }
-
-    // Only expose providers backed by the current native search adapters.
-    val filterSources = listOf(
-        SourceType.KW to "酷我 (KW)",
-        SourceType.WY to "网易 (WY)"
-    )
 
     val hotTags = listOf("海阔天空", "晴天", "七里香", "夜曲", "红豆", "千千阙歌", "光辉岁月", "纯音乐")
 
@@ -98,35 +90,18 @@ fun UniversalSearchScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Multi-source Filter Tabs
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(filterSources) { (source, label) ->
-                val isSelected = source == uiState.selectedSource
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.cardBackground)
-                        .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(14.dp))
-                        .clickable {
-                            playbackViewModel.onIntent(PlaybackIntent.SwitchSource(source))
-                            if (query.isNotBlank()) {
-                                playbackViewModel.onIntent(PlaybackIntent.PerformSearch(query))
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) Color.Black else AuroraTheme.colors.textSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    )
+        // Platform tabs match the discovery page.
+        SourceTabBar(
+            selectedSource = uiState.selectedSource,
+            onSourceSelected = { source ->
+                playbackViewModel.onIntent(PlaybackIntent.SwitchSource(source))
+                if (query.isNotBlank()) {
+                    playbackViewModel.onIntent(PlaybackIntent.PerformSearch(query))
                 }
-            }
-        }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+        )
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -174,7 +149,7 @@ fun UniversalSearchScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "输入歌曲、歌手或专辑名，按回车开始搜索\n当前支持酷我、网易云两个平台", 
+                                text = "输入歌曲、歌手或专辑名，按回车开始搜索\n当前支持酷我、酷狗、QQ音乐、网易云、咪咕五个平台", 
                                 color = AuroraTheme.colors.textSecondary,
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center,
