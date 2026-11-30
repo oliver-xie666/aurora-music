@@ -1,0 +1,1312 @@
+﻿--------- beginning of main
+11-30 20:56:48.549  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.1,cct:5602.7,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8068.1,R:4461.5,G:2917.9,B:1441.4Cali C:3523.3,R:2122.3,G:1208.3,B:565.8 
+11-30 20:56:48.651  4132  4132 I adbd    : in ShellService: input tap 405 2282
+11-30 20:56:48.673  6093  6269 D HyperComm_TelephonyMonitor: onSignalStrengthsChanged[0]: SignalStrength:{mCdma=invalid,mGsm=invalid,mWcdma=invalid,mTdscdma=invalid,mLte=invalid,mNr=CellSignalStrengthNr:{ csiRsrp = 2147483647 csiRsrq = 2147483647 csiCqiTableIndex = 2147483647 csiCqiReport = [] ssRsrp = -108 ssRsrq = -11 ssSinr = 10 miuiLevel = 3 mOptimizedLevel = 3 level = 1 parametersUseForLevel = 0 timingAdvance = 2147483647 },primary=CellSignalStrengthNr,mNrAsPrimaryInNrNsa=false}
+11-30 20:56:48.673  6093  6269 I SceneObserver: notify event: EVENT_SIGNAL_STRENGTHS_CHANGED
+11-30 20:56:48.677  6190  7190 D ServiceStateMonitor: handleMessage=8
+11-30 20:56:48.678  6190  7138 D ElevatorModeController: EVENT_SIGNAL_STRENGTH_CHANGED mIsInElevator = false mIsPoorSignalElevator = false mIsWifiConnected = true
+11-30 20:56:48.678  6190  7106 D NetworkSpeedTracker: updateSignalInfo nrRsrp= -108,nrSnr= 10,phoneId= 0
+11-30 20:56:48.678  6190  7104 D NetworkMetricsController: info[0]= phoneId=0,Status=true,BearerAlloc=1,Plmn=0,UpLayerInd=0,Dcnr=0,NrConfigType=1,NrIconType=1,EndcStatus=false,Snr=10,Rsrp=-108
+11-30 20:56:48.678  6190  7101 D NetworkMetricsController: updateSignalInfo nrRsrp= -108,nrSnr= 10,phoneId= 0
+11-30 20:56:48.678  6190  7104 D ServiceStateMonitor: info[0]= phoneId=0,Status=true,BearerAlloc=1,Plmn=0,UpLayerInd=0,Dcnr=0,NrConfigType=1,NrIconType=1,EndcStatus=false,Snr=10,Rsrp=-108
+11-30 20:56:48.678  6190  7123 D HighSpeedTrainModeController: msg.what = 10
+11-30 20:56:48.680 13097 13097 D NA-WeakNetworkDetector: skip: data roaming off
+11-30 20:56:48.680  6190  7127 D MiuiTelephonyDFS: msg.what = 2
+11-30 20:56:48.680  6190  7127 D MiuiTelephonyDFS: getVoiceRat = 20
+11-30 20:56:48.680  6190  7127 D MiuiTelephonyDFS: getRsrp = -102
+11-30 20:56:48.680  6190  7127 D MiuiTelephonyDFS: getVoiceRat = 20
+11-30 20:56:48.680  6190  7127 D MiuiTelephonyDFS: getSnr = 13
+11-30 20:56:48.680  6190  7127 D MiuiTelephonyDFS: msg.what = 3
+11-30 20:56:48.681  6190  7179 D SelfStudyController: handleMessage msg.what is 1035
+11-30 20:56:48.681  6190  6190 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+11-30 20:56:48.681  6190  7190 D ServiceStateMonitor: handleMessage=9
+11-30 20:56:48.681  6190  7126 E CountableHandler: Pending message count is over 200, drop message.msg.what = 105 handler = Handler (com.android.phone.statistics.utils.ModemHydraStat$ModemHydraHandler) {c1f1339}
+11-30 20:56:48.681  6190  7126 I MiuiPhoneUtils: getOperatorNumeric phone:0 numeric:46001
+11-30 20:56:48.683  6190  7106 D NetworkSpeedTracker: isWeakSignal rat=20,rst=true
+11-30 20:56:48.714  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:48.714  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:48.714  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:48.715  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:48.716  2653 14415 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:48.716  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+--------- beginning of system
+11-30 20:56:48.727  3348  7113 W MIUIInput: Input motion event injection from package: null action ACTION_DOWN
+11-30 20:56:48.728  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x0, deviceId=-1, 208003445, channel '23f9111 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity'
+11-30 20:56:48.729  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x0, deviceId=-1, 208003445, channel '[Gesture Monitor] WMShell'
+11-30 20:56:48.729  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x0, deviceId=-1, 208003445, channel '[Gesture Monitor] miui-gesture'
+11-30 20:56:48.730  3348  3394 I MiuiSplitInputMethodImpl: Skip onPointerDownOutsideFocusLocked
+11-30 20:56:48.730 16830 16830 I MIUIInput: [MotionEvent] ViewRootImpl windowName 'cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity', { action=ACTION_DOWN, id[0]=0, pointerCount=1, eventTime=208003445, downTime=208003445, phoneEventTime=1796043408727 } moveCount:0
+11-30 20:56:48.731  3348  3394 I MiuiSplitInputMethodImpl: Skip onPointerDownOutsideFocusLocked
+11-30 20:56:48.731  6288  6476 D MiuiFreeformModeGestureHandler: start handle MotionEvents:(405.0,2282.0)
+11-30 20:56:48.731  3348  3394 I MiuiSplitInputMethodImpl: Skip onPointerDownOutsideFocusLocked
+11-30 20:56:48.731  6288  6476 D MiuiFreeformModeGestureHandler: handleMotionEvents mActiveMiuiFreeformTask null x: 405.0 y: 2282.0 current miuiFreeformModeTaskInfo: 
+11-30 20:56:48.731 16830 16830 D VRI[MainActivity]: getMiuiFreeformStackInfo mTmpFrames.miuiFreeFormStackInfo: null
+11-30 20:56:48.731  6288  6476 D MultiTaskingTaskRepository: getTopFullscreenTaskInfo: taskId=3630 windowingMode=1 isVisible=true isTopActivityTransparent=false
+11-30 20:56:48.731  6288  6476 D MiuiDecorationRootViewHost: isTouchedInTopCaption: taskId = 3630, tempViewHost = null
+11-30 20:56:48.731  6288  6476 D MiuiDecorationDot: isTouchedInTopCaption: taskId = 3630, mMulWinSwitchVIewHost is not ready for layout
+11-30 20:56:48.731  6288  6476 D MulWinSwitchEventHandler: dispatchToFullOrSplitDecorationDot: touchedTaskId=-1
+11-30 20:56:48.731  6288  6476 D MulWinSwitchEventHandler: handleReceivedMotionEvent: mTouchedBottomTaskId=-1
+11-30 20:56:48.732  2964  2964 D MI-SF   : isTpIdleScene ,mAverageFrameRate is 0, 0 
+11-30 20:56:48.732  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:48.732  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:48.732  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:48.732  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=120.00 Hz, modePtr={id=3, vsyncRate=120.00 Hz, peakRefreshRate=120.00 Hz}}, emitEvent=true, force=false}
+11-30 20:56:48.732  2964  2964 E DisplayModeController: setDesiredMode : Idle status skip setActiveMode, isDdicIdleMode: 1
+11-30 20:56:48.733  2964  2964 D RefreshRateSelector: Touch Boost
+11-30 20:56:48.733  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:48.733  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:48.733  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:48.734  3348  5522 D SchedBoost: handleSceneBoost type: 17, active :true
+11-30 20:56:48.734  3348  5522 I ProcessManager: getRenderThreadTidByPid, caller=3348
+11-30 20:56:48.735  3348  5522 D SchedBoostThread: thread tid=16830, priority is set to 1
+11-30 20:56:48.736  3348  5522 D SchedBoostThread: thread tid=18988, priority is set to 1
+11-30 20:56:48.737 12357 12357 D STM     : send() action=0 source=4098 rawX=405.0 rawY=2282.0
+11-30 20:56:48.738 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.SystemTouchMsg
+11-30 20:56:48.738 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:48.738 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.RawSystemTouchMsg
+11-30 20:56:48.738 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:48.739  3348  7113 W MIUIInput: Input motion event injection from package: null action ACTION_UP
+11-30 20:56:48.740  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x1, deviceId=-1, 208003445, channel '23f9111 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity'
+11-30 20:56:48.740  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x1, deviceId=-1, 208003445, channel '[Gesture Monitor] WMShell'
+11-30 20:56:48.740  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x1, deviceId=-1, 208003445, channel '[Gesture Monitor] miui-gesture'
+11-30 20:56:48.740 16830 16830 I MIUIInput: [MotionEvent] ViewRootImpl windowName 'cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity', { action=ACTION_UP, id[0]=0, pointerCount=1, eventTime=208003445, downTime=208003445, phoneEventTime=1796043408727 } moveCount:0
+11-30 20:56:48.743 12357 12357 D STM     : send() action=1 source=4098 rawX=405.0 rawY=2282.0
+11-30 20:56:48.743 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.SystemTouchMsg
+11-30 20:56:48.743 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:48.743 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.RawSystemTouchMsg
+11-30 20:56:48.743 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:48.746  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.7,cct:5526.9,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8074.4,R:4445.5,G:2913.2,B:1435.4Cali C:3523.3,R:2122.3,G:1208.3,B:565.8 
+11-30 20:56:48.748  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.2,cct:5595.5,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8074.4,R:4460.9,G:2919.0,B:1441.9Cali C:3523.3,R:2122.3,G:1208.3,B:565.8 
+11-30 20:56:48.749  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 3, WxH 1440x3200, fps 120
+11-30 20:56:48.750  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:48.750  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:48.750  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 6 to 3
+11-30 20:56:48.750  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:auto, timing_fps: 120, sf_fps: 120
+11-30 20:56:48.757  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 120
+11-30 20:56:48.766  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:48.766  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:48.767  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:48.767  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:48.768  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:48.839  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:48.842  2964  2964 D MI-SF   : setIdleFps choose FPS:60, mode:20711936 mode_group 24644096
+11-30 20:56:48.842  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=60.00 Hz, modePtr={id=6, vsyncRate=60.00 Hz, peakRefreshRate=60.00 Hz}}, emitEvent=false, force=false}
+11-30 20:56:48.845  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 6, WxH 1440x3200, fps 60
+11-30 20:56:48.846  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:48.846  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:48.847  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 3 to 6
+11-30 20:56:48.847  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:idle, timing_fps: 60, sf_fps: 60
+11-30 20:56:48.854  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 60
+11-30 20:56:48.888  3935  4295 W chromium: [WARNING:cookie_manager.cc(548)] SetCanonicalCookie for incognitoMojoCookieManager
+11-30 20:56:48.902  3348  5390 D MiuiWifiCommonBase: band: 1, compensate: 0
+11-30 20:56:48.907  6190  6990 E PhoneAdapter: get ntnphones failed, exception: java.lang.IllegalStateException: not support satellite!
+11-30 20:56:48.908  3348  5417 D AmlWifiScoreReportInjector: isMobileDataSignalPoor cellNrSignalRsrp = -108
+11-30 20:56:48.913  3348  5417 D MiuiNM  : tcp fail rate reach: 100
+11-30 20:56:48.913  3348  5417 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.sendBroadcast:1280 android.content.ContextWrapper.sendBroadcast:522 com.android.server.wifi.MiuiNetworkMonitor.sendBroadcastForNetwork:846 com.android.server.wifi.MiuiNetworkMonitor.notifyNetworkWarning:754 com.android.server.wifi.MiuiNetworkMonitor.evaluateNetworkQoE:666 
+11-30 20:56:48.929  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:48.951  3348  5472 D PolicyMaker: fg uid=10378
+11-30 20:56:48.951  3348  5472 D PolicyMaker: HasForegroundService pkgName=com.teslamotors.tesla uid:10378
+11-30 20:56:48.951  3348  5472 D PolicyMaker: uid =10378 pkg=com.teslamotors.tesla reason=fgservice
+11-30 20:56:49.004  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 1
+11-30 20:56:49.004  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:49.004  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:49.005  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:49.016  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:49.032  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:49.032  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:49.033  4034  4065 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:49.033  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:49.046  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 0, ret is 0
+11-30 20:56:49.054 16204 16640 D JavaheapMonitor: Java heap used=12M max=256M, proc: com.miui.powerkeeper
+11-30 20:56:49.055 16204 16640 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:49.085  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:49.109  2964  2964 D RefreshRateSelector: Touch Boost
+11-30 20:56:49.109  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:49.109  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:49.109  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:49.109  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=120.00 Hz, modePtr={id=3, vsyncRate=120.00 Hz, peakRefreshRate=120.00 Hz}}, emitEvent=true, force=false}
+11-30 20:56:49.109  2964  2964 E DisplayModeController: setDesiredMode : Idle status skip setActiveMode, isDdicIdleMode: 1
+11-30 20:56:49.111  3348  7113 D PerfShielderService: cn.toside.music.nativeapp|cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity|153|207959780625094|131|2|4
+11-30 20:56:49.111 12095 29809 W MiuiPerfServiceClient: interceptAndQueuing:16830|cn.toside.music.nativeapp|153|131|207959780625094|Slow handle animation|4
+11-30 20:56:49.113  2964  2964 D RefreshRateSelector: Touch Boost
+11-30 20:56:49.113  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:49.113  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:49.113  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:49.113  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 3, WxH 1440x3200, fps 120
+11-30 20:56:49.115  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:49.115  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:49.115  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 6 to 3
+11-30 20:56:49.115  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:auto, timing_fps: 120, sf_fps: 120
+11-30 20:56:49.116  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:49.123  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 120
+11-30 20:56:49.132  2964  2964 D RefreshRateSelector: Touch Boost
+11-30 20:56:49.132  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:49.132  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:49.132  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:49.135 16830 16830 I Choreographer: Skipped 42 frames!  The application may be doing too much work on its main thread.
+11-30 20:56:49.151 16830 16830 W BpBinder: Large outgoing transaction of 27512 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:49.217  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:49.218  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:49.218  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:49.219  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:49.234  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:49.237  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:49.240  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:49.240  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:49.241  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:49.241  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:49.273 19563 19910 D JavaheapMonitor: Java heap used=13M max=256M, proc: com.xiaomi.joyose
+11-30 20:56:49.273 19563 19910 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:49.276  3348  5472 D ActionExecute: setPkgData uid = 10331 time=8000
+11-30 20:56:49.282  3348  7124 D FileUtils: Rounded bytes from 15896363008 to 16000000000
+11-30 20:56:49.286  3348  7746 I NetworkAccelerateSwitchService: EVENT_RSSI_POLL. mRssiPoll=true
+11-30 20:56:49.286  3348  7746 I NetworkAccelerateSwitchService: checkWifiRssiAndLinkSpeed rssi:32
+11-30 20:56:49.286  3348  7746 I NetworkAccelerateSwitchService: checkWifiRssiAndLinkSpeed mWifiFastFade:false mWifiFastFadeAdjustThreshold:false
+11-30 20:56:49.286  3348  7746 I NetworkAccelerateSwitchService: getAverageWifiRssi:32
+11-30 20:56:49.287  3348  7746 D NetworkAccelerateSwitchService: checkIntervalModeChange mMovementState:false mIntervalMode:0 mIsBadLinkLayerQoE:false mBadLinkLayerQoETimes = 0
+11-30 20:56:49.326 16830 16830 W BpBinder: Large outgoing transaction of 27512 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:49.398 16830 16830 W BpBinder: Large outgoing transaction of 27512 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:49.417  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:49.419  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:49.419  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:49.420  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:49.433  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:49.439  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:49.440  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:49.440  4034  5616 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:49.440  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:49.448  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 20, ret is 0
+11-30 20:56:49.449  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: updateAutoPenatly() 161: recovery auto penatly gamefps 20.000000, measured fps is 17.500000, gap is 2.500000 
+11-30 20:56:49.460  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:49.510   756  4586 D JavaheapMonitor: Java heap used=2M max=256M, proc: com.milink.service:core
+11-30 20:56:49.510   756  4586 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:49.524  2606 12759 D vendor.qti.bluetooth@1.1-wake_lock: Acquire wakelock is acquired 
+11-30 20:56:49.528 12613 12774 V ScanController: onScanResult() - eventType=0x1b, addressType=1, address=XX:XX:XX:XX:B7:8A, primaryPhy=1, secondaryPhy=0, advertisingSid=0xff, txPower=127, rssi=-56, periodicAdvInt=0x0, originalAddress=4B:B1:FE:B0:B7:8A
+11-30 20:56:49.528 12613 12774 V ScanController: Skipping client: permission=true matches=false
+11-30 20:56:49.529 12613 12774 V ScanController: Skipping client: permission=true matches=false
+11-30 20:56:49.530 12613 12774 V ScanController: Skipping client: permission=true matches=false
+11-30 20:56:49.541 16830 16830 W BpBinder: Large outgoing transaction of 27068 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:49.617 16830 16830 W BpBinder: Large outgoing transaction of 27068 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:49.623  4132  4132 I adbd    : in ShellService: input tap 985 735
+11-30 20:56:49.624  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:49.624  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:49.624  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:49.625  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:49.647  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:49.648  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:49.648  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:49.648  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:49.682  3348  7124 W MIUIInput: Input motion event injection from package: null action ACTION_DOWN
+11-30 20:56:49.684  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x0, deviceId=-1, 208004400, channel '23f9111 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity'
+11-30 20:56:49.684  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x0, deviceId=-1, 208004400, channel '[Gesture Monitor] WMShell'
+11-30 20:56:49.684  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x0, deviceId=-1, 208004400, channel '[Gesture Monitor] miui-gesture'
+11-30 20:56:49.685  6288  6476 D MiuiFreeformModeGestureHandler: start handle MotionEvents:(985.0,735.0)
+11-30 20:56:49.685  6288  6476 D MiuiFreeformModeGestureHandler: handleMotionEvents mActiveMiuiFreeformTask null x: 985.0 y: 735.0 current miuiFreeformModeTaskInfo: 
+11-30 20:56:49.685  3348  3394 I MiuiSplitInputMethodImpl: Skip onPointerDownOutsideFocusLocked
+11-30 20:56:49.685 16830 16830 I MIUIInput: [MotionEvent] ViewRootImpl windowName 'cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity', { action=ACTION_DOWN, id[0]=0, pointerCount=1, eventTime=208004400, downTime=208004400, phoneEventTime=1796043409682 } moveCount:0
+11-30 20:56:49.685  6288  6476 D MultiTaskingTaskRepository: getTopFullscreenTaskInfo: taskId=3630 windowingMode=1 isVisible=true isTopActivityTransparent=false
+11-30 20:56:49.685  6288  6476 D MiuiDecorationRootViewHost: isTouchedInTopCaption: taskId = 3630, tempViewHost = null
+11-30 20:56:49.685  6288  6476 D MiuiDecorationDot: isTouchedInTopCaption: taskId = 3630, mMulWinSwitchVIewHost is not ready for layout
+11-30 20:56:49.685  6288  6476 D MulWinSwitchEventHandler: dispatchToFullOrSplitDecorationDot: touchedTaskId=-1
+11-30 20:56:49.685  6288  6476 D MulWinSwitchEventHandler: handleReceivedMotionEvent: mTouchedBottomTaskId=-1
+11-30 20:56:49.685 16830 16830 D VRI[MainActivity]: getMiuiFreeformStackInfo mTmpFrames.miuiFreeFormStackInfo: null
+11-30 20:56:49.685  3348  3394 I MiuiSplitInputMethodImpl: Skip onPointerDownOutsideFocusLocked
+11-30 20:56:49.685  3348  5522 D SchedBoost: handleSceneBoost type: 17, active :true
+11-30 20:56:49.685  3348  5522 I ProcessManager: getRenderThreadTidByPid, caller=3348
+11-30 20:56:49.685  3348  5522 W SchedBoostThread: handleThreadSched, mode: 17 for tid: 16830 is still work
+11-30 20:56:49.685  3348  5522 W SchedBoostThread: handleThreadSched, mode: 17 for tid: 18988 is still work
+11-30 20:56:49.686  3348  3394 I MiuiSplitInputMethodImpl: Skip onPointerDownOutsideFocusLocked
+11-30 20:56:49.689 12357 12357 D STM     : send() action=0 source=4098 rawX=985.0 rawY=735.0
+11-30 20:56:49.689 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.SystemTouchMsg
+11-30 20:56:49.689 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:49.689 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.RawSystemTouchMsg
+11-30 20:56:49.689 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:49.691  3348  7113 D FileUtils: Rounded bytes from 15896363008 to 16000000000
+11-30 20:56:49.692  3935  4219 D MemorySizeMonitor: Current memory: 118258KB, ratio: 0%, total: 15523792KB
+11-30 20:56:49.692  3935  4219 W MemorySizeMonitor: Memory threshold exceeded continuously! duration=1799934ms
+11-30 20:56:49.692  3935  4219 D MemorySizeMonitor: Skip report due to report interval (54996ms < 60000ms)
+11-30 20:56:49.705  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:49.706  3348  7124 W MIUIInput: Input motion event injection from package: null action ACTION_UP
+11-30 20:56:49.707  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x1, deviceId=-1, 208004400, channel '23f9111 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity'
+11-30 20:56:49.707  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x1, deviceId=-1, 208004400, channel '[Gesture Monitor] WMShell'
+11-30 20:56:49.707  3348  5236 I MIUIInput: [MotionEvent] publisher action=0x1, deviceId=-1, 208004400, channel '[Gesture Monitor] miui-gesture'
+11-30 20:56:49.707 16830 16830 I MIUIInput: [MotionEvent] ViewRootImpl windowName 'cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity', { action=ACTION_UP, id[0]=0, pointerCount=1, eventTime=208004400, downTime=208004400, phoneEventTime=1796043409682 } moveCount:0
+11-30 20:56:49.710  3348  7113 D PerfShielderService: cn.toside.music.nativeapp|cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity|357|208003827059869|357|2|1
+11-30 20:56:49.711 16830 16830 I AURORA_PLAYBACK: 鈻?playAt: index=0, song='娴烽様澶╃┖ (Live)-鏃跺厜闊充箰浼? (321946135), source='kw'
+11-30 20:56:49.711 12095 29809 W MiuiPerfServiceClient: interceptAndQueuing:16830|cn.toside.music.nativeapp|357|357|208003827059869|Slow handle animation|1
+11-30 20:56:49.712 12357 12357 D STM     : send() action=1 source=4098 rawX=985.0 rawY=735.0
+11-30 20:56:49.712 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.SystemTouchMsg
+11-30 20:56:49.712 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:49.712 12357 12357 D EventBus: No subscribers registered for event class com.xiaomi.xms.event.msg.RawSystemTouchMsg
+11-30 20:56:49.712 12357 12357 D EventBus: No subscribers registered for event class zi.h
+11-30 20:56:49.717  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:49.716  2606 12744 D vendor.qti.bluetooth@1.1-wake_lock: Release wakelock is released 
+11-30 20:56:49.718  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:49.734  3348  5522 D SchedBoostThread: thread tid=16830, priority is set to -10
+11-30 20:56:49.736  3348  5522 D SchedBoostThread: thread tid=18988, priority is set to -10
+11-30 20:56:49.781  3348  3427 D AurogonBandwidthController: skinTemperature:30.335
+11-30 20:56:49.788  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:49.817  6722  6722 W PushService: [T2] [XMPushService] onStart action = com.xiaomi.mipush.CLEAR_NOTIFICATION, chid = null, pkg = com.tencent.mobileqq|com.tencent.mobileqq
+11-30 20:56:49.824  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:49.825  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:49.825  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:49.825  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:49.840  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:49.847  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:49.847  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:49.848  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:49.848  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:49.850  3348  5364 I MiuiNetworkPolicy: bandwidth: 0 KB/s, Max bandwidth: 4311 KB/s
+11-30 20:56:49.851  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 90, ret is 0
+11-30 20:56:49.901  2765  3915 D SRE     : sensorCallback mDisplayId = 0 dataCallback value=<  93.0000,   0.0000,   0.0000>,time=395594559380362, sensor=5, temperature(K)=   0.0000
+11-30 20:56:49.902  2765  3915 D SRE     : sensorCallback mDisplayId = 0 dataCallback value=<  93.0000,   0.0000,   0.0000>,time=395594560685049, sensor=5, temperature(K)=   0.0000
+11-30 20:56:49.935  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:49.942 11952 12111 D JavaheapMonitor: Java heap used=7M max=512M, proc: com.android.providers.media.module
+11-30 20:56:49.943 11952 12111 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:50.034  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:50.035  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:50.035  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:50.036  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:50.049  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:50.055  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:50.056  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:50.057  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:50.057  4034  4065 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:50.147  3935  4579 D JavaheapMonitor: Java heap used=10M max=512M, proc: com.android.browser
+11-30 20:56:50.147  3935  4579 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:50.160  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:50.241  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:50.243  3348  3406 D JavaheapMonitor: Java heap used=273M max=512M, proc: system_server
+11-30 20:56:50.243  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:50.243  3348  3406 V JavaheapMonitor: Check java heap usage finished! Next check delay: 60000
+11-30 20:56:50.243  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:50.244  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:50.257  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:50.263  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:50.264  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:50.264  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:50.268  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:50.344  8131  8220 D QLM-Service: check_headroom_zone: Timer EVT, Temp: 34535
+11-30 20:56:50.378  3348  7113 W ActivityManagerServiceImpl: Sending non-protected broadcast com.modemenhance.ACTION_MODEMWIFI_RSSI_POLL from system 6190:com.android.phone/1001 pkg com.android.phone. Callers=
+11-30 20:56:50.384  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:50.385  6190  6190 D SlaveWifiManager: getWifiSlaveConnectionInfo
+11-30 20:56:50.448  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:50.451  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:50.451  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:50.452  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:50.465  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:50.471  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:50.472  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:50.473  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:50.473  4034  4065 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:50.584  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:50.656  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 120, ret is 0
+11-30 20:56:50.661  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 69999 us
+11-30 20:56:50.690  2964  2964 D MI-SF   : setIdleFps choose FPS:60, mode:20711936 mode_group 24644096
+11-30 20:56:50.690  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=60.00 Hz, modePtr={id=6, vsyncRate=60.00 Hz, peakRefreshRate=60.00 Hz}}, emitEvent=false, force=false}
+11-30 20:56:50.697  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 6, WxH 1440x3200, fps 60
+11-30 20:56:50.699  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:50.699  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:50.700  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 3 to 6
+11-30 20:56:50.700  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:idle, timing_fps: 60, sf_fps: 60
+11-30 20:56:50.702  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:50.703  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:50.703  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:50.704  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:50.707  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 60
+11-30 20:56:50.754  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:50.755  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:50.755  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:50.755  4034  4065 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:50.809  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:50.886  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 1
+11-30 20:56:50.887  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:50.887  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:50.888  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:50.905  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:50.915 23485 24044 D JavaheapMonitor: Java heap used=6M max=512M, proc: com.xiaomi.aicr:coreService
+11-30 20:56:50.916 23485 24044 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:50.921  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:50.921  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:50.921  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:50.921  4034  5616 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:50.975  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 69999 us
+11-30 20:56:51.059  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 120, ret is 0
+11-30 20:56:51.148  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.9,cct:5534.7,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8063.7,R:4454.1,G:2928.1,B:1434.1Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:51.151  6288  6288 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:51.153  6288  6288 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:51.153  6288  6288 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:51.169  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:51.170  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:51.171  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:51.171  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:51.172  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:51.172  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:51.220  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:51.221  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:51.221  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:51.221  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:51.273  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:51.462  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 120, ret is 0
+11-30 20:56:51.603 12613 12731 D JavaheapMonitor: Java heap used=8M max=256M, proc: com.android.bluetooth
+11-30 20:56:51.603 12613 12731 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:51.784  3348  3427 D AurogonBandwidthController: skinTemperature:30.335
+11-30 20:56:51.865  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 120, ret is 0
+11-30 20:56:51.918  3348  5390 D MiuiWifiCommonBase: band: 1, compensate: 0
+11-30 20:56:51.931  6190  7200 E PhoneAdapter: get ntnphones failed, exception: java.lang.IllegalStateException: not support satellite!
+11-30 20:56:51.935  3348  5417 D AmlWifiScoreReportInjector: isMobileDataSignalPoor cellNrSignalRsrp = -108
+11-30 20:56:51.943  3348  5417 D MiuiNM  : tcp fail rate reach: 100
+11-30 20:56:52.049 13555 25466 D JavaheapMonitor: Java heap used=14M max=256M, proc: com.xiaomi.metoknlp
+11-30 20:56:52.049 13555 25466 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:52.066 13987 17458 W lyra-mdns-core: _deal_timeout query _lyra-mdns._udp.local[0C] timeout!
+11-30 20:56:52.207  6158 10188 D JavaheapMonitor: Java heap used=12M max=256M, proc: vendor.qti.frameworks.utils
+11-30 20:56:52.207  6158 10188 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:52.290  3348  7746 I NetworkAccelerateSwitchService: EVENT_RSSI_POLL. mRssiPoll=true
+11-30 20:56:52.290  3348  7746 I NetworkAccelerateSwitchService: checkWifiRssiAndLinkSpeed rssi:32
+11-30 20:56:52.290  3348  7746 I NetworkAccelerateSwitchService: checkWifiRssiAndLinkSpeed mWifiFastFade:false mWifiFastFadeAdjustThreshold:false
+11-30 20:56:52.290  3348  7746 I NetworkAccelerateSwitchService: getAverageWifiRssi:32
+11-30 20:56:52.291  3348  7746 D NetworkAccelerateSwitchService: checkIntervalModeChange mMovementState:false mIntervalMode:0 mIsBadLinkLayerQoE:false mBadLinkLayerQoETimes = 0
+11-30 20:56:52.444 16830 19043 I SourceRepository: Resolved direct KW MP3 stream: https://kw-bj.kuwo.cn/4f653b867d86a8c7c4af829a015fc66b/6b0d7294/nf/resource/n2/2/4/1896594197.mp3
+11-30 20:56:52.446 16830 16830 I AURORA_PLAYBACK: 鉁?Stream URL resolved: https://kw-bj.kuwo.cn/4f653b867d86a8c7c4af829a015fc66b/6b0d7294/nf/resource/n2/2/4/1896594197.mp3
+11-30 20:56:52.451 16830 16830 I AURORA_PLAYER: 鈻?Starting playback for audio stream: https://kw-bj.kuwo.cn/4f653b867d86a8c7c4af829a015fc66b/6b0d7294/nf/resource/n2/2/4/1896594197.mp3
+11-30 20:56:52.458 16830 16830 D AudioSystem: onNewServiceWithAdapter: media.audio_flinger service obtained 0xb40000785946f450
+11-30 20:56:52.460  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.460  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.461  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.462  2920  4833 D AudioFlinger: updateWakeLockUids_l AudioOut_15 uids:
+11-30 20:56:52.462  2920  4830 D AudioFlinger: updateWakeLockUids_l AudioOut_D uids:
+11-30 20:56:52.462  2920  4854 D AudioFlinger: updateWakeLockUids_l AudioOut_1D uids:
+11-30 20:56:52.475  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.476  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.476  2920  4857 D AudioFlinger: updateWakeLockUids_l AudioOut_25 uids:
+11-30 20:56:52.476  2920  4868 D AudioFlinger: updateWakeLockUids_l AudioOut_45 uids:
+11-30 20:56:52.477  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.477  2920  6766 V audio_utils::mutex: mutex_impl: audio_mutex initialized: ret:0  order:21
+11-30 20:56:52.477  2920  4875 D AudioFlinger: updateWakeLockUids_l AudioOut_55 uids:
+11-30 20:56:52.477  2920 31833 D AudioFlinger: updateWakeLockUids_l AudioOut_C1D uids:
+11-30 20:56:52.477 16830 16830 D AudioSystem: getService: checking for service media.audio_flinger: 0xb40000792946c850
+11-30 20:56:52.482 16830 16830 V MediaHTTPService: MediaHTTPService(android.media.MediaHTTPService@b6aa8c2): Cookies: null
+11-30 20:56:52.484 12613 12811 W BtAudioPlaybackCallback: onPlaybackConfigChanged() count: 13
+11-30 20:56:52.485 12613 12811 W BtAudioPlaybackCallback: handleMessage: MSG_EXECUTE_FUNC
+11-30 20:56:52.486 12613 12813 W BtAudioPlaybackCallback: onPlaybackConfigChanged() count: 13
+11-30 20:56:52.486 12613 12835 W BtAudioPlaybackCallback: onPlaybackConfigChanged() count: 13
+11-30 20:56:52.486 12613 12813 W BtAudioPlaybackCallback: handleMessage: MSG_EXECUTE_FUNC
+11-30 20:56:52.486 12613 12835 W BtAudioPlaybackCallback: handleMessage: MSG_EXECUTE_FUNC
+11-30 20:56:52.486 12613 12835 D MediaPlayerList: package uid: 10323 usage: 1
+11-30 20:56:52.486 12613 12813 D MediaPlayerList: package uid: 10323 usage: 1
+11-30 20:56:52.486  7319 13542 D plgin_MiuiAudioSwitchCoreManager: receive msg = 111
+11-30 20:56:52.486  7319 13542 D plgin_MiuiAudioPlaybackManager: activePlayerState before, uid = ,10323 pid = , 1463 startedCount = ,1 stopedCount = ,1 usages=%s[1]
+11-30 20:56:52.486  7319 13542 D plgin_MiuiAudioPlaybackManager: activePlayerState mCurrentFocusUid=10323
+11-30 20:56:52.487  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256621
+11-30 20:56:52.487  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256621
+11-30 20:56:52.487  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256621
+11-30 20:56:52.487  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256621
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.488  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256622
+11-30 20:56:52.489  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256623
+11-30 20:56:52.489  7319 13542 D plgin_MiuiAudioPlaybackManager: currentTime - mLossAudioFocusTime  3256623
+11-30 20:56:52.489  7319 13542 D plgin_MiuiAudioPlaybackManager: isGameMode = false
+11-30 20:56:52.489  7319 13542 D plgin_MiuiAudioPlaybackManager: other app play
+11-30 20:56:52.489  7319 13542 D plgin_MiuiAudioPlaybackManager: activePlayerState after,, uid=10323, pid=1463, startedCount=1, stopedCount=1, usages=[1]
+11-30 20:56:52.491  3789 10777 D NuPlayerDriver: NuPlayerDriver(0xb4000072e47a2f90) created, clientPid(16830)
+11-30 20:56:52.493   981   981 I hwservicemanager: getTransport: Cannot find entry android.hardware.media.omx@1.0::IOmx/default in either framework or device VINTF manifest.
+11-30 20:56:52.493  3789 10777 D MediaPlayerService: OMX service is not available
+11-30 20:56:52.547  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.7,cct:5633.2,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8052.9,R:4451.8,G:2915.6,B:1441.2Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:52.593  2713  6747 I StatsHandler: [avcD_22] Stats: Pending(0) i/p-done(0) Works: Q: 41026/Done 41027|Work-Rate: Q(0.0/s Avg=0.2/s) Done(0.000/s Avg=0.197/s)| Stream: 30.00fps 51.0Mbps
+11-30 20:56:52.593  2713  6747 I StatsHandler: [avcD_22] Mem-usage:  [In-1D: 65 bufs 438.750 MB] [1D-17: 47 bufs 0.734 MB] [2D-18: 31 bufs 124.121 MB] | Total: 563.605 MB
+11-30 20:56:52.593  2713  6747 I StatsHandler: [av1D_907] Stats: Pending(0) i/p-done(0) Works: Q: 51530/Done 77969|Work-Rate: Q(0.0/s Avg=8.6/s) Done(0.000/s Avg=13.002/s)| Stream: 30.02fps 13.4Kbps
+11-30 20:56:52.593  2713  6747 I StatsHandler: [av1D_907] Mem-usage:  [In-1D: 10 bufs 84.375 MB] [1D-1627: 38 bufs 0.594 MB] [2D-1628: 22 bufs 67.547 MB] | Total: 152.516 MB
+11-30 20:56:52.614 16830 18946 V MediaHTTPService: makeHTTPConnection: CookieManager created: java.net.CookieManager@3e126d3
+11-30 20:56:52.614 16830 18946 V MediaHTTPService: makeHTTPConnection(android.media.MediaHTTPService@b6aa8c2): cookieHandler: java.net.CookieManager@3e126d3 Cookies: null
+11-30 20:56:52.623  3789 20012 D HTTPBase: [0xb400007374762870] HTTPBase
+11-30 20:56:52.623  3789 20012 D MediaHTTP: [0xb400007374762870] MediaHTTP
+11-30 20:56:52.628  3789 20012 D GenericSource: [0xb400007214765ff0] onPrepareAsync mDisconnected 0 mHttpSource 0xb400007374762870
+11-30 20:56:52.628  3789 20012 D MediaHTTP: [0xb400007374762870] connect +
+11-30 20:56:52.629  3789 20012 D MediaHTTP: [0xb400007374762870] connect success 1 -
+11-30 20:56:52.629  3789 20012 D MediaHTTP: [0xb400007374762870] getMIMEType+
+11-30 20:56:52.685  2964  2964 D MI-SF   : setIdleFps choose FPS:60, mode:20711936 mode_group 24644096
+11-30 20:56:52.748  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.1,cct:5559.8,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8039.5,R:4444.1,G:2914.8,B:1431.9Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:52.787  4132  4132 I adbd    : in ShellService: screencap -p /sdcard/aurora_playback.png
+11-30 20:56:52.790  3789 20012 D MediaHTTP: [0xb400007374762870] getMIMEType-: mimeType audio/mpeg
+11-30 20:56:52.791  3789 20012 D NuCachedSource2: [0xb400007374760090] NuCachedSource2 mName +
+11-30 20:56:52.791  3789 20012 D NuCachedSource2: [0xb400007374760090] NuCachedSource2 mName -
+11-30 20:56:52.832 16830 18946 D MediaHTTPConnection: getSize
+11-30 20:56:52.837  3789 20020 I NuCachedSource2: new range: offset= 3955899
+11-30 20:56:52.852  3348  5364 I MiuiNetworkPolicy: bandwidth: 0 KB/s, Max bandwidth: 4311 KB/s
+11-30 20:56:52.870 20021 20021 W libc    : Access denied finding property "persist.vendor.audio.cpupror.schedDy"
+11-30 20:56:52.866 20021 20021 W screencap: type=1400 audit(0.0:215446): avc:  denied  { read } for  name="u:object_r:vendor_audio_prop:s0" dev="tmpfs" ino=464 scontext=u:r:shell:s0 tcontext=u:object_r:vendor_audio_prop:s0 tclass=file permissive=0
+11-30 20:56:52.884 20021 20021 W screencap: Thread Pool max thread count is 0. Cannot cache binder as linkToDeath cannot be implemented. serviceName: SurfaceFlingerAIDL
+11-30 20:56:52.885 20021 20021 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-30 20:56:52.885 20021 20021 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-30 20:56:52.885  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerNames:(no_layer_names), blurRadius:0, scale:(1.000000,1.000000), blends:(no_color_mode)
+11-30 20:56:52.885  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity#56010
+11-30 20:56:52.885  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:StatusBar#125
+11-30 20:56:52.885  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:NavigationBar0#124
+11-30 20:56:52.885  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:GestureStubHome#79
+11-30 20:56:52.886  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:GestureStubLeft#74
+11-30 20:56:52.886  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:GestureStubRight#76
+11-30 20:56:52.886  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:RoundCornerTop#114
+11-30 20:56:52.886  2964  2964 I SurfaceFlinger: SF-MICapture: mode:0, layerName:RoundCornerBottom#117
+11-30 20:56:52.891  2964  3060 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:52.897  2614 32605 I sensors-hal: handle_sns_client_event:76, healthy_use_of_mobile_event: ts=395597559099476, -1.000000, -1.000000, -1.000000, -1.000000, 1.000000, -1.000000, 0.000000, -1.000000, -1.000000, -1.000000, 93.000000, 1.000000, 1.000000, 2.000000, 2.000000, 1.000000
+11-30 20:56:52.898 23038 23136 D MST_VisualSensorManager: onSensorChanged:-1.0, -1.0, -1.0, -1.0, 1.0, -1.0, 0.0, -1.0, -1.0, -1.0, 93.0, 1.0, 1.0, 2.0, 2.0, 1.0 at 395597559099476
+11-30 20:56:52.924 20021 20028 I AdrenoUtils: <ReadGpuID:357>: Reading chip ID through GSL
+11-30 20:56:52.918 20021 20021 W screencap: type=1400 audit(0.0:215447): avc:  denied  { read } for  name="libubwcp.so" dev="dm-14" ino=11193081 scontext=u:r:shell:s0 tcontext=u:object_r:vendor_file:s0 tclass=file permissive=0
+11-30 20:56:52.928 11952 15756 W MediaProvider: isAppCloneUserPair for user 0: false
+11-30 20:56:52.948  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.2,cct:5616.4,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8020.2,R:4438.1,G:2905.4,B:1433.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:52.949  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.7,cct:5558.6,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8026.5,R:4447.2,G:2911.4,B:1429.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:53.065  3348  3427 D AurogonBandwidthController: skinTemperature:30.164
+11-30 20:56:53.069   654   733 I dist:vtcamera:PhoneTemperatureReader: onEvent: null
+11-30 20:56:53.070  3348  3427 D AurogonBandwidthController: skinTemperature:30.164
+11-30 20:56:53.071   654  1555 I dist:vtcamera:PhoneTemperatureReader: read-temp:30164
+11-30 20:56:53.071   654  1555 D dist:vtcamera:PhoneTemperatureNotifier: tempV=30164, highTemperature state=false
+11-30 20:56:53.072  3348  3406 I ThermalObserver: Temperature control has been released.
+11-30 20:56:53.117 12370 24667 D JavaheapMonitor: Java heap used=17M max=256M, proc: com.qualcomm.location
+11-30 20:56:53.117 12370 24667 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:53.123  3348  5090 I ActivityManager: Broadcasting: Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///... flg=0x400000 }
+11-30 20:56:53.124  3348  5090 I ActivityManager: Enqueued broadcast Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///... flg=0x400000 }: 0
+11-30 20:56:53.127 11952 11952 I MediaProvider: receive action = android.intent.action.MEDIA_SCANNER_SCAN_FILE schemeSpecificPart = ///sdcard/aurora_playback.png
+11-30 20:56:53.128  3348  5090 W JobInfo : Job 'com.android.providers.media.module/com.android.providers.media.MediaService#-300' has a deadline with no functional constraints. The deadline won't improve job execution latency. Consider removing the deadline.
+11-30 20:56:53.129  3348  5090 D JobScheduler.SSRU: canAfford: usr=0 pkg=com.android.providers.media.module canAfford = true jobStatus = JobStatus{fa538a #u0a266/-300 com.android.providers.media.module/com.android.providers.media.MediaService u=0 s=10266 TIME=none:-1ms satisfied:0x43600000 unsatisfied:0x8000000}
+11-30 20:56:53.129  3348  5090 D JobScheduler.SSRU: canAfford: usr=0 pkg=com.android.providers.media.module canAfford = true jobStatus = JobStatus{fa538a #u0a266/-300 com.android.providers.media.module/com.android.providers.media.MediaService u=0 s=10266 TIME=none:-1ms READY}
+11-30 20:56:53.130  3348  5090 D JobScheduler.SSRU: canAfford: usr=0 pkg=com.android.providers.media.module canAfford = true jobStatus = JobStatus{fa538a #u0a266/-300 com.android.providers.media.module/com.android.providers.media.MediaService u=0 s=10266 TIME=none:-2ms READY}
+11-30 20:56:53.133  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: bindService is called for service : com.android.providers.media.module/com.android.providers.media.MediaService and for client system
+11-30 20:56:53.133  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: total connections for service : com.android.providers.media.module/com.android.providers.media.MediaServiceare :1
+11-30 20:56:53.133  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: total connections for client : systemare :31
+11-30 20:56:53.134  3348  5090 D BatteryStatsManagerStub: notifyEvent for resId=256 used 0ms
+11-30 20:56:53.134  3348  5509 I whetstone.activity: processNotifyEvent1 resId = 256, bundle = Bundle[{startTime=395597797, sourcePkg=com.android.providers.media.module, sourceUid=10266, status=1, jobId=-300, batteryName=com.android.providers.media.module/com.android.providers.media.MediaService, elapsedRealtime=395597797}]
+11-30 20:56:53.137 11952 12644 I MediaProvider: Begin Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///... flg=0x1400010 cmp=com.android.providers.media.module/com.android.providers.media.MediaService }
+11-30 20:56:53.138  7319 10192 D JavaheapMonitor: Java heap used=9M max=256M, proc: com.xiaomi.bluetooth
+11-30 20:56:53.138  7319 10192 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:53.138 16204 23186 I EventMonitor: notifyEvent resId=256
+11-30 20:56:53.142 20021 20021 I screencap: hook_module_exit libgui_unisoc_utils.so over, handle:0x0
+11-30 20:56:53.143  3348  3381 I ActivityManager: Broadcast completed: result=0
+11-30 20:56:53.152 11952 12644 I MediaProvider: End Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///... flg=0x1400010 cmp=com.android.providers.media.module/com.android.providers.media.MediaService }
+11-30 20:56:53.154  3348  5509 I whetstone.activity: processNotifyEvent1 resId = 256, bundle = Bundle[{startTime=395597816, sourcePkg=com.android.providers.media.module, sourceUid=10266, status=0, jobId=-300, batteryName=com.android.providers.media.module/com.android.providers.media.MediaService, elapsedRealtime=395597816}]
+11-30 20:56:53.154  3348  7124 D BatteryStatsManagerStub: notifyEvent for resId=256 used 1ms
+11-30 20:56:53.155  3348  7124 I ActivityManager: unbindService com.android.server.am.ActiveServices@60a0ea9 conn=android.app.LoadedApk$ServiceDispatcher$InnerConnection@6c5cdfb callingPid=3348 callers: com.android.server.job.JobServiceContext.handleFinishedLocked:1412 com.android.server.job.JobServiceContext.doCallbackLocked:1288 com.android.server.job.JobServiceContext.doDequeueWork:938 com.android.server.job.JobServiceContext$JobCallback.dequeueWork:305 android.app.job.IJobCallback$Stub.onTransact:289 android.os.Binder.execTransactInternal:1428 android.os.Binder.execTransact:1372 <bottom of call stack> <bottom of call stack> <bottom of call stack> 
+11-30 20:56:53.156 16204 23186 I EventMonitor: notifyEvent resId=256
+11-30 20:56:53.156  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: unbindService is called for service : com.android.providers.media.module/com.android.providers.media.MediaService and for client system
+11-30 20:56:53.156  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: size of service connections for service: com.android.providers.media.module/com.android.providers.media.MediaServiceafter removal is 0
+11-30 20:56:53.157  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: size of client connections for client: systemafter removal is 30
+11-30 20:56:53.157  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: destroyService is called for service : com.android.providers.media.module/com.android.providers.media.MediaService
+11-30 20:56:53.165 11952 12157 D WM-SystemJobScheduler: Scheduling work ID 4870254b-8ec6-4aeb-8145-a39dc27827d5Job ID 2519
+11-30 20:56:53.166  3348  7124 D JobScheduler.SSRU: canAfford: usr=0 pkg=com.android.providers.media.module canAfford = true jobStatus = JobStatus{7b21e56 androidx.work.systemjobscheduler:u0a266/2519 @androidx.work.systemjobscheduler@com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService u=0 s=10266 TIME=+1s493ms:none BATNOTLOW satisfied:0x3600002 unsatisfied:0x88000000}
+11-30 20:56:53.166  3348  7124 D JobScheduler.SSRU: canAfford: usr=0 pkg=com.android.providers.media.module canAfford = true jobStatus = JobStatus{7b21e56 androidx.work.systemjobscheduler:u0a266/2519 @androidx.work.systemjobscheduler@com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService u=0 s=10266 TIME=+1s493ms:none BATNOTLOW satisfied:0xb600002 unsatisfied:0x80000000}
+11-30 20:56:53.170  3348  7124 E AlarmManager: not align this alarm: Alarm{8994ed7 type 3 origWhen 395599322 whenElapsed 395599322 android}, reason=0
+11-30 20:56:53.170  6722  7943 D JavaheapMonitor: Java heap used=8M max=256M, proc: com.xiaomi.xmsf
+11-30 20:56:53.170  6722  7943 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:53.329  4132  4132 I adbd    : in ShellService: uiautomator dump /sdcard/window_playback.xml
+11-30 20:56:53.439  3348  7124 W ActivityManagerServiceImpl: Sending non-protected broadcast com.modemenhance.ACTION_MODEMWIFI_RSSI_POLL from system 6190:com.android.phone/1001 pkg com.android.phone. Callers=
+11-30 20:56:53.445  6190  6190 D SlaveWifiManager: getWifiSlaveConnectionInfo
+11-30 20:56:53.460 20039 20039 W libc    : Access denied finding property "persist.vendor.audio.cpupror.schedDy"
+11-30 20:56:53.454 20039 20039 W app_process: type=1400 audit(0.0:215448): avc:  denied  { read } for  name="u:object_r:vendor_audio_prop:s0" dev="tmpfs" ino=464 scontext=u:r:shell:s0 tcontext=u:object_r:vendor_audio_prop:s0 tclass=file permissive=0
+11-30 20:56:53.472 20039 20039 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+11-30 20:56:53.479 20039 20039 I AndroidRuntime: Using default boot image
+11-30 20:56:53.479 20039 20039 I AndroidRuntime: Leaving lock profiling enabled
+11-30 20:56:53.480 20039 20039 I app_process: Using CollectorTypeCC GC.
+11-30 20:56:53.531 20039 20039 D nativeloader: InitDefaultPublicLibraries for_preload=1: libandroid.so:libaaudio.so:libamidi.so:libbinder_ndk.so:libc.so:libcamera2ndk.so:libdl.so:libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:libicu.so:libicui18n.so:libicuuc.so:libjnigraphics.so:liblog.so:libmediandk.so:libm.so:libnativehelper.so:libnativewindow.so:libOpenMAXAL.so:libOpenSLES.so:libRS.so:libstdc++.so:libsync.so:libvulkan.so:libwebviewchromium_plat_support.so:libz.so
+11-30 20:56:53.538 20039 20039 D nativeloader: Load libicu_jni.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+11-30 20:56:53.538 20039 20039 D app_process: u_setTimeZoneFilesDirectory("/apex/com.android.tzdata/etc/tz/versioned/9/icu") succeeded. 
+11-30 20:56:53.538 20039 20039 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt76l.dat
+11-30 20:56:53.538 20039 20039 D nativeloader: Load libjavacore.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+11-30 20:56:53.539 20039 20039 D nativeloader: Load libopenjdk.so using APEX ns com_android_art for caller /apex/com.android.art/javalib/core-oj.jar: ok
+11-30 20:56:53.541 20039 20039 W app_process: ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system/framework/android.test.base.jar*2789897741]#PCL[/system/framework/android.test.mock.jar*3361312393]} | PCL[])
+11-30 20:56:53.541 20039 20039 W app_process: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[]{PCL[/system/framework/android.test.runner.jar*895143020]#PCL[/system/framework/android.test.base.jar*2789897741]} | PCL[/system/framework/android.test.runner.jar*895143020])
+11-30 20:56:53.547  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.3,cct:5489.2,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:7998.2,R:4431.3,G:2893.8,B:1417.6Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:53.555 20039 20039 W libc    : Access denied finding property "ro.vendor.mtk.hbt_binfmt_misc_support"
+11-30 20:56:53.555 20039 20039 W libc    : Access denied finding property "ro.vendor.mtk.app32_boost_support"
+11-30 20:56:53.555 20039 20039 W libc    : Access denied finding property "ro.vendor.mtk.hbt_dyn_type"
+11-30 20:56:53.555 20039 20039 W libc    : Access denied finding property "persist.vendor.mtk.hbt_dyn_type"
+11-30 20:56:53.564 20039 20039 D nativeloader: Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+11-30 20:56:53.564 20039 20039 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+11-30 20:56:53.569 20039 20039 W app_process: ClassLoaderContext classpath size mismatch. expected=0, found=1 (PCL[] | PCL[/system_ext/framework/miui-framework.autoui.jar*2881616845])
+11-30 20:56:53.572 20039 20039 I MessageMonitor: Load libmiui_runtime
+11-30 20:56:53.572 20039 20039 D nativeloader: Load libmiui_runtime.so using system ns (caller=/system_ext/framework/miui-framework.jar): ok
+11-30 20:56:53.572 20039 20039 E app_process: register_android_view_SurfaceRuntimeShader  
+11-30 20:56:53.572 20039 20039 E app_process: register_android_view_SurfaceRuntimeShader  0
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.settings.accessibility is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.settings.keyboard is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.settings.factory_reset is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.systemui.accessibility.accessibilitymenu is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.server.policy.feature.flags is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.settings.flags is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.settings.media_drm is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.launcher3 is mapped to system_ext
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.app.admin.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.database.sqlite is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.server.power.feature.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.media.performance.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.app.contextualsearch.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.app.ondeviceintelligence.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.media.projection.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.companion is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.service.controls.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.text.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.providers.contactkeys.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.companion.virtualdevice.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.uprobestats.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.net.thread.platform.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.view.contentprotection.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.graphics.skia.ddreflags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.server.dreams is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.graphics.surfaceflinger.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.hardware.input is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.sdk is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.wm.shell.transition is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.input.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.tracing is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: com.android.server.biometrics is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.view.contentcapture.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.content.pm.flags is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.app.job is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.content.res is mapped to system
+11-30 20:56:53.574 20039 20039 I AconfigPackage: android.net.platform.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.aconfig.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.graphics.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.server.app is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.speech.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.stats is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.hardware.biometrics is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.car.feature is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.adpf is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.location.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.settingslib.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.managedprovisioning.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.assist.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.net is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.settingslib.widget.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.camera.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.hardware.libsensor.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.thirdappopt is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.jank is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.providers.settings is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.multiuser is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.power.optimization is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.calllogbackup is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.battery is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.graphics.libvulkan.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.appfunctions.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.smartspace.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.providers.contacts.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.stability.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.shell.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.aaudio is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.hardware.radio is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: suspend_service.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.media.midi is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.libcore.readonly is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.settingslib.widget.selectorwithwidgetpreference.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.service.notification is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.systemui.shared is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.jank is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.wearable is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.audio is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.service.chooser is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.compat is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.alarm is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.apex.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.service.quickaccesswallet is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.usage is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.accessibility is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app.supervision.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.utils is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.chre.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.content.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.media.codec is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.os is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.nfc.nci.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.app is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.security.keystore2 is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.crashrecovery.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.tradeinmode.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.hardware.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.telecom.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.settingslib.media.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.policy is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.media.audiopolicy is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.egg.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.compat.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.security is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.service.autofill is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.example.android.aconfig.demo.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.view.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.companion.virtual.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.aconfig_new_storage is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.wm.shell.recents is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.feature.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.systemui is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.graphics.skia.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.power.batterysaver is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.widget.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.editing.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.codec.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.powerstats is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.graphics.egl.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.audioserver is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.deviceidle is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.nfc is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.logmanager is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.permission.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.service.voice.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.content.pm is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.power.hint is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.wm is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.navimmersive.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.os is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.service.dreams is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: xiaomi.platform.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.graphics.libgui.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.hardware.usb.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.provider is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.job is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.foldables.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.telephony.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.webkit is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.credentials.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.display.feature.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.notification is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.appwidget.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.frameworks.sensorservice.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.window.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.adaptiveauth is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.net.wifi.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.media.tv.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.usb.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.os.vibrator is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.hardware.devicestate.feature.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.usage is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.server is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.wm.shell is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.view.inputmethod is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.graphics.hwui.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.backup is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.internal.pm.pkg.component.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.view.accessibility is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.media.audio is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.am is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.playback.flags is mapped to system
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.graphics.pdf.flags is mapped to com.android.mediaprovider
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.providers.media.flags is mapped to com.android.mediaprovider
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.graphics.pdf.flags.readonly is mapped to com.android.mediaprovider
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.wifi.flags is mapped to com.android.wifi
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.uprobestats.mainline.flags is mapped to com.android.uprobestats
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.adservices.ondevicepersonalization.flags is mapped to com.android.ondevicepersonalization
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.net.ct.flags is mapped to com.android.tethering
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.net.flags is mapped to com.android.tethering
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.net.vcn is mapped to com.android.tethering
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.nearby.flags is mapped to com.android.tethering
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.net.http is mapped to com.android.tethering
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.net.thread.flags is mapped to com.android.tethering
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.permission.flags is mapped to com.android.permission
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.art.flags is mapped to com.android.art
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.libcore is mapped to com.android.art
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.media.swcodec.flags is mapped to com.android.media.swcodec
+11-30 20:56:53.575 20039 20039 I AconfigPackage: android.provider.flags is mapped to com.android.configinfrastructure
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.server.deviceconfig is mapped to com.android.configinfrastructure
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.uwb.flags is mapped to com.android.uwb
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.ranging.flags is mapped to com.android.uwb
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.adservices.flags is mapped to com.android.adservices
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.sdksandbox.flags is mapped to com.android.adservices
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.extractor.flags is mapped to com.android.media
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.media.mainline.flags is mapped to com.android.media
+11-30 20:56:53.575 20039 20039 I AconfigPackage: com.android.ipsec.flags is mapped to com.android.ipsec
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.appsearch.flags is mapped to com.android.appsearch
+11-30 20:56:53.576 20039 20039 I AconfigPackage: android.os.profiling is mapped to com.android.profiling
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.org.conscrypt.flags is mapped to com.android.conscrypt
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.healthfitness.flags is mapped to com.android.healthfitness
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.devicelock.flags is mapped to com.android.devicelock
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.os.statsd.flags is mapped to com.android.os.statsd
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.icu is mapped to com.android.i18n
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.system.virtualmachine.flags is mapped to com.android.virt
+11-30 20:56:53.576 20039 20039 I AconfigPackage: com.android.bluetooth.flags is mapped to com.android.bt
+11-30 20:56:53.576 20039 20039 E FeatureFlagsImplExport: android.os.flagging.AconfigStorageReadException: ERROR_PACKAGE_NOT_FOUND: package android.xr cannot be found on the device
+11-30 20:56:53.577 20039 20039 D UiAutomationConnection: Created on user UserHandle{0}
+11-30 20:56:53.577 20039 20039 I UiAutomation: Initialized for user 0 on display 0
+11-30 20:56:53.577 20039 20039 W UiAutomation: Created with deprecatead constructor, assumes DEFAULT_DISPLAY
+11-30 20:56:53.578  3348  7124 D AccessibilityManagerService: changeCurrentUserForTestAutomationIfNeededLocked(0): ignoring because device doesn't support visible background users
+11-30 20:56:53.578  3348  7124 I UiAutomationManager: Registering UiTestAutomationService (id=com.android.server.accessibility/UiAutomation, flags=0x0) when called by user 0
+11-30 20:56:53.578  3348  7124 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+11-30 20:56:53.579  3348  7124 I ActivityManager: unbindService com.android.server.am.ActiveServices@60a0ea9 conn=android.app.LoadedApk$ServiceDispatcher$InnerConnection@7dccec9 callingPid=20039
+11-30 20:56:53.580  3348  7124 D DisplayContentStubImpl: onNewImeFrame: isImeVisible = false, imeFrame = Rect(0, 0 - 0, 0)
+11-30 20:56:53.580  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.580  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.580  3348  7124 D BarFollowAnimation: pairAppearanceRegionAndWin win=Window{23f9111 u0 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity} 0
+11-30 20:56:53.580  3348  7124 D MiuiRefreshRatePolicy: reset
+11-30 20:56:53.580  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.580  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.581  3348  5364 I MiuiNetworkPolicy: updateUidState uid = 10363, uidState = 4
+11-30 20:56:53.582  3348  7124 D DisplayContentStubImpl: onNewImeFrame: isImeVisible = false, imeFrame = Rect(0, 0 - 0, 0)
+11-30 20:56:53.582  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.582  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.582  3348  7124 D BarFollowAnimation: pairAppearanceRegionAndWin win=Window{23f9111 u0 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity} 0
+11-30 20:56:53.582  3348  7124 D MiuiRefreshRatePolicy: reset
+11-30 20:56:53.582  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: unbindService is called for service : li.songe.gkd/com.google.android.accessibility.selecttospeak.SelectToSpeakService and for client system
+11-30 20:56:53.582  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: size of service connections for service: li.songe.gkd/com.google.android.accessibility.selecttospeak.SelectToSpeakServiceafter removal is 0
+11-30 20:56:53.583  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: size of client connections for client: systemafter removal is 29
+11-30 20:56:53.583  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.583  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:53.583  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: destroyService is called for service : li.songe.gkd/com.google.android.accessibility.selecttospeak.SelectToSpeakService
+11-30 20:56:53.584  3348  7124 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-30 20:56:53.586  2964  2964 D MI-SF   : isTpIdleScene ,mAverageFrameRate is 0, 0 
+11-30 20:56:53.586  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:53.586  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:53.586  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:53.586  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=120.00 Hz, modePtr={id=3, vsyncRate=120.00 Hz, peakRefreshRate=120.00 Hz}}, emitEvent=true, force=false}
+11-30 20:56:53.586  2964  2964 E DisplayModeController: setDesiredMode : Idle status skip setActiveMode, isDdicIdleMode: 1
+11-30 20:56:53.589  3348  7124 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+11-30 20:56:53.589  3348  7124 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-30 20:56:53.591 12478 12478 I SafetyCenterAccessibilityListener: accessibility event occurred, safety center feature not enabled.
+11-30 20:56:53.592  1819  1819 I SafetyCenterAccessibilityListener: accessibility event occurred, safety center feature not enabled.
+11-30 20:56:53.602  2964  2964 D MI-SF   : isTpIdleScene ,mAverageFrameRate is 0, 0 
+11-30 20:56:53.602  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:53.602  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:53.602  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:53.602  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 3, WxH 1440x3200, fps 120
+11-30 20:56:53.603  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:53.603  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:53.603  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 6 to 3
+11-30 20:56:53.603  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:auto, timing_fps: 120, sf_fps: 120
+11-30 20:56:53.604  1819  1819 I SafetyCenterAccessibilityListener: accessibility event occurred, safety center feature not enabled.
+11-30 20:56:53.604 12478 12478 I SafetyCenterAccessibilityListener: accessibility event occurred, safety center feature not enabled.
+11-30 20:56:53.604  3348  3348 D AS.AudioService: Accessibility volume enabled = false
+11-30 20:56:53.604  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:53.604  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:53.605  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:53.606  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:53.606  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:53.607  3348  3348 D AS.AudioService: Accessibility volume enabled = false
+11-30 20:56:53.607  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:53.609  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 120
+11-30 20:56:53.648  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:53.649  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:53.650  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:53.650  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:53.706  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:53.712  2964  2964 D MI-SF   : setIdleFps choose FPS:60, mode:20711936 mode_group 24644096
+11-30 20:56:53.712  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=60.00 Hz, modePtr={id=6, vsyncRate=60.00 Hz, peakRefreshRate=60.00 Hz}}, emitEvent=false, force=false}
+11-30 20:56:53.715  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 6, WxH 1440x3200, fps 60
+11-30 20:56:53.717  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:53.717  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:53.718  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 3 to 6
+11-30 20:56:53.718  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:idle, timing_fps: 60, sf_fps: 60
+11-30 20:56:53.720  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:53.729  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 60
+11-30 20:56:53.749  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.1,cct:5589.2,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8013.4,R:4435.8,G:2899.9,B:1429.6Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:53.779 16830 19994 D libEGL  : Post task 6
+11-30 20:56:53.779 16830 19994 D libEGL  : Worker thread is still running 515325678592
+11-30 20:56:53.780 16830 19994 D libEGL  : Worker thread exit safely 0
+11-30 20:56:53.781 16830 20066 D libEGL  : Worker thread start 515325678592
+11-30 20:56:53.781 16830 20066 D libEGL  : Run task 6
+11-30 20:56:53.789  3348  3427 D AurogonBandwidthController: skinTemperature:30.164
+11-30 20:56:53.803  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:53.831  7913  7913 D SpaceNotificationService: onNotificationPosted pkgname:li.songe.gkd userId:0 currentUserId:0 isFloat: false
+11-30 20:56:53.831  7913  7913 D SpaceNotificationService: We don't care notifications posted from current users.
+11-30 20:56:53.833  6288  6288 D FocusPlugin: 0|li.songe.gkd|100|null|10363 is not focus notification, isMedia: false
+11-30 20:56:53.833  6288  6288 D FocusPlugin: 0|li.songe.gkd|100|null|10363 is not focus notification, isMedia: false
+11-30 20:56:53.834  7913  7913 D SpaceNotificationService: onNotificationPosted pkgname:li.songe.gkd userId:0 currentUserId:0 isFloat: false
+11-30 20:56:53.834  7913  7913 D SpaceNotificationService: We don't care notifications posted from current users.
+11-30 20:56:53.836  6288  6288 D AlarmScheduler-fold: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=417198499
+11-30 20:56:53.837  6288  6288 D AlarmScheduler-TIMEOUT: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=654798499
+11-30 20:56:53.837  6288  6288 D MiuiBubbleManager: onEntryUpdated: com.android.systemui.statusbar.notification.collection.NotificationEntry@8bd9d22 App
+11-30 20:56:53.838  6288  6288 I MiuiBubbleSettings: li.songe.gkd 0isAppEnableBubbleNotification: false
+11-30 20:56:53.839  6288  6288 D AlarmScheduler-fold: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=417198502
+11-30 20:56:53.840  6288  6288 D AlarmScheduler-TIMEOUT: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=654798502
+11-30 20:56:53.840  6288  6288 D MiuiBubbleManager: onEntryUpdated: com.android.systemui.statusbar.notification.collection.NotificationEntry@8bd9d22 App
+11-30 20:56:53.840  6288  6288 I MiuiBubbleSettings: li.songe.gkd 0isAppEnableBubbleNotification: false
+11-30 20:56:53.856  6288  6288 D NotificationRowContentBinderInjectorImpl: changeToFullAodContext: not need change full aod style
+11-30 20:56:53.869  6288  6288 D NotificationHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:53.874  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 1
+11-30 20:56:53.875  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:53.875  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:53.876  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:53.878  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 120, ret is 0
+11-30 20:56:53.887  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:53.891  6288  6288 D AlertCoordinator: onViewBound, buzzBeep for 0|li.songe.gkd|100|null|10363
+11-30 20:56:53.906  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:53.906  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:53.907  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:53.907  4034  4065 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:53.930  7319 13334 D MiuiFastConnectService_Plugin: stopBleScan: scanning: true
+11-30 20:56:53.930  7319 13334 D BluetoothAdapter: isLeEnabled(): ON
+11-30 20:56:53.931  7319 13334 D BluetoothAdapter: isLeEnabled(): ON
+11-30 20:56:53.933 12613  3014 D ScanController: stopScan() - queue size =4
+11-30 20:56:53.937 12613  3014 D ScanController: unregisterScanner() - scannerId=3
+11-30 20:56:53.937 12613  3014 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:156 Unregister: in shim layer, scannerId=3
+11-30 20:56:53.938 12613 12795 I ScanManager: msg.what = MSG_STOP_BLE_SCAN, msg.arg1 = None
+11-30 20:56:53.938 12613 12795 D ScanManager: track LE scan event: callerPackage = [com.xiaomi.bluetooth], scanMode = [0], reportDelayMillis = [0], behavior = [2], scannerId = [3], duration = [59912]
+11-30 20:56:53.938 12613 12795 D ScanManager: handling stopping scan  [ScanClient scanModeApp 0 scanModeUsed 0 scannerId 3 [appScanStats android.uid.bluetooth:1002]]
+11-30 20:56:53.938 12613 12717 D BT_OneTrack_I/F: region:CN
+11-30 20:56:53.939 12613 12795 E BluetoothUtils: isDeepDozeMode? false
+11-30 20:56:53.939 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.940  7319 13334 D BluetoothAdapter: isLeEnabled(): ON
+11-30 20:56:53.940  2606  2606 D vendor.qti.bluetooth@1.1-wake_lock: Acquire wakelock is acquired 
+11-30 20:56:53.941 12613 13152 D ScanController: stopScan() - queue size =3
+11-30 20:56:53.943 12613 13152 D ScanController: unregisterScanner() - scannerId=4
+11-30 20:56:53.943 12613 13152 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:156 Unregister: in shim layer, scannerId=4
+11-30 20:56:53.944 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.944 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.944 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.944 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.944 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.944 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.944 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.944 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.944 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.944 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.944 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.944 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.944 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.944 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.946 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.946 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.946 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.946 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:53.946 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:53.946 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:53.947 12613 12795 D ScanManager: configureRegularScanParams() - queue=3
+11-30 20:56:53.947 12613 12795 D ScanManager: configureRegularScanParams() - queue empty, scan stopped
+11-30 20:56:53.947 12613 12795 I ScanManager: msg.what = MSG_STOP_BLE_SCAN, msg.arg1 = None
+11-30 20:56:53.947 12613 12795 D ScanManager: track LE scan event: callerPackage = [com.xiaomi.bluetooth], scanMode = [0], reportDelayMillis = [0], behavior = [2], scannerId = [4], duration = [59903]
+11-30 20:56:53.947 12613 12795 D ScanManager: handling stopping scan  [ScanClient scanModeApp 0 scanModeUsed 0 scannerId 4 [appScanStats android.uid.bluetooth:1002]]
+11-30 20:56:53.947 12613 12717 D BT_OneTrack_I/F: region:CN
+11-30 20:56:53.947 12613 12795 E BluetoothUtils: isDeepDozeMode? false
+11-30 20:56:53.947 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=4
+11-30 20:56:53.947 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=4, status=0, action=0, availableSpace=0
+11-30 20:56:53.947 12613 12774 D ScanManager: callback done for scannerId - 4 status - 0
+11-30 20:56:53.948 12613 12795 D ScanManager: configureRegularScanParams() - queue=2
+11-30 20:56:53.948 12613 12795 D ScanManager: configureRegularScanParams() - queue empty, scan stopped
+11-30 20:56:53.952  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.6,cct:5526.8,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8024.3,R:4429.3,G:2898.8,B:1425.8Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:53.958  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:53.958  3348  5472 D PolicyMaker: fg uid=10378
+11-30 20:56:53.958  3348  5472 D PolicyMaker: HasForegroundService pkgName=com.teslamotors.tesla uid:10378
+11-30 20:56:53.958  3348  5472 D PolicyMaker: uid =10378 pkg=com.teslamotors.tesla reason=fgservice
+11-30 20:56:54.006  7319 13334 D BluetoothAdapter: isLeEnabled(): ON
+11-30 20:56:54.006  7319 13334 D MiuiFastConnectService_Plugin: handleMessage: MSG_START_BLE_SCAN mode: 0
+11-30 20:56:54.010  7319 13334 V BluetoothPluginCloud: queryPluginFeatureSupport: pluginVersion = 1.4_1.56featureId = scan_aux_V
+11-30 20:56:54.017  7319 13334 D BluetoothAdapter: isLeEnabled(): ON
+11-30 20:56:54.018 12613 13152 D ScanController: registerScanner() - UUID=22c2e9ca-9bb6-483d-b7a2-b88584bfc71d
+11-30 20:56:54.019 12613 13152 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:150 RegisterScanner: in shim layer, UUID=22c2e9ca-9bb6-483d-b7a2-b88584bfc71d
+11-30 20:56:54.019 12613 12774 D ScanController: onScannerRegistered() - UUID=22c2e9ca-9bb6-483d-b7a2-b88584bfc71d, scannerId=3, status=0
+11-30 20:56:54.019  7319 27280 D BluetoothLeScanner: onScannerRegistered() - status=0 scannerId=3 mScannerId=0
+11-30 20:56:54.020 12613 13152 D ScanController: Start scan with filters
+11-30 20:56:54.020 12613 13152 D ScanController: enforcePrivilegedPermissionIfNeeded([BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=911, mManufacturerData=[], mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=65535, mManufacturerData=[77], mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=0000fe95-0000-1000-8000-00805f9b34fb, mServiceData=[], mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=0000fdaa-0000-1000-8000-00805f9b34fb, mServiceData=[], mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=0000fdee-0000-1000-8000-00805f9b34fb, mServiceData=[1, 1, 1], mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=76, mManufacturerData=[], mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=0000fd2d-0000-1000-8000-00805f9b34fb, mServiceData=[], mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false]])
+11-30 20:56:54.023 12613 12795 I ScanManager: msg.what = MSG_RECORD_CALLER, msg.arg1 = None
+11-30 20:56:54.023  3348  3421 W BatteryStatsImpl: noteBluetoothScanStartedLocked deltaScanCount: 2535 uid:1002
+11-30 20:56:54.023 12613 13152 D ScanManager: startScan()  [ScanClient scanModeApp 0 scanModeUsed 0 scannerId 3 [appScanStats android.uid.bluetooth:1002]]
+11-30 20:56:54.023 12613 12795 I ScanManager: msg.what = MSG_START_BLE_SCAN, msg.arg1 = None
+11-30 20:56:54.023 12613 12795 D ScanManager: handling starting scan
+11-30 20:56:54.024  7319 13334 D MiuiFastConnectService_Plugin: start OfflineFindScan
+11-30 20:56:54.024  7319 13334 D BluetoothAdapter: isLeEnabled(): ON
+11-30 20:56:54.024 12613 12795 W CloudControlUtil:  isAllowGattScanInDeepDoze: false
+11-30 20:56:54.024 12613 12795 D ScanManager: isAptXLowLatencyModeEnabled: false
+11-30 20:56:54.024 12613 12795 D ScanManager: Scan mode update during screen on from SCAN_MODE_LOW_POWER to SCAN_MODE_LOW_POWER
+11-30 20:56:54.024 12613 12795 D ScanManager: processBeforeScanModeChange: Not started yet
+11-30 20:56:54.024 12613 12795 D ScanManager: track LE scan event: callerPackage = [com.xiaomi.bluetooth], scanMode = [0], reportDelayMillis = [0], behavior = [1], scannerId = [3], duration = [0]
+11-30 20:56:54.024 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:251 ScanFilterEnable: in shim layer
+11-30 20:56:54.024 12613 12774 D ScanController: onScanFilterEnableDisabled() - clientIf=3, status=0, action=1
+11-30 20:56:54.025 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.025 12613 12717 D BT_OneTrack_I/F: region:CN
+11-30 20:56:54.025 12613 12795 D ScanManager: configureScanFilters rssiThreshold: -60, 15
+11-30 20:56:54.025 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.025 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.025 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.025 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.025 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.025 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.025 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.026 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.026 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.026 12613 13152 D ScanController: registerScanner() - UUID=36883e2c-9acd-427c-8253-2f5c3bbb2d0a
+11-30 20:56:54.026 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.026 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.026 12613 13152 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:150 RegisterScanner: in shim layer, UUID=36883e2c-9acd-427c-8253-2f5c3bbb2d0a
+11-30 20:56:54.026 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.026 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.026 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.026 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.026 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.027 12613 12774 D ScanController: onScannerRegistered() - UUID=36883e2c-9acd-427c-8253-2f5c3bbb2d0a, scannerId=4, status=0
+11-30 20:56:54.027 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.027  7319 27280 D BluetoothLeScanner: onScannerRegistered() - status=0 scannerId=4 mScannerId=0
+11-30 20:56:54.028 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.028 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.028 12613 13152 D ScanController: Start scan with filters
+11-30 20:56:54.029 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.029 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.029 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.029 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.029 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.029 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.030 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.030 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.030 12613 13152 D ScanController: enforcePrivilegedPermissionIfNeeded([BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=0000fd2d-0000-1000-8000-00805f9b34fb, mServiceData=[2, 2], mServiceDataMask=[-1, -4], mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null, mTransportBlockFilter=null, mGroupBasedFiltering=false]])
+11-30 20:56:54.030 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.030 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.030 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.031 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.031 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.031 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.031 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.031 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.031 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.031 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.032 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.032 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.033 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.033 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.033 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.033 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.033 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.033 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.033 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.034 12613 13152 D ScanManager: startScan()  [ScanClient scanModeApp 0 scanModeUsed 0 scannerId 4 [appScanStats android.uid.bluetooth:1002]]
+11-30 20:56:54.034 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.034 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.034  3348  3421 W BatteryStatsImpl: noteBluetoothScanStartedLocked deltaScanCount: 2536 uid:1002
+11-30 20:56:54.034 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.034 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.034 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.034 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.035 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.035 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.035 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.035 12613 12774 D ScanController: onScanFilterConfig() - clientIf=3, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.035 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.036 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.036 12613 12795 D ScanManager: rssiThresholdLow: -60rssiThresholdHigh: -60
+11-30 20:56:54.036 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -60
+11-30 20:56:54.036 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=3
+11-30 20:56:54.036 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=3, status=0, action=0, availableSpace=0
+11-30 20:56:54.036 12613 12774 D ScanManager: callback done for scannerId - 3 status - 0
+11-30 20:56:54.036 12613 12795 D ScanManager: configureRegularScanParams() - queue=3
+11-30 20:56:54.036 12613 12795 D ScanManager: configureRegularScanParams() - queue empty, scan stopped
+11-30 20:56:54.036 12613 12795 D ScanManager: apply scan timeout (300000)to scannerId 3
+11-30 20:56:54.036 12613 12795 I ScanManager: msg.what = MSG_RECORD_CALLER, msg.arg1 = None
+11-30 20:56:54.036 12613 12795 I ScanManager: msg.what = MSG_START_BLE_SCAN, msg.arg1 = None
+11-30 20:56:54.036 12613 12795 D ScanManager: handling starting scan
+11-30 20:56:54.037 12613 12795 W CloudControlUtil:  isAllowGattScanInDeepDoze: false
+11-30 20:56:54.037 12613 12795 D ScanManager: isAptXLowLatencyModeEnabled: false
+11-30 20:56:54.037 12613 12795 D ScanManager: Scan mode update during screen on from SCAN_MODE_LOW_POWER to SCAN_MODE_LOW_POWER
+11-30 20:56:54.037 12613 12795 D ScanManager: processBeforeScanModeChange: Not started yet
+11-30 20:56:54.037 12613 12795 D ScanManager: track LE scan event: callerPackage = [com.xiaomi.bluetooth], scanMode = [0], reportDelayMillis = [0], behavior = [1], scannerId = [4], duration = [0]
+11-30 20:56:54.037 12613 12717 D BT_OneTrack_I/F: region:CN
+11-30 20:56:54.038 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:251 ScanFilterEnable: in shim layer
+11-30 20:56:54.038 12613 12774 D ScanController: onScanFilterEnableDisabled() - clientIf=4, status=0, action=1
+11-30 20:56:54.038 12613 12774 D ScanManager: callback done for scannerId - 4 status - 0
+11-30 20:56:54.038 12613 12795 D ScanManager: configureScanFilters rssiThreshold: -128, 0
+11-30 20:56:54.039 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:228 ScanFilterAdd: in shim layer
+11-30 20:56:54.039 12613 12774 D ScanController: onScanFilterConfig() - clientIf=4, action = 0 status = 0, filterType=0, availableSpace=0
+11-30 20:56:54.039 12613 12774 D ScanManager: callback done for scannerId - 4 status - 0
+11-30 20:56:54.039 12613 12795 D ScanManager: getLowRssiThreshold: client settings is null
+11-30 20:56:54.039 12613 12795 D ScanManager: rssiThresholdLow: -128rssiThresholdHigh: -128
+11-30 20:56:54.039 12613 12795 D ScanManager: configureFilterParameter 500 10000 1 0 -128
+11-30 20:56:54.039 12613 12795 I bt_shim_scanner: system/main/shim/le_scanning_manager.cc:195 ScanFilterParamSetup: in shim layer, clientIf=4
+11-30 20:56:54.039 12613 12774 D ScanController: onScanFilterParamsConfigured() - clientIf=4, status=0, action=0, availableSpace=0
+11-30 20:56:54.039 12613 12774 D ScanManager: callback done for scannerId - 4 status - 0
+11-30 20:56:54.040 12613 12795 D ScanManager: configureRegularScanParams() - queue=4
+11-30 20:56:54.040 12613 12795 D ScanManager: configureRegularScanParams() - queue empty, scan stopped
+11-30 20:56:54.040 12613 12795 D ScanManager: apply scan timeout (300000)to scannerId 4
+11-30 20:56:54.149  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.4,cct:5607.5,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8024.3,R:4442.7,G:2908.8,B:1433.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:54.149  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.0,cct:5543.2,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8012.9,R:4438.1,G:2891.5,B:1425.3Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:54.282  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 90, ret is 0
+11-30 20:56:54.350  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.1,cct:5636.6,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8000.4,R:4427.0,G:2907.2,B:1431.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:54.378 13589 24663 D JavaheapMonitor: Java heap used=7M max=256M, proc: com.xiaomi.location.fused
+11-30 20:56:54.378 13589 24663 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:54.466  7913 10202 D JavaheapMonitor: Java heap used=5M max=512M, proc: com.miui.securitycore.remote
+11-30 20:56:54.466  7913 10202 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:54.466  6004 10210 D JavaheapMonitor: Java heap used=17M max=256M, proc: .qms
+11-30 20:56:54.467  6004 10210 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:54.547  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.2,cct:5559.7,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8057.2,R:4465.5,G:2919.7,B:1435.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:54.549  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.6,cct:5508.5,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8013.7,R:4442.7,G:2903.0,B:1422.3Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:54.599 13355 14871 D BufferQueueProducer: [VRI[]#92(BLAST Consumer)92](id:342b0000005c,api:1,p:13355,c:13355) disconnect: api 1 (caller=13355)
+11-30 20:56:54.602  3348  5090 D MiuiInputManagerService: unregisterSrollToTopListener, windowId: 136024394
+11-30 20:56:54.604  3348  7276 W WindowManager: Cannot find window which accessibility connection is added to
+11-30 20:56:54.598 20039 20039 W uiautomator: type=1400 audit(0.0:215449): avc:  denied  { read } for  name="u:object_r:qemu_sf_lcd_density_prop:s0" dev="tmpfs" ino=369 scontext=u:r:shell:s0 tcontext=u:object_r:qemu_sf_lcd_density_prop:s0 tclass=file permissive=0
+11-30 20:56:54.604 20039 20039 W libc    : Access denied finding property "qemu.sf.lcd_density"
+11-30 20:56:54.605 20039 20039 W libc    : Access denied finding property "qemu.sf.lcd_density"
+11-30 20:56:54.605 13355 13355 W li.songe.gkd: Binder 0xb40000795947db60 destroyed after setInheritRt before being parceled.
+11-30 20:56:54.605 13355 13355 D BufferQueueConsumer: [VRI[]#92(BLAST Consumer)92](id:342b0000005c,api:0,p:-1,c:13355) disconnect: caller 13355
+11-30 20:56:54.598 20039 20039 W uiautomator: type=1400 audit(0.0:215450): avc:  denied  { read } for  name="u:object_r:qemu_sf_lcd_density_prop:s0" dev="tmpfs" ino=369 scontext=u:r:shell:s0 tcontext=u:object_r:qemu_sf_lcd_density_prop:s0 tclass=file permissive=0
+11-30 20:56:54.607  3348  7276 W WindowManager: Failed looking up window session=Session{c082e25 13355:u0a10363} callers=com.android.server.wm.WindowManagerService.removeClientToken:2710 com.android.server.wm.Session.remove:344 android.view.IWindowSession$Stub.onTransact:781 
+11-30 20:56:54.608 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.608 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.608 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.608 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.616 13355 13355 I Choreographer: first vsync insert message into MessageQueue Head
+11-30 20:56:54.618 11952 11925 W MediaProvider: isAppCloneUserPair for user 0: false
+11-30 20:56:54.620 16830 16830 W BpBinder: Large outgoing transaction of 27436 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:54.621  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:54.623  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:54.623  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:54.623  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:54.624  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:54.624  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:54.634 16830 16830 W BpBinder: Large outgoing transaction of 27524 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:54.659 11952 11952 D WM-DelayedWorkTracker: Scheduling work 4870254b-8ec6-4aeb-8145-a39dc27827d5
+11-30 20:56:54.659  3348  5204 D AlarmManager: mBroadcastRefCount -> 1
+11-30 20:56:54.660 11952 11952 D WM-GreedyScheduler: Starting tracking for 4870254b-8ec6-4aeb-8145-a39dc27827d5
+11-30 20:56:54.661 11952 12156 D WM-ConstraintTracker: BatteryNotLowTracker: initial state = true
+11-30 20:56:54.661 11952 12156 D WM-BrdcstRcvrCnstrntTrc: BatteryNotLowTracker: registering receiver
+11-30 20:56:54.663 11952 12156 D WM-GreedyScheduler: Constraints met: Scheduling work ID WorkGenerationalId(workSpecId=4870254b-8ec6-4aeb-8145-a39dc27827d5, generation=0)
+11-30 20:56:54.664 11952 12156 D WM-Processor: Processor: processing WorkGenerationalId(workSpecId=4870254b-8ec6-4aeb-8145-a39dc27827d5, generation=0)
+11-30 20:56:54.667 11952 11952 D WM-WorkerWrapper: Starting work for com.android.providers.media.photopicker.sync.ProactiveSyncWorker
+11-30 20:56:54.667 11952 13314 I PSyncWorker: Starting proactive picker sync from sync source: 1
+11-30 20:56:54.671  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:54.671  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:54.672  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:54.672  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:54.672 11952 13314 I PickerSyncController: syncAllMediaFromProvider auth=com.android.providers.media.photopicker, retry=true, syncType=1
+11-30 20:56:54.673 11952 13314 I PickerSyncController: start executePagedSync: content://com.android.providers.media.photopicker/media, 1
+11-30 20:56:54.673  3348  5145 E AlarmManager: not align this alarm: Alarm{759bc7 type 3 origWhen 395629323 whenElapsed 395629323 android}, reason=0
+11-30 20:56:54.674  3348  5145 D AlarmManager: mBroadcastRefCount -> 0
+11-30 20:56:54.674  3348  5145 D AlarmManager: mPendingIntent -> null
+11-30 20:56:54.676  3348  5145 D JobScheduler.SSRU: canAfford: usr=0 pkg=com.android.providers.media.module canAfford = true jobStatus = JobStatus{7b21e56 androidx.work.systemjobscheduler:u0a266/2519 @androidx.work.systemjobscheduler@com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService u=0 s=10266 TIME=-16ms:none BATNOTLOW READY}
+11-30 20:56:54.679  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: bindService is called for service : com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService and for client system
+11-30 20:56:54.679  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: total connections for service : com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobServiceare :1
+11-30 20:56:54.679  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: total connections for client : systemare :30
+11-30 20:56:54.680  3348  5145 D BatteryStatsManagerStub: notifyEvent for resId=256 used 0ms
+11-30 20:56:54.681  3348  5509 I whetstone.activity: processNotifyEvent1 resId = 256, bundle = Bundle[{startTime=395599343, sourcePkg=com.android.providers.media.module, sourceUid=10266, status=1, jobId=2519, batteryName=@androidx.work.systemjobscheduler@com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService, elapsedRealtime=395599343}]
+11-30 20:56:54.681 16204 23186 I EventMonitor: notifyEvent resId=256
+11-30 20:56:54.683 11952 11952 D WM-SystemJobService: onStartJob for WorkGenerationalId(workSpecId=4870254b-8ec6-4aeb-8145-a39dc27827d5, generation=0)
+11-30 20:56:54.683 11952 13314 D PickerNotificationSender: Sending a notification for media update
+11-30 20:56:54.683 11952 13314 D PickerNotificationSender: Sending a notification for merged album media update Videos
+11-30 20:56:54.683 11952 13314 D PickerNotificationSender: Sending a notification for album media update Videos
+11-30 20:56:54.683 11952 12158 D WM-Processor: Work WorkGenerationalId(workSpecId=4870254b-8ec6-4aeb-8145-a39dc27827d5, generation=0) is already enqueued for processing
+11-30 20:56:54.684 11952 13314 D PickerNotificationSender: Sending a notification for merged album media update Favorites
+11-30 20:56:54.684 11952 13314 D PickerNotificationSender: Sending a notification for album media update Favorites
+11-30 20:56:54.684  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 0, ret is 0
+11-30 20:56:54.684 11952 13314 W PickerSyncController: executePagedSync: content://com.android.providers.media.photopicker/media, 1, count 1, cost 11
+11-30 20:56:54.684 11952 13314 I PickerSyncController: start executePagedSync: content://com.android.providers.media.photopicker/deleted_media, 3
+11-30 20:56:54.685 11952 13314 D PickerNotificationSender: Sending a notification for media update
+11-30 20:56:54.686 11952 13314 D PickerNotificationSender: Sending a notification for merged album media update Videos
+11-30 20:56:54.686 11952 13314 D PickerNotificationSender: Sending a notification for album media update Videos
+11-30 20:56:54.686 11952 13314 D PickerNotificationSender: Sending a notification for merged album media update Favorites
+11-30 20:56:54.686 11952 13314 D PickerNotificationSender: Sending a notification for album media update Favorites
+11-30 20:56:54.687 11952 13314 W PickerSyncController: executePagedSync: content://com.android.providers.media.photopicker/deleted_media, 3, count 0, cost 3
+11-30 20:56:54.687 11952 13314 I PickerSyncTracker: Marked sync future complete for work id: 4870254b-8ec6-4aeb-8145-a39dc27827d5. Future map: {}
+11-30 20:56:54.687 11952 13314 I PSyncWorker: Completed picker proactive sync complete from local provider.
+11-30 20:56:54.687 11952 12072 I WM-WorkerWrapper: Worker result SUCCESS for Work [ id=4870254b-8ec6-4aeb-8145-a39dc27827d5, tags={ com.android.providers.media.photopicker.sync.ProactiveSyncWorker } ]
+11-30 20:56:54.688 11952 11952 D WM-Processor: Processor 4870254b-8ec6-4aeb-8145-a39dc27827d5 executed; reschedule = false
+11-30 20:56:54.688 11952 11952 D WM-GreedyScheduler: Stopping tracking for WorkGenerationalId(workSpecId=4870254b-8ec6-4aeb-8145-a39dc27827d5, generation=0)
+11-30 20:56:54.688 11952 11952 D WM-SystemJobService: 4870254b-8ec6-4aeb-8145-a39dc27827d5 executed on JobScheduler
+11-30 20:56:54.690  3348  5090 D BatteryStatsManagerStub: notifyEvent for resId=256 used 0ms
+11-30 20:56:54.690 11952 12072 D WM-GreedyScheduler: Cancelling work ID 4870254b-8ec6-4aeb-8145-a39dc27827d5
+11-30 20:56:54.690  3348  7113 D FileUtils: Rounded bytes from 15896363008 to 16000000000
+11-30 20:56:54.690  3348  5090 I ActivityManager: unbindService com.android.server.am.ActiveServices@60a0ea9 conn=android.app.LoadedApk$ServiceDispatcher$InnerConnection@a7425f4 callingPid=3348 callers: com.android.server.job.JobServiceContext.handleFinishedLocked:1412 com.android.server.job.JobServiceContext.doCallbackLocked:1288 com.android.server.job.JobServiceContext.doJobFinished:848 com.android.server.job.JobServiceContext$JobCallback.jobFinished:315 android.app.job.IJobCallback$Stub.onTransact:313 android.os.Binder.execTransactInternal:1428 android.os.Binder.execTransact:1372 <bottom of call stack> <bottom of call stack> <bottom of call stack> 
+11-30 20:56:54.691 11952 12072 D WM-BrdcstRcvrCnstrntTrc: BatteryNotLowTracker: unregistering receiver
+11-30 20:56:54.691  3348  5509 I whetstone.activity: processNotifyEvent1 resId = 256, bundle = Bundle[{startTime=395599353, sourcePkg=com.android.providers.media.module, sourceUid=10266, status=0, jobId=2519, batteryName=@androidx.work.systemjobscheduler@com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService, elapsedRealtime=395599353}]
+11-30 20:56:54.691 16204 23186 I EventMonitor: notifyEvent resId=256
+11-30 20:56:54.691  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: unbindService is called for service : com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService and for client system
+11-30 20:56:54.691  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: size of service connections for service: com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobServiceafter removal is 0
+11-30 20:56:54.691  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: size of client connections for client: systemafter removal is 29
+11-30 20:56:54.691  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: destroyService is called for service : com.android.providers.media.module/androidx.work.impl.background.systemjob.SystemJobService
+11-30 20:56:54.692  3348  5090 W JobScheduler: Job didn't exist in JobStore: 
+11-30 20:56:54.692  3348  5090 W SSRU-ResourceUsageProxy: Nonexistent ongoing transaction JDR:2519 for u:0 pkg:com.android.providers.media.module ended
+11-30 20:56:54.692  3935  4110 D MemorySizeMonitor: Current memory: 118258KB, ratio: 0%, total: 15523792KB
+11-30 20:56:54.692  3935  4110 W MemorySizeMonitor: Memory threshold exceeded continuously! duration=1804934ms
+11-30 20:56:54.693  3935  4110 D MemorySizeMonitor: Skip report due to report interval (59996ms < 60000ms)
+11-30 20:56:54.693 11952 11952 D WM-SystemJobService: onStopJob for WorkGenerationalId(workSpecId=4870254b-8ec6-4aeb-8145-a39dc27827d5, generation=0)
+11-30 20:56:54.724  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:54.768 12613 12774 V ScanController: onScanResult() - eventType=0x1b, addressType=1, address=XX:XX:XX:XX:B7:8A, primaryPhy=1, secondaryPhy=0, advertisingSid=0xff, txPower=127, rssi=-58, periodicAdvInt=0x0, originalAddress=4B:B1:FE:B0:B7:8A
+11-30 20:56:54.769 12613 12774 V ScanController: Skipping client: permission=true matches=false
+11-30 20:56:54.769 12613 12774 V ScanController: Skipping client: permission=true matches=false
+11-30 20:56:54.770 12613 12774 V ScanController: Skipping client: permission=true matches=false
+11-30 20:56:54.818 20039 20039 W AccessibilityNodeInfoDumper: Fetch time: 203ms
+11-30 20:56:54.821  3348  7276 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+11-30 20:56:54.826  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: bindService is called for service : li.songe.gkd/com.google.android.accessibility.selecttospeak.SelectToSpeakService and for client system
+11-30 20:56:54.827  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: total connections for service : li.songe.gkd/com.google.android.accessibility.selecttospeak.SelectToSpeakServiceare :1
+11-30 20:56:54.827  2711  2711 I vendor.qti.hardware.servicetrackeraidl-service: total connections for client : systemare :30
+11-30 20:56:54.830  3348  7276 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-30 20:56:54.830  3348  7276 D AccessibilityManagerService: restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+11-30 20:56:54.831  3348  5364 I MiuiNetworkPolicy: updateUidState uid = 10363, uidState = 4
+11-30 20:56:54.834  2964  2964 D MI-SF   : isTpIdleScene ,mAverageFrameRate is 0, 0 
+11-30 20:56:54.834  2964  2964 D MI-SF   : modeGroup0 mIsSupportAutomodeForMaxFpsSetting is 1(1), getCurrentBrightness() = 1451(528), mIsKeepAutoMode 0 isAutoModeAllowed() 1
+11-30 20:56:54.834  2964  2964 D RefreshRateSelector: fixedMode_group: 41434112, isFindModeGroup 1
+11-30 20:56:54.834  2964  2964 D RefreshRateSelector: find max refresh rate:120, mode Group:41434112
+11-30 20:56:54.834  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=120.00 Hz, modePtr={id=3, vsyncRate=120.00 Hz, peakRefreshRate=120.00 Hz}}, emitEvent=true, force=false}
+11-30 20:56:54.834  2964  2964 E DisplayModeController: setDesiredMode : Idle status skip setActiveMode, isDdicIdleMode: 1
+11-30 20:56:54.837 20039 20039 D AndroidRuntime: callMain: return with no error.
+11-30 20:56:54.837 20039 20039 D AndroidRuntime: Shutting down VM
+11-30 20:56:54.838 20039 20057 W IPCThreadState: call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+11-30 20:56:54.838 20039 20055 W IPCThreadState: call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+11-30 20:56:54.838 20039 20061 W IPCThreadState: call to talkWithDriver in joinThreadPool returned error: -9 (Bad file descriptor), FD: -1
+11-30 20:56:54.843  3348  3348 V AccessibilityManagerService: onUserStateChangedLocked for userId: 0, forceUpdate: false
+11-30 20:56:54.845  3348  3348 W MagnificationConnectionManager: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+11-30 20:56:54.848 12478 12478 I SafetyCenterAccessibilityListener: accessibility event occurred, safety center feature not enabled.
+11-30 20:56:54.848  1819  1819 I SafetyCenterAccessibilityListener: accessibility event occurred, safety center feature not enabled.
+11-30 20:56:54.852  3348  3348 D AS.AudioService: Accessibility volume enabled = false
+11-30 20:56:54.855  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 3, WxH 1440x3200, fps 120
+11-30 20:56:54.856  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:54.856  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:54.857  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 6 to 3
+11-30 20:56:54.857  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:auto, timing_fps: 120, sf_fps: 120
+11-30 20:56:54.858  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:54.859  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:54.859  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:54.860  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:54.860  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:54.860  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:54.862  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 120
+11-30 20:56:54.870 13355 14871 D HWUI    : TAG_DDRE, CanvasContext::setDdreActivities: 
+11-30 20:56:54.870 13355 13355 I ViewRootImpl:  use first frame acceleration
+11-30 20:56:54.875 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.878 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.881  3348  7124 D DisplayContentStubImpl: onNewImeFrame: isImeVisible = false, imeFrame = Rect(0, 0 - 0, 0)
+11-30 20:56:54.881  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.881  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.882  3348  7124 D BarFollowAnimation: pairAppearanceRegionAndWin win=Window{23f9111 u0 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity} 0
+11-30 20:56:54.882  3348  7124 D MiuiRefreshRatePolicy: reset
+11-30 20:56:54.883  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.883  3348  7124 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.884 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.884 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.884 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.884 13355 13355 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.887 13355 13355 D VRI[]   : vri.Setup new sync=wmsSync-VRI[]#88
+11-30 20:56:54.890  2653  2850 D SDM     : HWDeviceDRM::SetupConcurrentWriteback: Tear down the Concurrent Writeback topology
+11-30 20:56:54.895 13355 13355 D VRI[]   : vri.reportDrawFinished 0 0 Rect(0, 126 - 1, 127)
+11-30 20:56:54.896 13355 14871 D HWUI    : [HWUI] Flag vulkan_enhance_pipeline_cache enabled
+11-30 20:56:54.896 13355 14871 D HWUI    : [HWUI] EnhanceVkPipelineCache is disabled
+11-30 20:56:54.896 13355 14871 D HWUI    : [HWUI] Flag ddre enabled
+11-30 20:56:54.896  3348  7124 D WindowManager: wms.finishDrawingLocked: mDrawState=COMMIT_DRAW_PENDING Window{7312e90 u0 li.songe.gkd} in Surface(name=#56043)/@0x20b2f45
+11-30 20:56:54.897  3348  3395 D DisplayContentStubImpl: onNewImeFrame: isImeVisible = false, imeFrame = Rect(0, 0 - 0, 0)
+11-30 20:56:54.897  3348  3395 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.897  3348  3395 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.897  3348  3395 D BarFollowAnimation: pairAppearanceRegionAndWin win=Window{23f9111 u0 cn.toside.music.nativeapp/cn.toside.music.nativeapp.MainActivity} 0
+11-30 20:56:54.898  3348  3395 D MiuiRefreshRatePolicy: reset
+11-30 20:56:54.898  3348  3395 D WindowManager: wms.commitFinishDrawingLocked: mDrawState=READY_TO_SHOW Window{7312e90 u0 li.songe.gkd} in Surface(name=#56043)/@0x20b2f45
+11-30 20:56:54.899  3348  3395 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.899  3348  3395 W InsetsSource: Has no intersection or mTmpFrame.height(), return Insets.NONE mTmpFrame.height() =0 hasIntersection =false
+11-30 20:56:54.901  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:54.901  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:54.901  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:54.901  4034  4065 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:54.903  2964  3276 W EventThreadInspector: slow VSync-appSf on display(4630946416293825923) count=1, avg=30 ms, max=30 ms.
+11-30 20:56:54.904  3348  3395 I WindowManager: wms.showSurfaceRobustly mWin:Window{7312e90 u0 li.songe.gkd} in Surface(name=#56043)/@0x20b2f45
+11-30 20:56:54.947  4034  5413 I libsensor-boledalgo: dbv:422,lux:92.3,cct:5612.5,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8022.1,R:4438.1,G:2907.2,B:1433.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:54.960  3348  5390 D MiuiWifiCommonBase: band: 1, compensate: 0
+11-30 20:56:54.969  6190  6990 E PhoneAdapter: get ntnphones failed, exception: java.lang.IllegalStateException: not support satellite!
+11-30 20:56:54.972  3348  5417 D AmlWifiScoreReportInjector: isMobileDataSignalPoor cellNrSignalRsrp = -108
+11-30 20:56:54.979  3348  5417 D MiuiNM  : tcp fail rate reach: 100
+11-30 20:56:54.979  3348  5417 W ContextImpl: Calling a method in the system process without a qualified user: android.app.ContextImpl.sendBroadcast:1280 android.content.ContextWrapper.sendBroadcast:522 com.android.server.wifi.MiuiNetworkMonitor.sendBroadcastForNetwork:846 com.android.server.wifi.MiuiNetworkMonitor.notifyNetworkWarning:754 com.android.server.wifi.MiuiNetworkMonitor.evaluateNetworkQoE:666 
+11-30 20:56:54.986  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:54.995 13979 19611 I CastDatabase: Saving the database
+11-30 20:56:55.004 13979 19611 I SQLiteCastStore: [CastNetworkInfo] saved: 0, skipped: 0, [CastDeviceInfo]: saved 0, skipped 0, [ProbedNetworks]: saved 0, skipped: 0, [ProbedSocketAddress]: saved 0, skipped: 0, [Network-Device pairs]: saved: 0
+11-30 20:56:55.015  2964  2964 D MI-SF   : setIdleFps choose FPS:60, mode:20711936 mode_group 24644096
+11-30 20:56:55.015  2964  2964 D DisplayModeController: setDesiredMode 4630946416293825923 {mode={fps=60.00 Hz, modePtr={id=6, vsyncRate=60.00 Hz, peakRefreshRate=60.00 Hz}}, emitEvent=false, force=false}
+11-30 20:56:55.022  2653 11389 I SDM     : HWCDisplay::SetActiveConfigWithConstraints: display:67-0, config: 6, WxH 1440x3200, fps 60
+11-30 20:56:55.023  2653 11389 W SDM     : HWDeviceDRM::GetSupportedBitClkRate: Requested rate not supported: 1360000000
+11-30 20:56:55.023  2653 11389 I SDM     : HWDeviceDRM::UpdateMixerAttributes: Mixer WxH 1440x3200-1 for Peripheral
+11-30 20:56:55.023  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active configuration changed from config 3 to 6
+11-30 20:56:55.023  2653 11389 I SDM     : HWCDisplay::SubmitDisplayConfig: Active WxH 1440x3200 ,ddic_mode:idle, timing_fps: 60, sf_fps: 60
+11-30 20:56:55.031  2765  2932 D FPSMonitor: threadFuncFpsMonitor display 0, fps 60
+11-30 20:56:55.086  6288  6288 D FocusPlugin: 0|li.songe.gkd|100|null|10363 is not focus notification, isMedia: false
+11-30 20:56:55.087  7913  7913 D SpaceNotificationService: onNotificationPosted pkgname:li.songe.gkd userId:0 currentUserId:0 isFloat: false
+11-30 20:56:55.087  7913  7913 D SpaceNotificationService: We don't care notifications posted from current users.
+11-30 20:56:55.092  6288  6288 D AlarmScheduler-fold: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=417199755
+11-30 20:56:55.094  6288  6288 D AlarmScheduler-TIMEOUT: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=654799757
+11-30 20:56:55.094  6288  6288 D MiuiBubbleManager: onEntryUpdated: com.android.systemui.statusbar.notification.collection.NotificationEntry@8bd9d22 App
+11-30 20:56:55.095  6288  6288 I MiuiBubbleSettings: li.songe.gkd 0isAppEnableBubbleNotification: false
+11-30 20:56:55.097  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 0, ret is 0
+11-30 20:56:55.097  7913  7913 D SpaceNotificationService: onNotificationPosted pkgname:li.songe.gkd userId:0 currentUserId:0 isFloat: false
+11-30 20:56:55.097  7913  7913 D SpaceNotificationService: We don't care notifications posted from current users.
+11-30 20:56:55.098  6288  6288 D FocusPlugin: 0|li.songe.gkd|100|null|10363 is not focus notification, isMedia: false
+11-30 20:56:55.099  6288  6288 D AlarmScheduler-fold: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=417199762
+11-30 20:56:55.099  6288  6288 D AlarmScheduler-TIMEOUT: addAlarm, key=0|li.songe.gkd|100|null|10363, triggerTime=654799762
+11-30 20:56:55.099  6288  6288 D MiuiBubbleManager: onEntryUpdated: com.android.systemui.statusbar.notification.collection.NotificationEntry@8bd9d22 App
+11-30 20:56:55.100  6288  6288 I MiuiBubbleSettings: li.songe.gkd 0isAppEnableBubbleNotification: false
+11-30 20:56:55.109  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:55.116  6288  6288 D NotificationRowContentBinderInjectorImpl: changeToFullAodContext: not need change full aod style
+11-30 20:56:55.125  6288  6288 D NotificationHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:55.149  6288  6288 D AlertCoordinator: onViewBound, buzzBeep for 0|li.songe.gkd|100|null|10363
+11-30 20:56:55.163  6288  6288 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:55.165  6288  6288 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:55.165  6288  6288 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-30 20:56:55.177  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 0
+11-30 20:56:55.178  2964  3277 E HwcComposer: getLuts failed Status(-129, EX_TRANSACTION_FAILED): 'UNKNOWN_TRANSACTION: '
+11-30 20:56:55.178  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:55.178  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:55.179  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:55.198  2606 12744 D vendor.qti.bluetooth@1.1-wake_lock: Release wakelock is released 
+11-30 20:56:55.212  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:55.212  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:55.212  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:55.213  4034  5616 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:55.217  3789 20020 W BpBinder: PerfMonitor binderTransact: time=2379ms interface=android.media.IMediaHTTPConnection code=3
+11-30 20:56:55.264  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:55.279 12357 15257 D JavaheapMonitor: Java heap used=6M max=256M, proc: com.xiaomi.xmsf:services
+11-30 20:56:55.280 12357 15257 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:55.280  6288  6644 D JavaheapMonitor: Java heap used=82M max=256M, proc: com.android.systemui
+11-30 20:56:55.280  6288  6644 V JavaheapMonitor: Check java heap usage finished! Next check delay: 180000
+11-30 20:56:55.280 16830 16830 W BpBinder: Large outgoing transaction of 27436 bytes, interface descriptor android.view.accessibility.IAccessibilityInteractionConnectionCallback, code 3 was sent
+11-30 20:56:55.294  3348  7746 I NetworkAccelerateSwitchService: EVENT_RSSI_POLL. mRssiPoll=true
+11-30 20:56:55.294  3348  7746 I NetworkAccelerateSwitchService: checkWifiRssiAndLinkSpeed rssi:32
+11-30 20:56:55.294  3348  7746 I NetworkAccelerateSwitchService: checkWifiRssiAndLinkSpeed mWifiFastFade:false mWifiFastFadeAdjustThreshold:false
+11-30 20:56:55.294  3348  7746 I NetworkAccelerateSwitchService: getAverageWifiRssi:32
+11-30 20:56:55.295  3348  7746 D NetworkAccelerateSwitchService: checkIntervalModeChange mMovementState:false mIntervalMode:0 mIsBadLinkLayerQoE:false mBadLinkLayerQoETimes = 0
+11-30 20:56:55.343  2653  3323 I vendor.qti.hardware.display.composer-service: Sensor: notify citsensorservice to trigger cwb, misForced = 1
+11-30 20:56:55.344  4034  5406 I libsensor-parseRGB: request dump start for mRequestDisplayId 0
+11-30 20:56:55.344  4034  5406 D vendor.xiaomi.sensor.citsensorservice.aidl: handle id:22 wxh:1536x3200 uwxuh:1440x3200 size: 14745600 fd:17 fd_meta:18 flags:0x228 usage:0x33  format:0x3 layer_count: 1 reserved_size = 0 custom_content_md_reserved_size = 0
+11-30 20:56:55.345  2653 11389 D SDM     : HWCSession::PostBuffer: CWB config passed by cwb_client : tappoint 1  CWB_ROI : (579.000000 213.000000 820.000000 454.000000)
+11-30 20:56:55.350  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.3,cct:5512.2,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8044.4,R:4443.5,G:2911.6,B:1428.4Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:55.351  4034  5413 I libsensor-boledalgo: dbv:422,lux:93.0,cct:5563.5,hsv:-1.0,CWB R:114433.7,G:91811.2,B:62737.1Event C:8044.2,R:4449.5,G:2915.6,B:1433.1Cali C:3523.9,R:2122.7,G:1208.4,B:565.9 
+11-30 20:56:55.352  8131  8220 D QLM-Service: check_headroom_zone: Timer EVT, Temp: 35336
+11-30 20:56:55.352  8131  8220 D QLM-Service: Zone Switch! curr zone:1, new zone:2
+11-30 20:56:55.352  8131  8220 D QLM-Service: No client connected for type:1 zone:2
+11-30 20:56:55.378  2653 32324 D SDM     : CompManager::NotifyCwbDone: display 0 notify cwb callback, status = 0
+11-30 20:56:55.379  2653  5614 D SDM     : HWCSession::NotifyCWBStatus: Notify the client about buffer status 0.
+11-30 20:56:55.380  4034  4064 E libsensor-parseRGB: CWB NotifyCWBBufferDone  error 0
+11-30 20:56:55.381  2653  5614 D SDM     : HWCSession::ProcessCWBStatus: CWB queue is empty. Display: 0
+11-30 20:56:55.382  3789 20020 I NuCachedSource2: caching reached eos.
+11-30 20:56:55.390  3348  3348 W AccessibilityManagerService:  wait for adding window timeout: 3248
+11-30 20:56:55.430  2653  2850 I SDM     : DisplayBase::CommitThread: Received idle timeout, panel: cmd, timeout: 70000 us
+11-30 20:56:55.433  3781 23353 W BpBinder: PerfMonitor binderTransact: time=2596ms interface=android.media.IDataSource code=2
+11-30 20:56:55.436  3789 20012 W BpBinder: PerfMonitor binderTransact: time=2643ms interface=android.IMediaExtractorService code=1
+11-30 20:56:55.436  3781  3781 D BnMediaExtractor: Caller information of getMetaData: pid=3789, uid=1013
+11-30 20:56:55.437  3789 20020 I NuCachedSource2: new range: offset= 0
+11-30 20:56:55.483  3789 20020 D MediaHTTP: [0xb400007374762870] connect +
+11-30 20:56:55.485  3789 20020 D MediaHTTP: [0xb400007374762870] connect success 1 -
+11-30 20:56:55.498  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 0, ret is 0
+11-30 20:56:55.513  3789 20020 I NuCachedSource2: retrying a previously failed read succeeded.
+11-30 20:56:55.515 16830 18981 D MediaHTTPConnection: getSize
+11-30 20:56:55.521  3789 20020 I NuCachedSource2: new range: offset= 3955899
+11-30 20:56:55.623  2066  2258 D JavaheapMonitor: Java heap used=14M max=256M, proc: com.google.android.gms
+11-30 20:56:55.623  2066  2258 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:55.626 27789 28572 D JavaheapMonitor: Java heap used=19M max=256M, proc: com.google.android.gms.persistent
+11-30 20:56:55.627 27789 28572 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:55.705 20039 20039 I app_process: hook_module_exit libgui_unisoc_utils.so over, handle:0x0
+11-30 20:56:55.748  3789 20020 W BpBinder: PerfMonitor binderTransact: time=227ms interface=android.media.IMediaHTTPConnection code=3
+11-30 20:56:55.777  6329  6541 D JavaheapMonitor: Java heap used=7M max=256M, proc: com.google.android.gms.unstable
+11-30 20:56:55.777  6329  6541 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:55.792  3348  3427 D AurogonBandwidthController: skinTemperature:30.164
+11-30 20:56:55.792  3789 20020 I NuCachedSource2: caching reached eos.
+11-30 20:56:55.806  6480  6584 D JavaheapMonitor: Java heap used=3M max=256M, proc: com.google.android.gms.unstable
+11-30 20:56:55.806  6480  6584 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:55.816  3781  3781 W BpBinder: PerfMonitor binderTransact: time=301ms interface=android.media.IDataSource code=2
+11-30 20:56:55.818  3789 20012 W BpBinder: PerfMonitor binderTransact: time=381ms interface=android.media.IMediaExtractor code=4
+11-30 20:56:55.819  3781  3781 D BnMediaExtractor: Caller information of getTrack: pid=3789, uid=1013
+11-30 20:56:55.820  3781 23353 D BnMediaExtractor: Caller information of getTrackMetaData: pid=3789, uid=1013
+11-30 20:56:55.823  3789 20020 I NuCachedSource2: new range: offset= 0
+11-30 20:56:55.848  4132  4132 I adbd    : in ShellService: export ANDROID_LOG_TAGS=''; exec logcat '-d' '-v' 'threadtime'
+11-30 20:56:55.853  3348  5364 I MiuiNetworkPolicy: bandwidth: 729 KB/s, Max bandwidth: 4311 KB/s
+11-30 20:56:55.879 26777 26967 D JavaheapMonitor: Java heap used=8M max=256M, proc: com.miui.cloudservice
+11-30 20:56:55.879 26777 26967 V JavaheapMonitor: Check java heap usage finished! Next check delay: 300000
+11-30 20:56:55.893  3789 20020 D MediaHTTP: [0xb400007374762870] connect +
+11-30 20:56:55.894  3789 20020 D MediaHTTP: [0xb400007374762870] connect success 1 -
+11-30 20:56:55.900  2694  9372 E ANDR-PERF-LM: SAGT_ACTION: UpdateFPSData() 138: update /sys/kernel/sched_penalty/parameters/fps to 0, ret is 0
