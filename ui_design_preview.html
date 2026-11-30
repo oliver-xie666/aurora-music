@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>极光音乐 (Aurora Music) 原生双端架构 - 全景 7 屏高保真 UI 交互设计画板</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #07090E;
+      --bg-surface: #0E121B;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --neon-green: #00E676;
+      --mint-subtext: #B9F6CA;
+      --accent-purple: #7C4DFF;
+      --accent-blue: #2979FF;
+      --accent-amber: #FFAB00;
+      --text-primary: #FFFFFF;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --font-sans: 'Plus Jakarta Sans', 'Noto Sans SC', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(ellipse at 15% 10%, rgba(0, 230, 118, 0.08) 0%, transparent 45%),
+        radial-gradient(ellipse at 85% 20%, rgba(124, 77, 255, 0.09) 0%, transparent 45%),
+        radial-gradient(ellipse at 50% 85%, rgba(41, 121, 255, 0.06) 0%, transparent 55%);
+      background-attachment: fixed;
+    }
+
+    header.top-header {
+      position: sticky; top: 0; z-index: 1000;
+      backdrop-filter: blur(20px);
+      background: rgba(7, 9, 14, 0.88);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: 16px 36px;
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+
+    .brand-section { display: flex; align-items: center; gap: 14px; }
+    .brand-logo {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, #00E676 0%, #00B0FF 100%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 24px rgba(0, 230, 118, 0.4);
+    }
+    .brand-text h1 {
+      font-size: 19px; font-weight: 800;
+      background: linear-gradient(120deg, #FFFFFF 30%, #A7F3D0 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .brand-text p { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+
+    .nav-tabs {
+      display: flex; align-items: center;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 5px; border-radius: 14px; border: 1px solid var(--border-subtle);
+      gap: 4px; overflow-x: auto;
+    }
+
+    .nav-tab-btn {
+      padding: 8px 14px; border-radius: 10px; border: none;
+      background: transparent; color: var(--text-secondary);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      white-space: nowrap; transition: all 0.2s;
+    }
+    .nav-tab-btn:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.06); }
+    .nav-tab-btn.active {
+      background: linear-gradient(135deg, rgba(0, 230, 118, 0.2) 0%, rgba(0, 230, 118, 0.05) 100%);
+      color: var(--neon-green); border: 1px solid rgba(0, 230, 118, 0.4);
+    }
+
+    main.workspace { padding: 36px 40px 100px 40px; max-width: 1920px; margin: 0 auto; }
+    .panorama-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+      gap: 32px; justify-items: center;
+    }
+
+    .device-wrapper { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .device-title-tag {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; max-width: 375px; padding: 0 4px;
+    }
+    .device-title-tag h2 { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .device-title-tag span.page-no {
+      background: rgba(255, 255, 255, 0.08); color: var(--neon-green);
+      font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 6px;
+    }
+
+    .phone-mockup {
+      width: 375px; height: 780px; background: #0B0E14; border-radius: 46px;
+      box-shadow: 0 0 0 10px #1A1F2C, 0 0 0 12px rgba(255, 255, 255, 0.12), 0 24px 64px rgba(0, 0, 0, 0.8);
+      position: relative; overflow: hidden; display: flex; flex-direction: column;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .phone-status-bar {
+      height: 44px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between;
+      position: absolute; top: 0; left: 0; right: 0; z-index: 50; font-size: 13px; font-weight: 700; color: #FFF;
+    }
+    .dynamic-island {
+      width: 110px; height: 26px; background: #000; border-radius: 20px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+    }
+    .island-wave span {
+      width: 2px; background: var(--neon-green); border-radius: 2px; display: inline-block;
+      animation: waveBar 1.2s infinite ease-in-out;
+    }
+    .island-wave span:nth-child(1) { height: 6px; }
+    .island-wave span:nth-child(2) { height: 12px; animation-delay: 0.2s; }
+    .island-wave span:nth-child(3) { height: 8px; animation-delay: 0.4s; }
+    @keyframes waveBar { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
+
+    .phone-home-indicator {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      width: 130px; height: 4px; background: rgba(255, 255, 255, 0.45); border-radius: 100px; z-index: 99;
+    }
+
+    .phone-content { flex: 1; padding-top: 44px; padding-bottom: 74px; overflow-y: auto; position: relative; }
+    .phone-content::-webkit-scrollbar { display: none; }
+
+    /* 悬浮播放胶囊岛 */
+    .floating-mini-island {
+      position: absolute; bottom: 58px; left: 12px; right: 12px; height: 56px;
+      background: rgba(16, 21, 32, 0.92); backdrop-filter: blur(28px);
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 28px;
+      z-index: 40; display: flex; align-items: center; padding: 0 8px 0 6px; gap: 10px;
+    }
+    .mini-disc {
+      width: 44px; height: 44px; border-radius: 50%; background: #111;
+      border: 2px solid rgba(255, 255, 255, 0.2); display: flex; align-items: center; justify-content: center;
+      animation: discRotate 8s linear infinite;
+    }
+    @keyframes discRotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    /* 底部导航栏 */
+    .phone-bottom-nav {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 56px;
+      background: rgba(11, 14, 20, 0.96); border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex; align-items: center; justify-content: space-around; padding-bottom: 8px; z-index: 30;
+    }
+    .nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; font-weight: 600; color: var(--text-muted); }
+    .nav-item.active { color: var(--neon-green); }
+
+    .annotation-box {
+      background: rgba(20, 26, 40, 0.7); backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle); border-radius: 14px;
+      padding: 12px 14px; max-width: 375px; width: 100%; margin-top: 8px;
+    }
+    .annotation-box h4 { font-size: 12px; color: var(--neon-green); margin-bottom: 4px; font-family: var(--font-mono); }
+    .annotation-box p { font-size: 12px; color: var(--text-secondary); line-height: 1.5; }
+    .tag-flac { background: rgba(0, 230, 118, 0.16); border: 1px solid rgba(0, 230, 118, 0.4); color: var(--neon-green); font-size: 9px; padding: 1px 4px; border-radius: 4px; font-family: var(--font-mono); font-weight: 700; }
+  </style>
+</head>
+<body>
+
+  <header class="top-header">
+    <div class="brand-section">
+      <div class="brand-logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8" fill="#000"></polygon></svg>
+      </div>
+      <div class="brand-text">
+        <h1>极光音乐 Aurora Music 双端原生全景 7 屏画板</h1>
+        <p>Android (Compose) + iOS (SwiftUI) 原生实现 · 洛雪核心机制对齐</p>
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="nav-tab-btn active" onclick="switchView('all')">全景画板 (7屏)</button>
+      <button class="nav-tab-btn" onclick="switchView('v1')">① 发现/热榜</button>
+      <button class="nav-tab-btn" onclick="switchView('v2')">② 聚合搜索</button>
+      <button class="nav-tab-btn" onclick="switchView('v3')">③ 黑胶播放器</button>
+      <button class="nav-tab-btn" onclick="switchView('v4')">④ 双语歌词</button>
+      <button class="nav-tab-btn" onclick="switchView('v5')">⑤ 队列抽屉</button>
+      <button class="nav-tab-btn" onclick="switchView('v6')">⑥ 我的资料库</button>
+      <button class="nav-tab-btn" onclick="switchView('v7')">⑦ 设置与音源</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="panorama-grid" id="main-grid">
+
+      <!-- 01 发现/热榜 -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">01</span> 发现 / 官方热榜</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"><div class="island-wave"><span></span><span></span><span></span></div></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 16px;">
+            <div style="font-size:18px; font-weight:900; margin-bottom:12px;">极光音乐 (Aurora Music)</div>
+            <div style="display:flex; gap:6px; margin-bottom:14px; overflow-x:auto;">
+              <div style="padding:4px 10px; background:rgba(0,230,118,0.2); border:1px solid var(--neon-green); border-radius:8px; font-size:11px; font-weight:700;">网易云</div>
+              <div style="padding:4px 10px; background:#1A202C; border-radius:8px; font-size:11px; color:#94A3B8;">QQ音乐</div>
+              <div style="padding:4px 10px; background:#1A202C; border-radius:8px; font-size:11px; color:#94A3B8;">酷狗</div>
+              <div style="padding:4px 10px; background:#1A202C; border-radius:8px; font-size:11px; color:#94A3B8;">酷我</div>
+            </div>
+            <div style="height:76px; border-radius:14px; background:linear-gradient(135deg, #FF1744, #D500F9); padding:12px; margin-bottom:14px;">
+              <div style="font-size:14px; font-weight:800;">飙升榜 100%</div>
+              <div style="font-size:10px; opacity:0.8;">每日潮流更新</div>
+            </div>
+            <div style="background:#141B28; padding:10px; border-radius:12px; display:flex; align-items:center; gap:10px;">
+              <span style="color:#FFD700; font-weight:900;">01</span>
+              <div style="width:36px; height:36px; border-radius:6px; background:#7C4DFF;"></div>
+              <div style="flex:1;"><div style="font-size:13px; font-weight:700;">Pink Champagne <span class="tag-flac">FLAC</span></div><div style="font-size:10px; color:#94A3B8;">Nick Lopez</div></div>
+            </div>
+          </div>
+          <div class="floating-mini-island"><div class="mini-disc"></div><div style="flex:1; font-size:12px; font-weight:700;">Pink Champagne</div><span style="color:var(--neon-green);">▶</span></div>
+          <div class="phone-bottom-nav"><span class="nav-item active">发现</span><span class="nav-item">搜索</span><span class="nav-item">我的</span><span class="nav-item">设置</span></div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>① 发现/热榜</h4><p>多音源一键切换，榜单平滑加载。</p></div>
+      </div>
+
+      <!-- 02 聚合搜索 -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">02</span> 全网聚合搜索</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 16px;">
+            <div style="height:42px; background:#161C28; border:1px solid #334155; border-radius:12px; padding:0 12px; display:flex; align-items:center; gap:8px;">
+              <span>🔍</span><span style="font-size:13px; font-weight:600;">Pink Champagne</span>
+            </div>
+            <div style="display:flex; gap:6px; margin:14px 0;">
+              <span style="font-size:11px; padding:4px 8px; background:#1A2234; border-radius:10px;">周杰伦</span>
+              <span style="font-size:11px; padding:4px 8px; background:#1A2234; border-radius:10px;">Taylor Swift</span>
+            </div>
+            <div style="display:flex; gap:12px; font-size:12px; border-bottom:1px solid #1E2638; padding-bottom:6px; margin-bottom:12px;">
+              <span style="color:#fff; font-weight:800; border-bottom:2px solid var(--neon-green);">全部 (329)</span>
+              <span style="color:#94A3B8;">网易云 (128)</span>
+              <span style="color:#94A3B8;">QQ音乐 (95)</span>
+            </div>
+            <div style="background:#141B28; padding:10px; border-radius:12px; display:flex; align-items:center; gap:10px;">
+              <div style="width:36px; height:36px; border-radius:6px; background:#7C4DFF;"></div>
+              <div style="flex:1;"><div style="font-size:13px; font-weight:700;">Pink Champagne <span class="tag-flac">FLAC 24bit</span></div><div style="font-size:10px; color:#94A3B8;">Nick Lopez · 网易云</div></div>
+              <span>▶</span>
+            </div>
+          </div>
+          <div class="phone-bottom-nav"><span class="nav-item">发现</span><span class="nav-item active">搜索</span><span class="nav-item">我的</span><span class="nav-item">设置</span></div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>② 聚合搜索</h4><p>纯多源比对，无多余设置干扰。</p></div>
+      </div>
+
+      <!-- 03 黑胶播放器 -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">03</span> 全屏黑胶播放器</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 20px; display:flex; flex-direction:column; justify-content:space-between; background:radial-gradient(circle at 50% 30%, rgba(124,77,255,0.4) 0%, #07090E 80%);">
+            <div style="text-align:center;"><div style="font-size:16px; font-weight:800;">Pink Champagne</div><div style="font-size:12px; color:#94A3B8;">Nick Lopez</div></div>
+            <div style="width:200px; height:200px; border-radius:50%; background:#111; margin:20px auto; border:4px solid #222; display:flex; align-items:center; justify-content:center; animation:discRotate 12s linear infinite;">
+              <div style="width:80px; height:80px; border-radius:50%; background:linear-gradient(135deg, #FF4081, #7C4DFF); display:flex; align-items:center; justify-content:center;">🍾</div>
+            </div>
+            <div style="text-align:center;"><span style="font-size:10px; color:var(--neon-green); font-family:var(--font-mono); background:rgba(0,230,118,0.2); padding:3px 10px; border-radius:10px;">FLAC 24Bit/96kHz</span></div>
+            <div style="display:flex; justify-content:space-around; align-items:center; margin-top:14px;">
+              <span>⏮️</span>
+              <div style="width:54px; height:54px; border-radius:50%; background:var(--neon-green); display:flex; align-items:center; justify-content:center; color:#000; font-weight:900;">⏸️</div>
+              <span>⏭️</span>
+            </div>
+          </div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>③ 黑胶播放器</h4><p>真实机械拟物唱臂与转盘动效。</p></div>
+      </div>
+
+      <!-- 04 双语歌词 -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">04</span> 沉浸式双语歌词</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 20px; text-align:center;">
+            <div style="opacity:0.35; font-size:13px; margin-bottom:16px;">Pouring cold champagne on a Friday night</div>
+            <div style="font-size:18px; font-weight:900; color:var(--neon-green); text-shadow:0 0 16px rgba(0,230,118,0.5);">You make me feel like pink champagne</div>
+            <div style="font-size:13px; color:var(--mint-subtext); margin-top:4px;">你让我沉醉如粉红香槟般心动微醺</div>
+            <div style="opacity:0.45; font-size:13px; margin-top:16px;">Floating on bubbles up to the sky</div>
+          </div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>④ 双语歌词</h4><p>极光绿 20sp 主行 + 薄荷绿翻译行。</p></div>
+      </div>
+
+      <!-- 05 队列抽屉 -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">05</span> 播放队列 (Spotify级)</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 16px; background:#101522;">
+            <div style="width:36px; height:4px; background:#475569; border-radius:2px; margin:0 auto 12px auto;"></div>
+            <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:800; margin-bottom:12px;">
+              <span>当前队列 (48首)</span><span style="color:#94A3B8;">🔁 列表循环</span>
+            </div>
+            <div style="background:rgba(0,230,118,0.12); border:1px solid var(--neon-green); padding:10px; border-radius:12px; margin-bottom:12px;">
+              <div style="font-size:13px; font-weight:800; color:var(--neon-green);">Pink Champagne (正在播放)</div>
+            </div>
+            <div style="font-size:11px; color:#94A3B8; margin-bottom:6px;">即将播放 (UP NEXT)</div>
+            <div style="background:#141926; padding:8px; border-radius:10px; display:flex; justify-content:space-between; margin-bottom:6px;">
+              <span>02 晴天 - 周杰伦</span><span style="color:#64748B;">≡ 拖拽</span>
+            </div>
+            <div style="background:#182030; padding:10px; border-radius:12px; display:flex; justify-content:space-between; align-items:center; margin-top:16px;">
+              <span style="font-size:11px;">播完后自动续播相似歌曲</span><span style="color:var(--neon-green);">[开启]</span>
+            </div>
+          </div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>⑤ 高级队列</h4><p>对标 Spotify/Apple Music 拖拽与续播。</p></div>
+      </div>
+
+      <!-- 06 我的资料库 -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">06</span> 「我的」音乐资料库</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 16px;">
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:14px;">
+              <div style="width:40px; height:40px; border-radius:50%; background:#7C4DFF; display:flex; align-items:center; justify-content:center;">🎧</div>
+              <div><div style="font-size:14px; font-weight:800;">LX 音乐家</div><div style="font-size:10px; color:#94A3B8;">❤️ 128 喜欢 · 📁 6 歌单</div></div>
+            </div>
+            <div style="background:linear-gradient(135deg, #E91E63, #7C4DFF); padding:14px; border-radius:16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center;">
+              <div><div style="font-size:15px; font-weight:900;">我喜欢的音乐</div><div style="font-size:11px; opacity:0.8;">128 首曲目</div></div>
+              <div style="width:36px; height:36px; border-radius:50%; background:var(--neon-green); display:flex; align-items:center; justify-content:center; color:#000;">▶</div>
+            </div>
+            <div style="font-size:13px; font-weight:800; margin-bottom:8px;">自建歌单 (6)</div>
+            <div style="background:#141B28; padding:10px; border-radius:12px; margin-bottom:6px;">🎹 周杰伦全集精选 (120首)</div>
+            <div style="background:#141B28; padding:10px; border-radius:12px;">🌙 深夜自愈民谣 (45首)</div>
+          </div>
+          <div class="phone-bottom-nav"><span class="nav-item">发现</span><span class="nav-item">搜索</span><span class="nav-item active">我的</span><span class="nav-item">设置</span></div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>⑥ 我的资料库</h4><p>心心卡片一键起播全部喜欢歌曲。</p></div>
+      </div>
+
+      <!-- 07 设置与音源管理 (洛雪核心) -->
+      <div class="device-wrapper">
+        <div class="device-title-tag"><h2><span class="page-no">07</span> 设置与自定义音源</h2></div>
+        <div class="phone-mockup">
+          <div class="phone-status-bar"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+          <div class="phone-content" style="padding: 50px 16px; overflow-y:auto;">
+            <div style="font-size:16px; font-weight:900; margin-bottom:12px;">设置与核心偏好</div>
+            
+            <!-- 原生内核状态卡片 -->
+            <div style="background:#141B28; border:1px solid rgba(0,230,118,0.4); padding:8px 12px; border-radius:12px; font-size:11px; color:var(--neon-green); margin-bottom:14px;">
+              🟢 QuickJS / JSC 原生双核已就绪
+            </div>
+
+            <!-- 1. 主题与视觉外观 (Theme & Style) -->
+            <div style="font-size:13px; font-weight:800; margin-bottom:8px;">🎨 主题与外观 (Theme &amp; Style)</div>
+            
+            <!-- 4 种主题卡片 -->
+            <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-bottom:12px;">
+              <div style="background:#141B28; border:1.5px solid var(--neon-green); border-radius:8px; padding:8px 4px; text-align:center;">
+                <div style="width:18px; height:18px; border-radius:50%; background:#0B0E14; border:1px solid var(--neon-green); margin:0 auto 4px auto;"></div>
+                <div style="font-size:9px; font-weight:700; color:var(--neon-green);">暗黑玻璃</div>
+              </div>
+              <div style="background:#101520; border:1px solid #2D3748; border-radius:8px; padding:8px 4px; text-align:center;">
+                <div style="width:18px; height:18px; border-radius:50%; background:#000; margin:0 auto 4px auto;"></div>
+                <div style="font-size:9px; color:#94A3B8;">纯黑省电</div>
+              </div>
+              <div style="background:#101520; border:1px solid #2D3748; border-radius:8px; padding:8px 4px; text-align:center;">
+                <div style="width:18px; height:18px; border-radius:50%; background:#232B3E; margin:0 auto 4px auto;"></div>
+                <div style="font-size:9px; color:#94A3B8;">跟随系统</div>
+              </div>
+              <div style="background:#101520; border:1px solid #2D3748; border-radius:8px; padding:8px 4px; text-align:center;">
+                <div style="width:18px; height:18px; border-radius:50%; background:#F1F5F9; margin:0 auto 4px auto;"></div>
+                <div style="font-size:9px; color:#94A3B8;">晶莹明亮</div>
+              </div>
+            </div>
+
+            <!-- 强调色 5 色调色盘 -->
+            <div style="display:flex; align-items:center; justify-content:space-between; background:#141926; padding:8px 12px; border-radius:10px; margin-bottom:10px;">
+              <span style="font-size:11px; color:#94A3B8;">强调色 (Accent)：</span>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span style="width:14px; height:14px; border-radius:50%; background:#00E676; box-shadow:0 0 0 2px #fff;"></span>
+                <span style="width:12px; height:12px; border-radius:50%; background:#2979FF;"></span>
+                <span style="width:12px; height:12px; border-radius:50%; background:#7C4DFF;"></span>
+                <span style="width:12px; height:12px; border-radius:50%; background:#FFAB00;"></span>
+                <span style="width:12px; height:12px; border-radius:50%; background:#FF1744;"></span>
+              </div>
+            </div>
+
+            <!-- 动效开关 -->
+            <div style="background:#141926; padding:8px 12px; border-radius:10px; margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="font-size:11px;">动态高斯模糊底色</span>
+                <span style="color:var(--neon-green); font-size:10px;">[已开启]</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:11px;">拟真机械唱针旋转动效</span>
+                <span style="color:var(--neon-green); font-size:10px;">[已开启]</span>
+              </div>
+            </div>
+
+            <!-- 2. 自定义音源订阅 (极光音乐核心) -->
+            <div style="font-size:13px; font-weight:800; margin-bottom:8px;">💽 自定义音源配置</div>
+            <div style="height:36px; background:#161C28; border-radius:8px; border:1px solid #334155; display:flex; align-items:center; padding:0 8px; margin-bottom:6px;">
+              <span style="font-size:10px; font-family:var(--font-mono); color:#94A3B8; flex:1;">https://.../source.json</span>
+              <span style="font-size:10px; font-weight:800; background:var(--neon-green); color:#000; padding:3px 8px; border-radius:6px; cursor:pointer;">保存生效</span>
+            </div>
+            <div style="height:30px; background:#1E2638; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#E2E8F0; margin-bottom:8px; cursor:pointer;">
+              📁 从本地选择 .js 脚本
+            </div>
+            <div style="background:rgba(0,230,118,0.1); border:1px solid var(--neon-green); padding:8px 10px; border-radius:10px; margin-bottom:14px;">
+              <div style="font-size:11px; font-weight:800; color:var(--neon-green);">◉ 自定义音源 v2.1.0 [已持久化保存]</div>
+              <div style="font-size:9px; color:#94A3B8;">覆盖 WY / TX / KG / KW / MG 平台</div>
+            </div>
+
+            <!-- 3. 音频偏好与睡眠定时 -->
+            <div style="font-size:13px; font-weight:800; margin-bottom:8px;">🎛️ 音频偏好 &amp; 睡眠定时</div>
+            <div style="background:#141926; padding:10px 12px; border-radius:10px; margin-bottom:10px;">
+              <div style="font-size:11px; color:#94A3B8; margin-bottom:6px;">优先播放音质策略：</div>
+              <div style="display:flex; gap:6px; margin-bottom:10px;">
+                <span style="font-size:10px; background:rgba(0,230,118,0.2); border:1px solid var(--neon-green); color:var(--neon-green); padding:2px 8px; border-radius:6px; font-weight:700;">FLAC 无损</span>
+                <span style="font-size:10px; background:#1E2638; color:#94A3B8; padding:2px 8px; border-radius:6px;">320K 高品</span>
+                <span style="font-size:10px; background:#1E2638; color:#94A3B8; padding:2px 8px; border-radius:6px;">128K 标准</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid #1E2638;">
+                <span style="font-size:11px;">⏱️ 睡眠定时器</span>
+                <span style="font-size:11px; color:var(--neon-green);">45分钟后停止 ›</span>
+              </div>
+            </div>
+
+            <!-- 4. 缓存管理与 WebDAV -->
+            <div style="background:#141926; padding:10px 12px; border-radius:10px; margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:6px;">
+                <span>已用缓存: 328 MB / 2048 MB</span>
+                <span style="color:#FFAB00; font-weight:700; cursor:pointer;">清空</span>
+              </div>
+              <div style="height:4px; background:#1E2638; border-radius:2px; margin-bottom:8px;">
+                <div style="width:25%; height:100%; background:var(--neon-green); border-radius:2px;"></div>
+              </div>
+              <div style="font-size:11px; color:#E2E8F0; padding-top:4px; border-top:1px solid #1E2638;">
+                ☁️ WebDAV 歌单云端备份与恢复 ›
+              </div>
+            </div>
+          </div>
+          <div class="phone-bottom-nav"><span class="nav-item">发现</span><span class="nav-item">搜索</span><span class="nav-item">我的</span><span class="nav-item active">设置</span></div>
+          <div class="phone-home-indicator"></div>
+        </div>
+        <div class="annotation-box"><h4>⑦ 设置与音源</h4><p>极光音乐音源配置与本地持久化保存。</p></div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    function switchView(viewId) {
+      const buttons = document.querySelectorAll('.nav-tab-btn');
+      buttons.forEach(btn => btn.classList.remove('active'));
+      event.currentTarget.classList.add('active');
+
+      const devices = document.querySelectorAll('.device-wrapper');
+      if (viewId === 'all') {
+        devices.forEach(d => d.style.display = 'flex');
+      } else {
+        const indexMap = { 'v1': 0, 'v2': 1, 'v3': 2, 'v4': 3, 'v5': 4, 'v6': 5, 'v7': 6 };
+        const targetIndex = indexMap[viewId];
+        devices.forEach((d, i) => {
+          d.style.display = (i === targetIndex) ? 'flex' : 'none';
+        });
+      }
+    }
+  </script>
+</body>
+</html>

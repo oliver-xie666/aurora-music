@@ -1,0 +1,64 @@
+package cn.toside.music.nativeapp.ui.mvi
+
+import cn.toside.music.nativeapp.data.repository.InstalledSource
+import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
+import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
+import cn.toside.music.nativeapp.domain.model.LyricLine
+import cn.toside.music.nativeapp.domain.model.PlayMode
+import cn.toside.music.nativeapp.domain.model.PlayerStatus
+import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SourceType
+
+/**
+ * Single Source of Truth for Aurora Music App State.
+ * Fully immutable state rendered by Compose and background services.
+ */
+data class PlaybackUiState(
+    val currentSong: SongItem? = null,
+    val queue: List<SongItem> = emptyList(),
+    val currentIndex: Int = -1,
+    val playerStatus: PlayerStatus = PlayerStatus.IDLE,
+    val playMode: PlayMode = PlayMode.LIST_LOOP,
+    val currentPositionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val lyrics: List<LyricLine> = emptyList(),
+    val activeLyricIndex: Int = -1,
+    val lineProgress: Float = 0f,
+    val isFullPlayerOpen: Boolean = false,
+    val isQueueSheetOpen: Boolean = false,
+    val selectedSource: SourceType = SourceType.KW,
+    val errorMessage: String? = null,
+    // Real dynamic datasets (zero hardcoded mock data)
+    val leaderboardSongs: List<SongItem> = emptyList(),
+    val isRefreshingLeaderboard: Boolean = false,
+    val leaderboardError: String? = null,
+    val platformPlaylists: List<PlatformPlaylists> = emptyList(),
+    val playlistError: String? = null,
+    val isLoadingRecommendations: Boolean = false,
+    val isOpeningPlaylist: Boolean = false,
+    val openingPlaylistError: String? = null,
+    val openingPlaylistSource: SourceType? = null,
+    val platformPlaylistErrors: Map<SourceType, String> = emptyMap(),
+    val openedPlaylistTitle: String? = null,
+    val openedPlaylistSource: SourceType? = null,
+    val openedPlaylistSongs: List<SongItem> = emptyList(),
+    val searchResults: List<SongItem> = emptyList(),
+    val isSearching: Boolean = false,
+    val searchError: String? = null,
+    val searchQuery: String = "",
+    val activeSourcePackage: SourcePackageInfo? = null,
+    val installedSources: List<InstalledSource> = emptyList(),
+    val activeSourceId: String? = null,
+    val isImportingSource: Boolean = false,
+    val sourceImportError: String? = null,
+    val favoriteSongs: List<SongItem> = emptyList()
+) {
+    val isPlaying: Boolean
+        get() = playerStatus == PlayerStatus.PLAYING
+
+    val isBuffering: Boolean
+        get() = playerStatus == PlayerStatus.BUFFERING || playerStatus == PlayerStatus.PREPARING
+
+    val progressRatio: Float
+        get() = if (durationMs > 0L) (currentPositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+}

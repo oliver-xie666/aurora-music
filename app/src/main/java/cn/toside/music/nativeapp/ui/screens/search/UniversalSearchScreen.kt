@@ -1,0 +1,407 @@
+package cn.toside.music.nativeapp.ui.screens.search
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.domain.model.AudioQuality
+import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SourceType
+import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
+import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
+import cn.toside.music.nativeapp.ui.theme.AppIcons
+import cn.toside.music.nativeapp.ui.theme.AuroraTheme
+
+/**
+ * Screen 02: Universal Cross-Source Search Screen.
+ * Search currently uses the native KW/WY adapters; custom-source search is not wired yet.
+ * Fully supports dynamic themes and 120Hz smooth list recycling.
+ */
+@Composable
+fun UniversalSearchScreen(
+    playbackViewModel: PlaybackViewModel,
+    onNavigateToSettings: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val uiState by playbackViewModel.uiState.collectAsState()
+    var query by remember { mutableStateOf(uiState.searchQuery) }
+
+    // Only expose providers backed by the current native search adapters.
+    val filterSources = listOf(
+        SourceType.KW to "酷我 (KW)",
+        SourceType.WY to "网易 (WY)"
+    )
+
+    val hotTags = listOf("海阔天空", "晴天", "七里香", "夜曲", "红豆", "千千阙歌", "光辉岁月", "纯音乐")
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Search Bar
+        SearchInputBar(
+            query = query,
+            onQueryChange = {
+                query = it
+                if (it.isBlank()) {
+                    playbackViewModel.onIntent(PlaybackIntent.PerformSearch(""))
+                }
+            },
+            onSearch = { keyword ->
+                if (keyword.isNotBlank()) {
+                    playbackViewModel.onIntent(PlaybackIntent.PerformSearch(keyword))
+                }
+            }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Multi-source Filter Tabs
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(filterSources) { (source, label) ->
+                val isSelected = source == uiState.selectedSource
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.cardBackground)
+                        .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(14.dp))
+                        .clickable {
+                            playbackViewModel.onIntent(PlaybackIntent.SwitchSource(source))
+                            if (query.isNotBlank()) {
+                                playbackViewModel.onIntent(PlaybackIntent.PerformSearch(query))
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) Color.Black else AuroraTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Hot tags & Initial guidance when query is empty
+            if (query.isEmpty() && uiState.searchResults.isEmpty()) {
+                item(contentType = "hot_tags") {
+                    SearchHotTags(
+                        tags = hotTags,
+                        onTagClick = { tag ->
+                            query = tag
+                            playbackViewModel.onIntent(PlaybackIntent.PerformSearch(tag))
+                        },
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                }
+                item(contentType = "search_guide") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(AuroraTheme.colors.cardBackground)
+                            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(16.dp))
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Search,
+                                contentDescription = null,
+                                tint = AuroraTheme.colors.textTertiary,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "搜索在线音乐",
+                                color = AuroraTheme.colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "输入歌曲、歌手或专辑名，按回车开始搜索\n当前支持酷我、网易云两个平台", 
+                                color = AuroraTheme.colors.textSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Searching indicator
+            if (uiState.isSearching) {
+                item(contentType = "searching_indicator") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = AuroraTheme.colors.accentPrimary,
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "正在全网音源检索中...",
+                                color = AuroraTheme.colors.textSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+            } else if (uiState.searchError != null && uiState.searchQuery.isNotBlank()) {
+                item(contentType = "search_error") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("搜索失败", color = AuroraTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(uiState.searchError ?: "请检查网络后重试。", color = AuroraTheme.colors.textSecondary, fontSize = 12.sp, textAlign = TextAlign.Center)
+                        Button(onClick = { playbackViewModel.onIntent(PlaybackIntent.PerformSearch(uiState.searchQuery)) }) {
+                            Text("重试")
+                        }
+                    }
+                }
+            } else if (uiState.searchQuery.isNotBlank() && uiState.searchResults.isEmpty()) {
+                // Empty Search Results
+                item(contentType = "empty_results") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(AuroraTheme.colors.cardBackground)
+                            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(16.dp))
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Warning,
+                                contentDescription = null,
+                                tint = Color(0xFFFFAB00),
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "未检索到相关曲目",
+                                color = AuroraTheme.colors.textPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "未在当前音源找到与 \"${uiState.searchQuery}\" 相关的结果。\n请尝试切换上方平台源，或前往设置检查音源脚本是否正常。",
+                                color = AuroraTheme.colors.textSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 18.sp
+                            )
+                            Button(
+                                onClick = onNavigateToSettings,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AuroraTheme.colors.accentPrimary,
+                                    contentColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text("前往设置检查音源", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            } else if (uiState.searchResults.isNotEmpty()) {
+                item(contentType = "results_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "搜索结果 (${uiState.searchResults.size} 首)",
+                            color = AuroraTheme.colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "播放全部 ▶",
+                            color = AuroraTheme.colors.accentPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                playbackViewModel.onIntent(PlaybackIntent.SetQueue(uiState.searchResults, 0))
+                            }
+                        )
+                    }
+                }
+
+                // Render Real Search Results with contentType
+                itemsIndexed(
+                    items = uiState.searchResults,
+                    key = { index, song -> "${song.source}_${song.id}_$index" },
+                    contentType = { _, _ -> "song_row" }
+                ) { _, song ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { playbackViewModel.onIntent(PlaybackIntent.Play(song)) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = song.name,
+                                color = AuroraTheme.colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${song.singer} • ${song.album.ifEmpty { "单曲" }}",
+                                    color = AuroraTheme.colors.textSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                // Source Tag
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(Color(0x332979FF))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = song.source.uppercase(),
+                                        color = Color(0xFF2979FF),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                // Quality Badge
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(AuroraTheme.colors.accentPrimary.copy(alpha = 0.15f))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = song.quality.badge,
+                                        color = AuroraTheme.colors.accentPrimary,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        // Insert Next Button
+                        IconButton(
+                            onClick = { playbackViewModel.onIntent(PlaybackIntent.InsertNext(song)) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Add,
+                                contentDescription = "添加到下一首",
+                                tint = AuroraTheme.colors.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        // Play Button
+                        IconButton(
+                            onClick = { playbackViewModel.onIntent(PlaybackIntent.Play(song)) },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(AuroraTheme.colors.cardBackground)
+                                .border(0.5.dp, AuroraTheme.colors.borderGlass, CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.PlayArrow,
+                                contentDescription = "播放",
+                                tint = AuroraTheme.colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom space for floating mini island
+            item(contentType = "bottom_spacer") {
+                Spacer(modifier = Modifier.height(72.dp))
+            }
+        }
+    }
+}

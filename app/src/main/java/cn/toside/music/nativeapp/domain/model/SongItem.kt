@@ -1,0 +1,51 @@
+package cn.toside.music.nativeapp.domain.model
+
+enum class AudioQuality(val label: String, val badge: String) {
+    STANDARD("128k", "SD"),
+    HIGH("320k", "HQ"),
+    LOSSLESS("flac", "SQ"),
+    HI_RES("hires", "Hi-Res");
+
+    companion object {
+        fun fromString(value: String): AudioQuality = when (value.lowercase()) {
+            "320k" -> HIGH
+            "flac" -> LOSSLESS
+            "hires" -> HI_RES
+            else -> STANDARD
+        }
+    }
+}
+
+/**
+ * Immutable Core Domain Song Entity
+ */
+data class SongItem(
+    val id: String,
+    val name: String,
+    val singer: String,
+    val album: String = "",
+    val durationMs: Long = 0L,
+    val picUrl: String? = null,
+    val source: String = "kw",
+    val playUrl: String? = null,
+    val quality: AudioQuality = AudioQuality.STANDARD,
+    val isLiked: Boolean = false
+) {
+    val formattedDuration: String
+        get() = formatDuration(durationMs)
+
+    companion object {
+        fun formatDuration(ms: Long): String {
+            if (ms <= 0L) return "00:00"
+            val totalSeconds = ms / 1000
+            val hours = totalSeconds / 3600
+            val minutes = (totalSeconds % 3600) / 60
+            val seconds = totalSeconds % 60
+            return if (hours > 0) {
+                String.format("%02d:%02d:%02d", hours, minutes, seconds)
+            } else {
+                String.format("%02d:%02d", minutes, seconds)
+            }
+        }
+    }
+}
