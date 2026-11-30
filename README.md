@@ -1,54 +1,56 @@
-# Aurora Music（LX Music Mobile 重构实验）
+# Aurora Music
 
-这是一个 Android 原生音乐播放器项目，使用 Kotlin、Jetpack Compose 和 QuickJS，目标是复用 **LX Music Mobile 自定义音源脚本协议**，而不是提供内置音乐版权源。歌曲搜索与播放链接由用户配置的音源脚本或当前明确实现的平台适配提供。
+Aurora Music 是一个使用 Kotlin 和 Jetpack Compose 构建的 Android 原生音乐播放器。项目包含歌单发现、搜索、个人收藏、播放队列、沉浸式播放器，以及可管理的 JavaScript 音源功能。
 
-> 当前状态：V1 核心流程仍在完善中。功能以源码和实际验证为准；历史计划中的“全部完成”不代表真机验证通过。在线音源可用性取决于第三方脚本、服务和网络环境。
+## 功能概览
 
-## 已有模块
+- **歌单发现**：按音乐平台展示在线推荐歌单，支持查看歌单内容及从链接或 ID 打开歌单。
+- **音乐搜索**：通过当前已接入的平台搜索歌曲。
+- **播放器**：原生音频播放、播放队列、播放模式、进度控制和收藏。
+- **音源管理**：从本地文件或 HTTP(S) 地址导入 JavaScript 音源；可同时保存多个音源，在设置中启用或删除。
+- **个性化设置**：支持主题模式、强调色、播放音质和睡眠定时。
+- **排障支持**：可复制音源和播放诊断日志，日志会对 URL 路径、参数及常见凭据进行隐藏处理。
 
-- Compose 页面：发现、搜索、我的、设置，以及迷你播放器、播放队列和全屏播放器。
-- 播放队列、播放模式、歌词解析/同步与原生 Android `MediaPlayer`。
-- 自定义音源脚本导入（本地/订阅 URL）、脚本及元数据保存、音源 URL 缓存。
-- 当前内置的搜索适配范围以实现为准；自定义脚本遵循 LX Music Mobile 的 `lx` 事件和 `request` 协议。
+在线歌单和音频依赖各平台服务及网络环境；可用性、返回内容和接口行为可能随平台变化。导入的脚本由用户选择，请仅使用可信来源。项目不附带音乐版权内容，也不保证第三方服务持续可用。
 
-## 导入音源
+## 技术栈
 
-在设置页导入本地 JavaScript 音源脚本，或输入可信来源提供的 HTTP(S) 订阅地址。请只使用你有权使用的音源，并自行确认脚本来源可信。脚本运行在 QuickJS 中，不具备浏览器或 Node.js 的完整宿主 API；可用接口以 LX Music Mobile 自定义源说明为准：
+- Kotlin、JVM 17
+- Android SDK 34、Gradle Kotlin DSL
+- Jetpack Compose、Material 3
+- OkHttp
+- QuickJS
+- Android `MediaPlayer`
 
-- [LX Music Mobile 自定义源脚本编写说明](https://lxmusic.toside.cn/mobile/custom-source)
-- [LX Music Mobile 项目](https://github.com/lyswhut/lx-music-mobile)
+## 构建
 
-第三方源可能失效、返回错误歌曲或受服务端限制；本项目不提供、不保证任何平台的音频资源。
-
-## 构建和测试
-
-需要 JDK 17、Android SDK，以及已安装的 Android SDK 34 平台和构建工具：
+需要 JDK 17 和 Android SDK（包括 Android SDK 34 平台及构建工具）。在 PowerShell 中运行：
 
 ```powershell
 .\gradlew.bat testDebugUnitTest
 .\gradlew.bat assembleDebug
+.\gradlew.bat compileDebugAndroidTestKotlin
 ```
 
-APK 输出路径：`app/build/outputs/apk/debug/app-debug.apk`。在 PowerShell 中可直接用 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 安装（需要已安装 Android SDK Platform Tools 和可用的 Android 目标设备；可以是真机，也可以是模拟器）：
+Debug APK 输出路径：
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+安装到已连接的 Android 设备：
 
 ```powershell
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-测试分两类：`testDebugUnitTest` 是可在电脑直接运行的 JVM 单元/状态测试；`connectedDebugAndroidTest` 是 Compose 实际渲染与交互测试，必须有 Android 运行目标（电脑模拟器或 USB/无线连接的手机）。本仓库已包含基础 Compose 交互测试，但当前开发电脑没有安装 emulator/system image，也没有连接设备，因此这里只能编译 instrumentation tests，不能执行它们。QuickJS 原生运行时、第三方音源网络行为和音频输出也需要模拟器/设备端到端验证。
+`testDebugUnitTest` 在开发主机上运行 JVM 单元测试；`compileDebugAndroidTestKotlin` 仅编译 Android UI 测试。运行 `connectedDebugAndroidTest` 需要已启动的模拟器或已连接的 Android 设备。音源脚本、在线平台接口及音频输出也需要在 Android 设备或模拟器上进行实际验证。
 
-## 架构概览
+## 项目结构
 
 ```text
-Compose UI → PlaybackViewModel (MVI) → SourceRepository → QuickJsSourceEngine
-                                             └──────────→ NativeAudioPlayer
+app/src/main/java/
+├── data/       # 音源引擎、网络请求、持久化和音频播放
+├── domain/     # 歌曲模型、播放队列、歌词和播放器状态
+└── ui/         # Compose 页面、导航、播放器、设置和主题
 ```
-
-主要代码位于 `app/src/main/java/cn/toside/music/nativeapp/`：
-
-- `ui/`：导航、页面、播放器 UI、主题
-- `ui/mvi/`：界面状态、用户意图、播放协调
-- `data/engine/`：音源引擎与原生桥接
-- `data/repository/`：音源导入、搜索、设置
-- `data/player/`：Android 音频播放
-- `domain/`：歌曲/播放队列/歌词模型
