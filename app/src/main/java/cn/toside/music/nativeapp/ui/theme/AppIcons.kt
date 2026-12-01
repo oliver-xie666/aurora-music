@@ -393,6 +393,22 @@ object AppIcons {
         }
     }
 
+    val ArrowBack: ImageVector = buildIcon("ArrowBack") {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(20f, 11f)
+            horizontalLineTo(7.83f)
+            lineTo(13.42f, 5.41f)
+            lineTo(12f, 4f)
+            lineTo(4f, 12f)
+            lineTo(12f, 20f)
+            lineTo(13.41f, 18.59f)
+            lineTo(7.83f, 13f)
+            horizontalLineTo(20f)
+            verticalLineTo(11f)
+            close()
+        }
+    }
+
     val KeyboardArrowDown: ImageVector = buildIcon("KeyboardArrowDown") {
         path(fill = SolidColor(Color.White)) {
             moveTo(7.41f, 8.59f)

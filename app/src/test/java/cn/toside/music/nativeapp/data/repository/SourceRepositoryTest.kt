@@ -223,15 +223,27 @@ class SourceRepositoryTest {
             """{"code":200,"result":{"name":"摇滚是生命的特效药","tracks":[{"id":17811079424,"name":"测试歌曲","ar":[{"name":"测试歌手"}],"al":{"name":"测试专辑"},"dt":123000}]}}"""
         )
         val result = repository.parseNeteasePlaylist(json, "17811079424")
-        assertThat(result.first).isEqualTo("摇滚是生命的特效药")
-        assertThat(result.second).hasSize(1)
-        assertThat(result.second[0].source).isEqualTo("wy")
+        assertThat(result.title).isEqualTo("摇滚是生命的特效药")
+        assertThat(result.songs).hasSize(1)
+        assertThat(result.songs[0].source).isEqualTo("wy")
+    }
+
+    @Test
+    fun neteasePlaylistParserExtractsCoverAndDescription() {
+        val json = org.json.JSONObject(
+            """{"playlist":{"name":"测试歌单","coverImgUrl":"https://p.example.com/c.jpg","description":"歌单简介","playCount":250000,"tracks":[{"id":"1","name":"歌曲","ar":[{"name":"歌手"}],"dt":1000}]}}"""
+        )
+        val result = repository.parseNeteasePlaylist(json, "1")
+        assertThat(result.title).isEqualTo("测试歌单")
+        assertThat(result.coverUrl).isEqualTo("https://p.example.com/c.jpg")
+        assertThat(result.description).isEqualTo("歌单简介")
+        assertThat(result.playCount).isEqualTo(250000L)
     }
 
     @Test
     fun lxCryptoMatchesKnownEapiShape() {
         val params = LxCrypto.eapi("/api/v3/playlist/detail", """{"id":"17811079424","n":100000,"s":8}""")
-        assertThat(params).startsWith("536B4C614D4179707A796150767A46384A65594B694F683850364D7A49534A597A49794D4363466E")
+        assertThat(params).startsWith("8DC1BDC42724718D65298B7ED2FDA170E14D621EB896C63E8E0FBC1DFA867E56D80D0846CF6ECFC9")
         assertThat(params).doesNotContain("=")
         assertThat(LxCrypto.zzcSign("test")).startsWith("zzc")
     }
@@ -313,5 +325,35 @@ class SourceRepositoryTest {
         val list = repository.parseRecommendedPlaylists(SourceType.KG, json)
         assertThat(list).hasSize(1)
         assertThat(list[0].coverUrl).isEqualTo("http://c1.kgimg.com/custom/400/cover.jpg")
+    }
+
+    @Test
+    fun playlistDescriptionEntitiesAreDecoded() {
+        assertThat(repository.decodeEntities("R&amp;B&#10;第二行&nbsp;结束")).isEqualTo("R&B\n第二行 结束")
+    }
+
+    @Test
+    fun playlistIdExtractionSupportsFivePlatformLinks() {
+        assertThat(
+            repository.extractPlaylistId(
+                SourceType.WY,
+                "https://music.163.com/m/playlist?id=17811079424&creatorId=14113836900&uiPlaylistType=UGC"
+            )
+        ).isEqualTo("17811079424")
+        assertThat(
+            repository.extractPlaylistId(SourceType.KW, "https://www.kuwo.cn/playlist_detail/3678442295")
+        ).isEqualTo("3678442295")
+        assertThat(
+            repository.extractPlaylistId(SourceType.KG, "https://www.kugou.com/yy/special/single/9961792.html")
+        ).isEqualTo("9961792")
+        assertThat(
+            repository.extractPlaylistId(SourceType.TX, "https://y.qq.com/n/ryqq/playlist/8075336924")
+        ).isEqualTo("8075336924")
+        assertThat(
+            repository.extractPlaylistId(
+                SourceType.MG,
+                "https://h5.nf.migu.cn/app/v4/p/share/playlist/index.html?id=233213741&channel=0146921"
+            )
+        ).isEqualTo("233213741")
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,7 @@ import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
 import cn.toside.music.nativeapp.ui.player.PlayQueueBottomSheet
 import cn.toside.music.nativeapp.ui.screens.leaderboard.LeaderboardScreen
 import cn.toside.music.nativeapp.ui.screens.my.MyLibraryScreen
+import cn.toside.music.nativeapp.ui.screens.playlist.PlaylistDetailScreen
 import cn.toside.music.nativeapp.ui.screens.search.UniversalSearchScreen
 import cn.toside.music.nativeapp.ui.screens.settings.SettingsScreen
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
@@ -35,6 +37,7 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
  * floating mini player island, full-screen player modal and queue drawer.
  * Aligned with Spotify / Apple Music full-screen gesture and back-stack handling.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation(
     playbackViewModel: PlaybackViewModel,
@@ -107,6 +110,14 @@ fun AppNavigation(
                 )
             }
         }
+    }
+
+    // Full Screen Playlist Detail (Z: 380)
+    if (uiState.openedPlaylist != null) {
+        PlaylistDetailScreen(
+            playlist = uiState.openedPlaylist!!,
+            playbackViewModel = playbackViewModel
+        )
     }
 
     // Modal Full Screen Vinyl & Lyric Player (Z: 400)

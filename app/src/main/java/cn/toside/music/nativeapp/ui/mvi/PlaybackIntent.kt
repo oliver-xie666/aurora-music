@@ -1,5 +1,6 @@
 package cn.toside.music.nativeapp.ui.mvi
 
+import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -22,10 +23,16 @@ sealed interface PlaybackIntent {
     data class ReorderQueue(val fromIndex: Int, val toIndex: Int) : PlaybackIntent
     data object ClearQueue : PlaybackIntent
     data class ToggleLike(val songId: String) : PlaybackIntent
+    data class ToggleFavoriteSong(val song: SongItem) : PlaybackIntent
+    data class CollectPlaylist(val songs: List<SongItem>) : PlaybackIntent
     data class SetFullPlayerOpen(val open: Boolean) : PlaybackIntent
     data class SetQueueSheetOpen(val open: Boolean) : PlaybackIntent
     data class SwitchSource(val source: SourceType) : PlaybackIntent
-    data class OpenPlaylist(val source: SourceType, val linkOrId: String) : PlaybackIntent
+    data class OpenPlaylist(
+        val source: SourceType,
+        val linkOrId: String,
+        val seed: PlaylistRecommendation? = null
+    ) : PlaybackIntent
     data object CloseOpenedPlaylist : PlaybackIntent
     // Real Data & Source Intents
     data object RefreshLeaderboard : PlaybackIntent
