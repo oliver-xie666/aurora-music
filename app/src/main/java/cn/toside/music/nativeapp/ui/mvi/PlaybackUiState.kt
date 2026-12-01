@@ -1,6 +1,7 @@
 package cn.toside.music.nativeapp.ui.mvi
 
 import cn.toside.music.nativeapp.data.repository.InstalledSource
+import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
 import cn.toside.music.nativeapp.domain.model.LyricLine
@@ -39,9 +40,7 @@ data class PlaybackUiState(
     val openingPlaylistError: String? = null,
     val openingPlaylistSource: SourceType? = null,
     val platformPlaylistErrors: Map<SourceType, String> = emptyMap(),
-    val openedPlaylistTitle: String? = null,
-    val openedPlaylistSource: SourceType? = null,
-    val openedPlaylistSongs: List<SongItem> = emptyList(),
+    val openedPlaylist: OpenedPlaylist? = null,
     val searchResults: List<SongItem> = emptyList(),
     val isSearching: Boolean = false,
     val searchError: String? = null,

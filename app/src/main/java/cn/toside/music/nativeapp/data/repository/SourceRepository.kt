@@ -65,6 +65,20 @@ data class PlatformPlaylists(
     val error: String? = null
 )
 
+/**
+ * 歌单详情。
+ *
+ * @author AI-Generated
+ */
+data class OpenedPlaylist(
+    val title: String,
+    val source: SourceType,
+    val coverUrl: String = "",
+    val description: String = "",
+    val playCount: Long = 0L,
+    val songs: List<SongItem> = emptyList()
+)
+
 enum class SourceOrigin(val label: String) {
     LOCAL("本地脚本"), ONLINE("在线订阅")
 }
@@ -470,52 +484,221 @@ class SourceRepository(
     suspend fun fetchLeaderboardResult(source: SourceType = SourceType.KW): Result<List<SongItem>> =
         searchMusicResult("热歌", source)
 
-    suspend fun openPlaylist(source: SourceType, linkOrId: String): Result<Pair<String, List<SongItem>>> = withContext(Dispatchers.IO) {
+    suspend fun openPlaylist(
+        source: SourceType,
+        linkOrId: String,
+        seed: PlaylistRecommendation? = null
+    ): Result<OpenedPlaylist> = withContext(Dispatchers.IO) {
         try {
             val value = linkOrId.trim()
             require(value.isNotEmpty()) { "请输入歌单链接或 ID" }
             val id = extractPlaylistId(source, value)
             val result = when (source) {
                 SourceType.KW -> fetchKuwoPlaylist(id)
+                SourceType.KG -> fetchKugouPlaylist(id)
+                SourceType.TX -> fetchQqPlaylist(id)
                 SourceType.WY -> fetchNeteasePlaylist(id)
-                else -> return@withContext Result.failure(IllegalArgumentException("${source.displayName}暂未接入歌单详情接口"))
+                SourceType.MG -> fetchMiguPlaylist(id)
+                SourceType.CUSTOM -> return@withContext Result.failure(IllegalArgumentException("自定义音源暂不提供歌单详情"))
             }
-            if (result.second.isEmpty()) {
+            if (result.songs.isEmpty()) {
                 Result.failure(IllegalStateException("歌单已打开，但平台没有返回歌曲"))
             } else {
-                Result.success(result)
+                val merged = mergePlaylistSeed(result, seed)
+                Result.success(
+                    if (merged.title.isBlank()) {
+                        merged.copy(title = "${source.displayName}歌单 $id")
+                    } else {
+                        merged
+                    }
+                )
             }
         } catch (error: Exception) {
             Result.failure(error)
         }
     }
 
-    private fun fetchKuwoPlaylist(id: String): Pair<String, List<SongItem>> {
-        val request = Request.Builder()
-            .url("https://kuwo.cn/api/www/playlist/playListInfo?pid=$id&pn=1&rn=100&httpsStatus=1")
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AuroraMusic/1.0.0")
-            .build()
-        return httpClient.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "歌单请求失败：HTTP ${response.code}" }
-            val json = JSONObject(response.body?.string() ?: error("歌单响应为空"))
-            val data = json.optJSONObject("data") ?: error(json.optString("msg", "歌单不存在或平台未返回数据"))
-            val songs = mutableListOf<SongItem>()
-            val list = data.optJSONArray("musicList") ?: data.optJSONArray("musiclist") ?: data.optJSONArray("data") ?: JSONArray()
+    private fun mergePlaylistSeed(detail: OpenedPlaylist, seed: PlaylistRecommendation?): OpenedPlaylist {
+        if (seed == null) return detail
+        return detail.copy(
+            title = detail.title.ifBlank { seed.name },
+            coverUrl = detail.coverUrl.ifBlank { seed.coverUrl },
+            description = detail.description.ifBlank { seed.description },
+            playCount = if (detail.playCount > 0L) detail.playCount else seed.playCount
+        )
+    }
+
+    /** 平台简介里常见 HTML 实体与换行标记，统一转换为纯文本。 */
+    internal fun decodeEntities(text: String): String = text
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&nbsp;", " ")
+        .replace(Regex("&#10;|&#xA;", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+
+    /**
+     * 酷我歌单详情：web 端 playListInfo 需要 csrf 校验，改用 PC 端 pl.svc 公开接口，
+     * 该接口同时返回歌单标题、简介、封面、播放量与歌曲列表。
+     */
+    private fun fetchKuwoPlaylist(id: String): OpenedPlaylist {
+        val json = getJson(
+            "http://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=$id&pn=0&rn=200&encode=utf8" +
+                "&keyset=pl2012&identity=kuwo&pcmp4=1&vipver=MUSIC_9.0.5.0_W1&newver=1",
+            "Referer" to "https://kuwo.cn/"
+        )
+        val list = json.optJSONArray("musiclist") ?: error("歌单不存在或平台未返回歌曲")
+        val songs = mutableListOf<SongItem>()
+        for (i in 0 until list.length()) {
+            val song = list.optJSONObject(i) ?: continue
+            val songId = song.optString("id", song.optString("rid"))
+            val name = song.optString("name", song.optString("FSONGNAME", "")).replace("&nbsp;", " ")
+            if (songId.isBlank() || name.isBlank()) continue
+            songs += SongItem(
+                id = songId,
+                name = name,
+                singer = song.optString("artist", song.optString("FARTIST", "未知歌手")).replace("&nbsp;", " "),
+                album = song.optString("album", song.optString("FALBUM", "")).replace("&nbsp;", " "),
+                durationMs = song.optLong("duration", 0L) * 1000L,
+                source = SourceType.KW.id
+            )
+        }
+        return OpenedPlaylist(
+            title = decodeEntities(json.optString("title", "歌单 $id")),
+            source = SourceType.KW,
+            coverUrl = json.optString("pic", ""),
+            description = decodeEntities(json.optString("info", "")),
+            playCount = json.optLong("playnum", 0L),
+            songs = songs
+        )
+    }
+
+    /**
+     * 酷狗歌单详情：special/song 只返回歌曲（filename 形如「歌手 - 歌名」），
+     * 标题/封面/简介/播放量由发现页卡片带过来的 seed 兜底。
+     */
+    private fun fetchKugouPlaylist(id: String): OpenedPlaylist {
+        val json = getJson(
+            "http://mobilecdn.kugou.com/api/v3/special/song?specialid=$id&page=1&pagesize=300&version=9108"
+        )
+        val data = json.optJSONObject("data") ?: error(json.optString("error", "歌单不存在或平台未返回数据"))
+        val list = data.optJSONArray("info") ?: error("歌单不存在或平台未返回歌曲")
+        val songs = mutableListOf<SongItem>()
+        for (i in 0 until list.length()) {
+            val song = list.optJSONObject(i) ?: continue
+            val songId = song.optString("audio_id")
+            val filename = song.optString("filename")
+            if (songId.isBlank() || filename.isBlank()) continue
+            val parts = filename.split(" - ", limit = 2)
+            val singer = if (parts.size == 2) parts[0] else "未知歌手"
+            val name = if (parts.size == 2) parts[1] else filename
+            songs += SongItem(
+                id = songId,
+                name = name,
+                singer = singer,
+                album = song.optString("album_name", ""),
+                durationMs = song.optLong("duration", 0L) * 1000L,
+                source = SourceType.KG.id
+            )
+        }
+        return OpenedPlaylist(
+            title = "",
+            source = SourceType.KG,
+            songs = songs
+        )
+    }
+
+    /** QQ 音乐歌单详情：fcg_ucc_getcdinfo_byids_cp 返回 cdlist[0] 的歌单信息与 songlist。 */
+    private fun fetchQqPlaylist(id: String): OpenedPlaylist {
+        val json = getJson(
+            "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
+                "&new_format=1&disstid=$id&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8" +
+                "&notice=0&platform=yqq.json&needNewCode=0",
+            "Referer" to "https://y.qq.com/n/yqq/playsquare/$id.html",
+            "Origin" to "https://y.qq.com"
+        )
+        check(json.optInt("code", -1) == 0) { "歌单不存在或平台未返回数据" }
+        val cdlist = json.optJSONArray("cdlist")
+        check(cdlist != null && cdlist.length() > 0) { "歌单不存在或平台未返回数据" }
+        val cd = cdlist.getJSONObject(0)
+        val list = cd.optJSONArray("songlist") ?: JSONArray()
+        val songs = mutableListOf<SongItem>()
+        for (i in 0 until list.length()) {
+            val song = list.optJSONObject(i) ?: continue
+            val songId = song.optString("id", song.optString("mid"))
+            val name = song.optString("name", song.optString("title", ""))
+            if (songId.isBlank() || name.isBlank()) continue
+            songs += SongItem(
+                id = songId,
+                name = name,
+                singer = firstArrayName(song.optJSONArray("singer")),
+                album = song.optJSONObject("album")?.optString("name", "") ?: "",
+                durationMs = song.optLong("interval", 0L) * 1000L,
+                source = SourceType.TX.id
+            )
+        }
+        return OpenedPlaylist(
+            title = decodeEntities(cd.optString("dissname", "歌单 $id")),
+            source = SourceType.TX,
+            coverUrl = cd.optString("logo", ""),
+            description = decodeEntities(cd.optString("desc", "")),
+            playCount = cd.optLong("visitnum", 0L),
+            songs = songs
+        )
+    }
+
+    /** 咪咕歌单详情：resource/playlist 取信息，playlist/song 分页取歌曲。 */
+    private fun fetchMiguPlaylist(id: String): OpenedPlaylist {
+        val detail = runCatching { getJson("https://c.musicapp.migu.cn/MIGUM3.0/resource/playlist/v2.0?playlistId=$id", *MIGU_HEADERS) }.getOrNull()
+        val info = detail?.optJSONObject("data")
+        val songs = mutableListOf<SongItem>()
+        var pageNo = 1
+        while (pageNo <= 5) {
+            val page = getJson(
+                "https://app.c.nf.migu.cn/MIGUM3.0/resource/playlist/song/v2.0?pageNo=$pageNo&pageSize=100&playlistId=$id",
+                *MIGU_HEADERS
+            )
+            check(page.optString("code") == "000000") { "歌单不存在或平台未返回数据" }
+            val data = page.optJSONObject("data") ?: break
+            val list = data.optJSONArray("songList") ?: break
+            if (list.length() == 0) break
             for (i in 0 until list.length()) {
                 val song = list.optJSONObject(i) ?: continue
-                val songId = song.optString("rid", song.optString("id"))
-                if (songId.isNotBlank()) {
-                    songs += SongItem(
-                        songId,
-                        song.optString("name", song.optString("title", "未知曲目")),
-                        song.optString("artist", song.optString("artistName", "未知歌手")),
-                        song.optString("album", ""),
-                        song.optLong("duration", 0L) * 1000L,
-                        source = SourceType.KW.id
-                    )
-                }
+                val songId = song.optString("songId", song.optString("contentId"))
+                val name = song.optString("songName")
+                if (songId.isBlank() || name.isBlank()) continue
+                songs += SongItem(
+                    id = songId,
+                    name = name,
+                    singer = firstArrayName(song.optJSONArray("singerList")),
+                    album = song.optString("album", ""),
+                    durationMs = song.optLong("duration", 0L) * 1000L,
+                    source = SourceType.MG.id
+                )
             }
-            data.optString("name", data.optString("title", "歌单 $id")) to songs
+            val total = data.optInt("totalCount", 0)
+            if (total <= songs.size) break
+            pageNo++
+        }
+        return OpenedPlaylist(
+            title = info?.optString("title", "咪咕歌单 $id") ?: "咪咕歌单 $id",
+            source = SourceType.MG,
+            coverUrl = info?.optJSONObject("imgItem")?.optString("img", "") ?: "",
+            description = info?.optString("summary", "") ?: "",
+            playCount = info?.optJSONObject("opNumItem")?.optLong("playNum", 0L) ?: 0L,
+            songs = songs
+        )
+    }
+
+    /** 统一的 JSON GET 请求，附带移动端 UA；headers 用于需要 Referer/Origin 校验的平台。 */
+    private fun getJson(url: String, vararg headers: Pair<String, String>): JSONObject {
+        val builder = Request.Builder().url(url).header("User-Agent", MOBILE_UA)
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        return httpClient.newCall(builder.build()).execute().use { response ->
+            check(response.isSuccessful) { "歌单请求失败：HTTP ${response.code}" }
+            JSONObject(response.body?.string() ?: error("歌单响应为空"))
         }
     }
 
@@ -523,7 +706,7 @@ class SourceRepository(
      * 网易歌单详情：优先使用与 LX Music 相同的 eapi 请求；失败时回退到公开 API。
      * 两个接口返回字段名不同（playlist / result），统一由 parseNeteasePlaylist 处理。
      */
-    private fun fetchNeteasePlaylist(id: String): Pair<String, List<SongItem>> {
+    private fun fetchNeteasePlaylist(id: String): OpenedPlaylist {
         val data = JSONObject().apply {
             put("id", id)
             put("n", 100000)
@@ -536,7 +719,7 @@ class SourceRepository(
             .header("origin", "https://music.163.com")
             .post(FormBody.Builder().add("params", params).build())
             .build()
-        val eapiResult: Pair<String, List<SongItem>>? = runCatching {
+        val eapiResult: OpenedPlaylist? = runCatching {
             httpClient.newCall(eapiRequest).execute().use { response ->
                 check(response.isSuccessful) { "网易歌单 eapi 请求失败：HTTP ${response.code}" }
                 val body = response.body?.string() ?: error("网易歌单 eapi 响应为空")
@@ -544,7 +727,7 @@ class SourceRepository(
                 parseNeteasePlaylist(JSONObject(body), id)
             }
         }.getOrNull()
-        if (eapiResult != null && eapiResult.second.isNotEmpty()) return eapiResult
+        if (eapiResult != null && eapiResult.songs.isNotEmpty()) return eapiResult
 
         val legacyRequest = Request.Builder()
             .url("https://music.163.com/api/playlist/detail?id=$id&limit=100&offset=0")
@@ -559,7 +742,7 @@ class SourceRepository(
         }
     }
 
-    internal fun parseNeteasePlaylist(json: JSONObject, playlistId: String): Pair<String, List<SongItem>> {
+    internal fun parseNeteasePlaylist(json: JSONObject, playlistId: String): OpenedPlaylist {
         val playlist = json.optJSONObject("playlist") ?: json.optJSONObject("result")
             ?: error(json.optString("message", "歌单不存在或平台未返回数据"))
         val title = playlist.optString("name", "歌单 $playlistId")
@@ -580,10 +763,17 @@ class SourceRepository(
                 songs += SongItem(songId, song.optString("name", "未知曲目"), singer, album, song.optLong("dt"), source = SourceType.WY.id)
             }
         }
-        return title to songs.distinctBy { it.id }
+        return OpenedPlaylist(
+            title = decodeEntities(title),
+            source = SourceType.WY,
+            coverUrl = playlist.optString("coverImgUrl", playlist.optString("cover", "")),
+            description = decodeEntities(playlist.optString("description", playlist.optString("desc", ""))),
+            playCount = playlist.optLong("playCount", 0L),
+            songs = songs.distinctBy { it.id }
+        )
     }
 
-    private fun extractPlaylistId(source: SourceType, value: String): String {
+    internal fun extractPlaylistId(source: SourceType, value: String): String {
         if (value.matches(Regex("[A-Za-z0-9_-]+"))) return value
         val directId = Regex("(?:id|pid|specialid|disstid|playlist)\\s*[=:]\\s*([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
             .find(value)?.groupValues?.getOrNull(1)
@@ -594,11 +784,16 @@ class SourceRepository(
             val pair = part.split('=', limit = 2)
             pair.firstOrNull()?.let { it to (pair.getOrNull(1).orEmpty()) }
         }.toMap()
-        val pathId = uri.path.orEmpty().substringAfterLast('/').takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) }
+        val lastSegment = uri.path.orEmpty().substringAfterLast('/')
+        val pathId = lastSegment.takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) }
+            ?: Regex("([0-9]{3,})\\.html").find(lastSegment)?.groupValues?.getOrNull(1)
         val id = when (source) {
             SourceType.KW -> query["pid"] ?: pathId
+            SourceType.KG -> query["specialid"] ?: query["global_collection_id"] ?: pathId
+            SourceType.TX -> query["disstid"] ?: query["id"] ?: pathId
             SourceType.WY -> query["id"] ?: pathId
-            else -> null
+            SourceType.MG -> query["playlistId"] ?: query["id"] ?: pathId
+            SourceType.CUSTOM -> null
         }
         return id?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("无法从链接解析${source.displayName}歌单 ID；请检查所选平台标签")
     }
@@ -987,6 +1182,18 @@ class SourceRepository(
     }
 
     fun cacheSize(): Int = urlCache.size()
+
+    private companion object {
+        const val MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+        /** 咪咕接口对 UA/Referer 有校验，与 LX Music Mobile 保持一致。 */
+        val MIGU_HEADERS = arrayOf(
+            "User-Agent" to
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1",
+            "Referer" to "https://m.music.migu.cn/"
+        )
+    }
 }
 
 /** 与 LX Music Mobile 对齐的签名/加密工具，供网易歌单详情和 QQ 音乐搜索使用。 */
@@ -1002,11 +1209,10 @@ internal object LxCrypto {
         val digest = md5("nobody${path}use${data}md5forencrypt")
         val plain = "$path-36cd479b6b5-$data-36cd479b6b5-$digest"
         val key = EAPI_KEY.encodeUtf8().base64().decodeBase64()!!.toByteArray()
-        val cipher = Cipher.getInstance("AES/ECB/NoPadding")
+        val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"))
-        val encrypted = cipher.doFinal(plain.encodeUtf8().base64().toByteArray(Charsets.UTF_8))
-        val encoded = ByteString.of(*encrypted).base64()
-        return ByteString.of(*encoded.toByteArray(Charsets.UTF_8)).hex().uppercase(Locale.US)
+        val encrypted = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return ByteString.of(*encrypted).hex().uppercase(Locale.US)
     }
 
     fun zzcSign(text: String): String {

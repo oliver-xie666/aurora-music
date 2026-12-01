@@ -7,6 +7,7 @@ import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
 import cn.toside.music.nativeapp.data.repository.DebugLogStore
+import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
@@ -197,16 +198,16 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             is PlaybackIntent.ClearQueue -> clearQueue()
             is PlaybackIntent.ToggleLike -> toggleLike(intent.songId)
+            is PlaybackIntent.ToggleFavoriteSong -> settingsRepository.toggleFavorite(intent.song)
+            is PlaybackIntent.CollectPlaylist -> collectPlaylist(intent.songs)
             is PlaybackIntent.SetFullPlayerOpen -> _uiState.update { it.copy(isFullPlayerOpen = intent.open) }
             is PlaybackIntent.SetQueueSheetOpen -> _uiState.update { it.copy(isQueueSheetOpen = intent.open) }
             is PlaybackIntent.SwitchSource -> _uiState.update { it.copy(selectedSource = intent.source) }
             is PlaybackIntent.RefreshLeaderboard -> refreshLeaderboard()
-            is PlaybackIntent.OpenPlaylist -> openPlaylist(intent.source, intent.linkOrId)
+            is PlaybackIntent.OpenPlaylist -> openPlaylist(intent.source, intent.linkOrId, intent.seed)
             PlaybackIntent.CloseOpenedPlaylist -> _uiState.update {
                 it.copy(
-                    openedPlaylistTitle = null,
-                    openedPlaylistSongs = emptyList(),
-                    openedPlaylistSource = null,
+                    openedPlaylist = null,
                     openingPlaylistError = null,
                     openingPlaylistSource = null
                 )
@@ -237,6 +238,14 @@ class PlaybackViewModel @JvmOverloads constructor(
         settingsRepository.toggleFavorite(song)
     }
 
+    private fun collectPlaylist(songs: List<SongItem>) {
+        val existing = _uiState.value.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
+        songs.filterNot { "${it.source}:${it.id}" in existing }.forEach(settingsRepository::toggleFavorite)
+        viewModelScope.launch {
+            _uiEffect.emit(PlaybackEffect.ShowToast("已收藏 ${songs.size} 首歌曲到我喜欢"))
+        }
+    }
+
     fun onPlaybackTick(currentMs: Long, durationMs: Long = _uiState.value.durationMs) {
         val activeIdx = LyricSyncEngine.findActiveLyricIndex(_uiState.value.lyrics, currentMs)
         val lineProg = LyricSyncEngine.calculateLineProgress(_uiState.value.lyrics, activeIdx, currentMs)
@@ -250,17 +259,19 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun openPlaylist(source: SourceType, linkOrId: String) {
+    private fun openPlaylist(
+        source: SourceType,
+        linkOrId: String,
+        seed: PlaylistRecommendation? = null
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isOpeningPlaylist = true, openingPlaylistSource = source, openingPlaylistError = null) }
-            sourceRepository.openPlaylist(source, linkOrId).fold(
-                onSuccess = { (title, songs) ->
+            sourceRepository.openPlaylist(source, linkOrId, seed).fold(
+                onSuccess = { detail ->
                     _uiState.update {
                         it.copy(
                             isOpeningPlaylist = false,
-                            openedPlaylistTitle = title,
-                            openedPlaylistSongs = songs,
-                            openedPlaylistSource = source,
+                            openedPlaylist = detail,
                             openingPlaylistError = null
                         )
                     }
@@ -275,6 +286,8 @@ class PlaybackViewModel @JvmOverloads constructor(
                             openingPlaylistError = message
                         )
                     }
+                    // 非弹窗入口（发现页卡片）没有错误展示位，用 Toast 保证失败可见
+                    _uiEffect.emit(PlaybackEffect.ShowToast(message))
                 }
             )
         }
