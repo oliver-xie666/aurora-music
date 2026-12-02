@@ -830,6 +830,10 @@ class SourceRepository(
         )
     }
 
+    /** QQ 专辑封面固定由专辑 mid 拼出，没有 mid 就不猜，交给占位图。 */
+    private fun qqAlbumCover(albumMid: String): String? =
+        albumMid.takeIf(String::isNotBlank)?.let { "https://y.qq.com/music/photo_new/T002R300x300M000$it.jpg" }
+
     /** 平台简介里常见 HTML 实体与换行标记，统一转换为纯文本。 */
     internal fun decodeEntities(text: String): String = text
         .replace("&amp;", "&")
@@ -864,7 +868,15 @@ class SourceRepository(
                 singer = song.optString("artist", song.optString("FARTIST", "未知歌手")).replace("&nbsp;", " "),
                 album = song.optString("album", song.optString("FALBUM", "")).replace("&nbsp;", " "),
                 durationMs = normalizeDurationMs(song.optLong("duration", 0L)),
-                source = SourceType.KW.id
+                picUrl = song.optString("albumpic").takeIf(String::isNotBlank),
+                source = SourceType.KW.id,
+                meta = SongMeta(
+                    albumId = song.optString("albumid"),
+                    // formats 形如 MP3128|MP3H|ALFLAC，直接当作可用音质声明。
+                    declaredQualities = song.optString("formats").split('|')
+                        .map(String::trim)
+                        .filter(String::isNotBlank)
+                )
             )
         }
         return OpenedPlaylist(
@@ -951,15 +963,18 @@ class SourceRepository(
             val mid = song.optString("mid").ifBlank { songId }
             val name = song.optString("name", song.optString("title", ""))
             if (songId.isBlank() || name.isBlank()) continue
-            val album = song.optJSONObject("album")?.optString("name", "") ?: ""
+            val albumObj = song.optJSONObject("album")
+            val album = albumObj?.optString("name", "") ?: ""
+            val albumMid = albumObj?.optString("mid").orEmpty()
             songs += SongItem(
                 id = songId,
                 name = name,
                 singer = firstArrayName(song.optJSONArray("singer")),
                 album = album,
                 durationMs = normalizeDurationMs(song.optLong("interval", 0L)),
+                picUrl = qqAlbumCover(albumMid),
                 source = SourceType.TX.id,
-                meta = SongMeta(songmid = mid, strMediaMid = mid, albumName = album)
+                meta = SongMeta(songmid = mid, strMediaMid = mid, albumName = album, albumId = albumMid)
             )
         }
         return OpenedPlaylist(
@@ -1041,18 +1056,20 @@ class SourceRepository(
                 if (songId.isBlank() || name.isBlank()) continue
                 val albumObj = song.optJSONObject("album")
                 val album = albumObj?.optString("name").orEmpty()
+                val albumMid = albumObj?.optString("mid").orEmpty()
                 songs += SongItem(
                     id = songId,
                     name = name,
                     singer = firstArrayName(song.optJSONArray("singer")),
                     album = album,
                     durationMs = normalizeDurationMs(song.optLong("interval", 0L)),
+                    picUrl = qqAlbumCover(albumMid),
                     source = SourceType.TX.id,
                     meta = SongMeta(
                         songmid = mid,
                         strMediaMid = song.optJSONObject("file")?.optString("media_mid").orEmpty(),
                         albumName = album,
-                        albumId = albumObj?.optString("mid").orEmpty()
+                        albumId = albumMid
                     )
                 )
             }
@@ -1186,7 +1203,17 @@ class SourceRepository(
                 val singer = firstArrayName(artists)
                 val album = song.optJSONObject("al")?.optString("name", "")
                     ?: song.optJSONObject("album")?.optString("name", "") ?: ""
-                songs += SongItem(songId, song.optString("name", "未知曲目"), singer, album, song.optLong("dt"), source = SourceType.WY.id)
+                val cover = song.optJSONObject("al")?.optString("picUrl")
+                    ?: song.optJSONObject("album")?.optString("picUrl")
+                songs += SongItem(
+                    id = songId,
+                    name = song.optString("name", "未知曲目"),
+                    singer = singer,
+                    album = album,
+                    durationMs = song.optLong("dt"),
+                    picUrl = cover?.takeIf(String::isNotBlank),
+                    source = SourceType.WY.id
+                )
             }
         }
         return OpenedPlaylist(
@@ -1515,9 +1542,22 @@ class SourceRepository(
                         val name = s.optString("name")
                         val singer = firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar"))
                         val album = s.optJSONObject("album")?.optString("name", "") ?: ""
+                        val cover = s.optJSONObject("al")?.optString("picUrl")
+                            ?: s.optJSONObject("album")?.optString("picUrl")
                         val duration = s.optLong("duration", 240_000L)
                         if (id.isNotBlank() && name.isNotBlank()) {
-                            results.add(SongItem(id, name, singer, album, duration, source = source.id, quality = AudioQuality.LOSSLESS))
+                            results.add(
+                                SongItem(
+                                    id = id,
+                                    name = name,
+                                    singer = singer,
+                                    album = album,
+                                    durationMs = duration,
+                                    picUrl = cover?.takeIf(String::isNotBlank),
+                                    source = source.id,
+                                    quality = AudioQuality.LOSSLESS
+                                )
+                            )
                         }
                     }
                 }
@@ -1532,7 +1572,18 @@ class SourceRepository(
                         val album = item.optString("ALBUM", "").replace("&nbsp;", " ")
                         val duration = normalizeDurationMs(item.optLong("DURATION", 240L))
                         if (id.isNotBlank() && name.isNotBlank()) {
-                            results.add(SongItem(id, name, singer, album, duration, source = source.id, quality = AudioQuality.LOSSLESS))
+                            results.add(
+                                SongItem(
+                                    id = id,
+                                    name = name,
+                                    singer = singer,
+                                    album = album,
+                                    durationMs = duration,
+                                    picUrl = kuwoCover(item.optString("web_albumpic_short")),
+                                    source = source.id,
+                                    quality = AudioQuality.LOSSLESS
+                                )
+                            )
                         }
                     }
                 }
@@ -1665,6 +1716,20 @@ class SourceRepository(
         }
         return builder.toString().takeIf { it.isNotBlank() }
     }
+
+    /** 列表/详情接口偶尔不带专辑图，缺失时用一次搜索补齐；补不到就维持空值。 */
+    suspend fun resolveCoverUrl(song: SongItem): String? {
+        if (song.name.isBlank()) return null
+        val source = SourceType.values().firstOrNull { it.id == song.source } ?: SourceType.KW
+        val query = listOf(song.name, song.singer).filter(String::isNotBlank).joinToString(" ")
+        val hit = runCatching { searchMusic(query, source) }.getOrDefault(emptyList())
+            .firstOrNull { !it.picUrl.isNullOrBlank() && it.name.equals(song.name, ignoreCase = true) }
+        return hit?.picUrl
+    }
+
+    /** 酷我图片字段只有相对路径，补齐 CDN 前缀。 */
+    private fun kuwoCover(short: String?): String? =
+        short?.takeIf(String::isNotBlank)?.let { "https://img1.kuwo.cn/star/albumcover/$it" }
 
     /** 按歌名+歌手反查酷我 rid（搜索结果按顺序取第一首匹配歌曲名的条目）。 */
     private fun searchKuwoRid(name: String, singer: String): String? = runCatching {

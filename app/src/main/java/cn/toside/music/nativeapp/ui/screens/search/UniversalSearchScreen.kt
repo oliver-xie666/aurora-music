@@ -375,6 +375,18 @@ fun UniversalSearchScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+
+                        IconButton(
+                            onClick = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.MoreVert,
+                                contentDescription = "更多操作",
+                                tint = AuroraTheme.colors.textTertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

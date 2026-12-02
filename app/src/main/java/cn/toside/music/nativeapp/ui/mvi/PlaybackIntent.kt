@@ -50,6 +50,7 @@ sealed interface PlaybackIntent {
     data class PauseDownload(val id: String) : PlaybackIntent
     data class ResumeDownload(val id: String) : PlaybackIntent
     data class RetryDownload(val id: String) : PlaybackIntent
+    data class RetryDownloadWithQuality(val id: String, val quality: AudioQuality) : PlaybackIntent
     data class RemoveDownload(val id: String) : PlaybackIntent
     data object PauseAllDownloads : PlaybackIntent
     data object ResumeAllDownloads : PlaybackIntent
@@ -57,4 +58,7 @@ sealed interface PlaybackIntent {
     data class SetDownloadFilter(val filter: DownloadFilter) : PlaybackIntent
     data class SetDownloadManagerOpen(val open: Boolean) : PlaybackIntent
     data class UnlockDownloads(val code: String) : PlaybackIntent
+    data class PlayLocalDownload(val taskId: String) : PlaybackIntent
+    data class SetDownloadConcurrency(val count: Int) : PlaybackIntent
+    data class SetDownloadFolder(val folder: String) : PlaybackIntent
 }

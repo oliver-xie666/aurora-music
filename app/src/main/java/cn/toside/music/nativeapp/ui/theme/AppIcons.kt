@@ -422,6 +422,18 @@ object AppIcons {
         }
     }
 
+    /** 与 [Add] 成对的减号，用于步进器。 */
+    val Remove: ImageVector = buildIcon("Remove") {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(19f, 13f)
+            horizontalLineTo(5f)
+            verticalLineTo(11f)
+            horizontalLineTo(19f)
+            verticalLineTo(13f)
+            close()
+        }
+    }
+
     val Add: ImageVector = buildIcon("Add") {
         path(fill = SolidColor(Color.White)) {
             moveTo(19f, 13f)

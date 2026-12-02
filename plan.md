@@ -265,6 +265,105 @@ app/src/main/java/cn/toside/music/nativeapp/
 
 ---
 
+### 阶段十二：下载能力深化与本地播放
+
+#### 任务 12.1：并发数与下载目录可配置
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/repository/SettingsRepository.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/DownloadRepository.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/AudioFilePublisher.kt`
+* **实现规范**：
+  * `AppSettings` 增加 `downloadConcurrency`（默认 1，取值 1~5）与 `downloadFolder`（默认 `Music/Aurora`），随设置数据一起持久化。
+  * 队列并发上限改为读设置而不是常量：`setConcurrency(n)` 会夹紧到 1~5 并立即重新调度，提高并发时拉起等待任务，降低并发时不打断已在传输的任务。
+  * 发布目录改为构造参数：Android 10 及以上写入 `MediaStore.Audio` 的 `RELATIVE_PATH`，9 及以下写外部音乐目录下的同名子路径；同名检测与落盘路径都跟随当前目录。
+  * 目录值做一次规范化：去掉首尾斜杠、拒绝绝对路径与 `..` 段、拒绝空值，非法输入返回原因供界面提示，不静默改写。
+
+#### 任务 12.2：音质能力来自音源而不是常量
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/domain/model/SongItem.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/data/repository/SourceRepository.kt`
+* **实现规范**：
+  * `SongItem` 增加 `availableQualities`，空表示「该平台未声明」，界面据此回退到全部四档；非空时只提供其中列出的音质。
+  * 解析时把平台给出的能力落进该字段：酷我歌单条目的 `formats` 按 `MP3128 → 128k`、`MP3H → 320k`、`ALFLAC → flac`（含 `flac24bit` 能力）映射；脚本返回的 `musicInfo.meta.qualityHashes` 的键同样是可用音质。
+  * 音质与平台能力的映射集中在一处，避免界面、下载、播放三处各写一份。
+
+#### 任务 12.3：下载全部
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/playlist/PlaylistDetailScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackIntent.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackViewModel.kt`
+* **实现规范**：
+  * 详情页操作行在「播放全部」旁增加「下载全部」，仅在下载能力开启后出现；点击先弹音质选择，选定后整张歌单入队。
+  * 复用现有的去重规则：同曲同音质已在队列或已完成时跳过，返回值是真正新增的数量。
+  * 结果如实反馈：新增数量为 0 时明确说明整张歌单在该音质下已存在，而不是静默关闭面板。
+
+#### 任务 12.4：歌曲行与下载行的操作入口对齐
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/playlist/PlaylistDetailScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/search/UniversalSearchScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/my/MyLibraryScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/download/DownloadManagerScreen.kt`
+* **实现规范**：
+  * 歌曲行右侧补纵向三点按钮，与长按打开同一个操作面板，内容与顺序完全一致；已有点赞按钮的位置改由该按钮承载更多操作，点赞本身仍在面板内。
+  * 下载行支持长按打开与三点相同的菜单，两个入口不出现差异化选项。
+
+#### 任务 12.5：下载行的信息与封面
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/download/DownloadManagerScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/data/repository/SourceRepository.kt`
+* **实现规范**：
+  * 状态副标题去掉音质，完成态只显示文件体积；音质是入队时的选择，不在列表里重复。
+  * 封面取自歌曲专辑图：酷我歌单条目取 `albumpic`（`/120/` 可换成更大尺寸），QQ 由专辑 mid 拼 `T002R300x300M000<mid>` 地址，网易云取条目里的 `album.picUrl`；拿不到图时保留音符占位，不显示空框。
+  * 封面加载走与音频一致的请求头，避免图片域名按 Referer 拒绝；结果按 key 缓存，列表滚动重组合不会重复请求。
+  * 已完成任务优先读文件内嵌封面（离线可用且与音频一致），读不到再退回专辑图地址；内嵌图按显示尺寸降采样，避免大图占用内存。
+  * 平台未返回专辑图时，下载完成补一次元数据查询，并在打开管理页时对历史记录做一次性补全，补到即落库；补不到维持占位，不影响任何下载行为。
+
+#### 任务 12.6：查看文件位置
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/download/DownloadManagerScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/theme/AppIcons.kt`
+* **实现规范**：
+  * 菜单增加「查看文件位置」，按「目录 → 文件」顺序尝试交给系统文件浏览器：先构造 `primary:<相对目录>` 的目录 URI，并只发给真正的文件浏览器包（`documentsui`/`fileexplorer`/`filemanager`/`files`），避免系统把媒体播放器列进选择器。
+  * 没有浏览器接收时，把完整路径复制到剪贴板并拉起常见文件管理器，提示「路径已复制，可在文件管理中粘贴」。
+  * 连文件管理器都拉不起来时才展示路径文本与复制入口，不静默失败。
+  * 补充 `Folder` 图标，保持纯矢量、不引入图标依赖。
+
+#### 任务 12.7：本地播放
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/player/PlaybackEngine.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackViewModel.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackIntent.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/domain/model/SourceType.kt`
+* **实现规范**：
+  * 已完成任务点击即播：用任务的 `contentUri`（或低版本绝对路径）直接构造带 `playUrl` 的歌曲对象交给播放引擎，跳过取链与换源，不消耗音源额度。
+  * 本地曲目使用独立的来源标识与「本地」标签，界面任何展示来源的位置都按它显示，不冒充任何平台。
+  * 队列只放这一首，next/previous 不会跳到线上同名单曲；歌词查询对本地曲目直接跳过，按无歌词状态展示。
+  * 文件已被外部删除时给出可读提示并提示重新下载，不留下停在 0% 的播放状态。
+
+#### 任务 12.8：设置页下载分组与验证
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/settings/SettingsScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/settings/DownloadSettingsSection.kt`
+  * `app/src/test/java/cn/toside/music/nativeapp/data/download/DownloadRepositoryTest.kt`
+* **实现规范**：
+  * 口令码下方新增「下载设置」分组，只有在下载能力开启后显示；包含并发数步进器（1~5，默认 1）与下载目录选择（预设 + 自定义相对路径，非法输入内联报错）。
+  * 单测覆盖：并发数夹紧与改动后重新调度、目录规范化（去斜杠、拒绝绝对路径与 `..`）、可用音质映射（酷我 `formats`、脚本 `qualityHashes`）、下载全部的去重计数。
+  * 真机验证：下载全部入队、把并发从 1 调到 3 后队列立即加速、切换目录后新任务落到新目录且旧文件仍可播放、点击下载项本地播放、查看文件位置能打开目标目录、封面正常显示。
+
+#### 任务 12.9：失败项改音质重试
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/DownloadRepository.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/download/DownloadManagerScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackIntent.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackViewModel.kt`
+* **实现规范**：
+  * 失败原因常常是某一档音质的直链不可用，原样重试多半仍然失败；失败项菜单在「重试」之外增加「更换音质重试」，弹出只包含该曲真实可用档位的选择面板。
+  * 换音质等于换文件：切换时删除旧临时分片并把进度归零，不能把两种编码拼进同一个文件。
+  * 目标音质下已存在同曲记录时合并为一条，不让列表出现两条等价下载项。
+  * 单测覆盖：换档后音质与进度重置、同曲同音质合并。
+
+---
+
 ## 🎯 历史实施检查清单（勾选项未重新验证）
 
 - [x] **Phase 1: Gradle KTS 与测试框架就绪** (任务 1.1 完成)
@@ -277,7 +376,8 @@ app/src/main/java/cn/toside/music/nativeapp/
 - [x] **Phase 8: 真机兼容性加固与循环类加载崩溃根治** (任务 8.1、8.2、8.3 完成)
 - [x] **Phase 9: 极光音乐工业级体验打磨与全工程解耦重构** (任务 9.1 ~ 9.8 完成)
 - [x] **Phase 10: 播放降级与音源持久化加固、全量主题全屏自适应与 120Hz 高刷调度** (任务 10.1 ~ 10.5 全部完成)
-- [ ] **Phase 11: 歌曲下载与下载管理** (任务 11.1 ~ 11.8 代码与单测完成，等待真机验证签字)
+- [x] **Phase 11: 歌曲下载与下载管理** (任务 11.1 ~ 11.8 完成，已真机验证)
+- [x] **Phase 12: 下载能力深化与本地播放** (任务 12.1 ~ 12.9 完成，已真机验证)
 
 ---
 
