@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import java.io.File
 import java.io.FileInputStream
 
@@ -16,7 +17,11 @@ import java.io.FileInputStream
  * Android 10 起写入 MediaStore 的 Music/Aurora 目录不需要存储权限，其他应用与文件管理器可直接看到；
  * 更低版本退回到应用外部私有音乐目录，避免额外申请写入权限。
  */
-class AudioFilePublisher(private val context: Context) {
+class AudioFilePublisher(
+    private val context: Context,
+    /** 落盘目录，相对外部存储，例如 `Music/Aurora`。 */
+    private val folder: String = DownloadFolder.DEFAULT
+) {
 
     data class Published(val uri: String, val location: String)
 
@@ -25,7 +30,7 @@ class AudioFilePublisher(private val context: Context) {
             val projection = arrayOf(MediaStore.Audio.Media._ID)
             val selection = "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND " +
                 "${MediaStore.Audio.Media.RELATIVE_PATH} LIKE ?"
-            val args = arrayOf(fileName, "$RELATIVE_DIR%")
+            val args = arrayOf(fileName, "$relativeDir%")
             runCatching {
                 context.contentResolver.query(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
@@ -54,7 +59,7 @@ class AudioFilePublisher(private val context: Context) {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, RELATIVE_DIR)
+            put(MediaStore.Audio.Media.RELATIVE_PATH, relativeDir)
             // 写入期间对其它应用隐藏，避免扫描到不完整文件。
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
@@ -75,7 +80,7 @@ class AudioFilePublisher(private val context: Context) {
 
         val done = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
         runCatching { resolver.update(uri, done, null, null) }
-        return Published(uri.toString(), RELATIVE_DIR + fileName)
+        return Published(uri.toString(), relativeDir + fileName)
     }
 
     private fun publishToPrivateDir(tempFile: File, fileName: String): Published? {
@@ -88,12 +93,25 @@ class AudioFilePublisher(private val context: Context) {
         }.onFailure { Log.e("AudioFilePublisher", "写入私有音乐目录失败", it) }.getOrNull()
     }
 
-    private fun legacyDirectory(): File? = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
-        ?.let { File(it, AURORA_FOLDER) }
+    /**
+     * 低版本没有 RELATIVE_PATH，用公共目录 + 子路径拼出与高版本一致的位置。
+     * 选定 Music 之外的目录时回落到下载目录，避免文件凭空出现在音乐库里。
+     */
+    private fun legacyDirectory(): File? {
+        val top = DownloadFolder.topSegment(folder)
+        val baseType = when (top.lowercase()) {
+            "download", "downloads" -> Environment.DIRECTORY_DOWNLOADS
+            else -> Environment.DIRECTORY_MUSIC
+        }
+        val base = context.getExternalFilesDir(baseType) ?: return null
+        val child = DownloadFolder.childPath(folder)
+        return if (child.isBlank()) base else File(base, child)
+    }
+
+    /** MediaStore 要求以 `/` 结尾，这里统一补齐。 */
+    private val relativeDir: String = folder.trimEnd('/') + "/"
 
     private companion object {
-        const val AURORA_FOLDER = "Aurora"
-        const val RELATIVE_DIR = "Music/$AURORA_FOLDER/"
         const val BUFFER_SIZE = 64 * 1024
     }
 }

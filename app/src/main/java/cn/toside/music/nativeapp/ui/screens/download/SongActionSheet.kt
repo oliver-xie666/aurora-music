@@ -1,7 +1,6 @@
 package cn.toside.music.nativeapp.ui.screens.download
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,11 +36,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.domain.model.AudioQuality
+import cn.toside.music.nativeapp.domain.download.DownloadQualityPolicy
+import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 歌曲长按操作面板。
@@ -63,7 +61,10 @@ fun SongActionSheet(
     modifier: Modifier = Modifier
 ) {
     var qualityPickerOpen by remember { mutableStateOf(false) }
-    var selectedQuality by remember { mutableStateOf(defaultQuality) }
+    val qualities = remember(song) { DownloadQualityPolicy.forSong(song) }
+    var selectedQuality by remember(song, qualities) {
+        mutableStateOf(DownloadQualityPolicy.defaultOf(qualities, defaultQuality))
+    }
 
     BackHandler { onDismiss() }
 
@@ -99,12 +100,14 @@ fun SongActionSheet(
                         onClick = { qualityPickerOpen = !qualityPickerOpen }
                     )
                     if (qualityPickerOpen) {
-                        QualityPicker(
+                        QualityPickerRow(
+                            qualities = qualities,
                             selected = selectedQuality,
                             onSelect = { quality ->
                                 selectedQuality = quality
                                 onDownload(quality)
-                            }
+                            },
+                            modifier = Modifier.padding(start = 34.dp, end = 6.dp, bottom = 6.dp)
                         )
                     }
                 }
@@ -139,11 +142,7 @@ fun SongActionSheet(
 @Composable
 private fun ActionSheetHeader(song: SongItem) {
     val bitmap by produceState<Bitmap?>(initialValue = null, song.picUrl) {
-        value = if (song.picUrl.isNullOrBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                java.net.URL(song.picUrl.replace("{size}", "200")).openStream().use(BitmapFactory::decodeStream)
-            }.getOrNull()
-        }
+        value = CoverLoader.load(song.picUrl, 200)
     }
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -185,7 +184,7 @@ private fun ActionSheetHeader(song: SongItem) {
             )
         }
         Text(
-            song.source.uppercase(),
+            SourceType.tagOf(song.source),
             color = AuroraTheme.colors.textTertiary,
             fontSize = 10.sp,
             modifier = Modifier
@@ -234,54 +233,6 @@ private fun ActionRow(
                     .background(AuroraTheme.colors.accentPrimary.copy(alpha = 0.12f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun QualityPicker(selected: AudioQuality, onSelect: (AudioQuality) -> Unit) {
-    val options = listOf(
-        AudioQuality.STANDARD to "标准",
-        AudioQuality.HIGH to "高品",
-        AudioQuality.LOSSLESS to "无损",
-        AudioQuality.HI_RES to "Hi-Res"
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 34.dp, end = 6.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        options.forEach { (quality, label) ->
-            val active = quality == selected
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    // 固定最小高度，避免缺省副标题的那一档比同排其它档矮。
-                    .heightIn(min = 46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        if (active) AuroraTheme.colors.accentPrimary.copy(alpha = 0.14f)
-                        else AuroraTheme.colors.cardBackground
-                    )
-                    .clickable { onSelect(quality) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    label,
-                    color = if (active) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
-                )
-                // Hi-Res 的名称已写明规格，再列「HIRES」只是重复。
-                if (quality != AudioQuality.HI_RES) {
-                    Text(
-                        quality.tag,
-                        color = AuroraTheme.colors.textTertiary,
-                        fontSize = 9.sp,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-            }
         }
     }
 }

@@ -131,7 +131,8 @@ class PlaybackEngine(
 
             // 换源播放：当前平台取不到链接但用同名歌曲在别的平台播成功时提示用户，
             // 否则界面显示酷狗、实际放的是网易，用户会以为放错了歌。
-            val toggledSource = sourceRepository.lastToggledSource
+            // 本地文件不经过取链，也就谈不上换源，不能沿用上一首的残留标记。
+            val toggledSource = if (song.playUrl == null) sourceRepository.lastToggledSource else null
             if (!toggledSource.isNullOrBlank() && !toggledSource.equals(song.source, ignoreCase = true)) {
                 val label = SourceType.fromId(toggledSource).displayName
                 DebugLogStore.add("PLAYER", "已换源播放：${song.name} → $label")
@@ -145,7 +146,8 @@ class PlaybackEngine(
                 return@launch
             }
 
-            loadLyrics(song, requestId)
+            // 本地曲目没有对应的在线条目，查歌词只会查到同名他曲。
+            if (!SourceType.isLocal(song.source)) loadLyrics(song, requestId)
             startForegroundServiceIfNeeded()
             player?.play(url)
         }

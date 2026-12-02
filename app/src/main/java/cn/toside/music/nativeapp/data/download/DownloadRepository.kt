@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.util.Log
 import cn.toside.music.nativeapp.data.repository.DebugLogStore
 import cn.toside.music.nativeapp.data.repository.SourceRepository
+import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.download.DownloadNaming
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
@@ -48,14 +49,21 @@ class DownloadRepository(
     private val prefs: SharedPreferences? = context?.getSharedPreferences("aurora_download_prefs", Context.MODE_PRIVATE),
     private val workerDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** 同源重试前的等待时间，测试可置 0 让流程保持同步。 */
-    private val retryDelayMillis: Long = RETRY_DELAY_MS
+    private val retryDelayMillis: Long = RETRY_DELAY_MS,
+    /** 并发上限来源；默认读常量，应用侧注入设置值。 */
+    private val concurrencyProvider: () -> Int = { DOWNLOAD_CONCURRENCY },
+    /** 落盘目录来源；目录变化时重建发布器。 */
+    private val folderProvider: () -> String = { DownloadFolder.DEFAULT }
 ) {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
-    private val publisher: AudioFilePublisher? = context?.let(::AudioFilePublisher)
+    private var currentFolder: String = folderProvider()
+    private var publisher: AudioFilePublisher? = context?.let { AudioFilePublisher(it, currentFolder) }
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val scheduling = AtomicBoolean(false)
+    /** 封面补全是后台锦上添花，避免用户反复进出页面时重复触发。 */
+    private val coverBackfill = AtomicBoolean(false)
 
     init {
         _tasks.value = restoreTasks()
@@ -112,8 +120,51 @@ class DownloadRepository(
         schedule()
     }
 
-    fun pauseAll() {
-        _tasks.value.filter { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
+    /**
+     * 换音质重试。
+     *
+     * 音质不同就是另一份文件，旧的临时分片必须作废，否则续传会把两种编码拼在一起。
+     * 返回 false 表示这次请求被并入已有任务（同歌同音质只保留一条记录）。
+     */
+    fun retryWithQuality(id: String, quality: AudioQuality): Boolean {
+        val task = _tasks.value.firstOrNull { it.id == id } ?: return false
+        if (task.status != DownloadStatus.FAILED && task.status != DownloadStatus.PAUSED) return false
+        if (task.quality == quality) {
+            retry(id)
+            return true
+        }
+        activeJobs.remove(id)?.cancel()
+        runCatching { tempFileFor(id).delete() }
+
+        val duplicate = _tasks.value.firstOrNull {
+            it.id != id && it.songKey == task.songKey && it.quality == quality
+        }
+        if (duplicate != null) {
+            // 目标音质已有记录，这条让位，避免同一首歌出现两条等价下载项。
+            _tasks.value = _tasks.value.filterNot { it.id == id }
+            persist()
+            DebugLogStore.add("DOWNLOAD", "已在队列中：${task.song.name}（${quality.label}）")
+            schedule()
+            return false
+        }
+
+        updateTask(id) {
+            it.copy(
+                quality = quality,
+                status = DownloadStatus.WAITING,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                speedBytesPerSec = 0L,
+                error = null
+            )
+        }
+        persist()
+        DebugLogStore.add("DOWNLOAD", "改音质重试：${task.song.name} → ${quality.label}")
+        schedule()
+        return true
+    }
+
+    fun pauseAll() {        _tasks.value.filter { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
             .forEach { pause(it.id) }
     }
 
@@ -132,6 +183,50 @@ class DownloadRepository(
         schedule()
     }
 
+    /**
+     * 补齐历史记录缺失的封面。
+     *
+     * 只在打开下载列表时跑一次，且每条任务补到就落库，重复打开不会重复请求。
+     * 补不到（平台也查不到专辑图）就维持占位图，不影响任何下载行为。
+     */
+    fun backfillMissingCovers() {
+        if (!coverBackfill.compareAndSet(false, true)) return
+        val targets = _tasks.value.filter {
+            it.status == DownloadStatus.COMPLETED && it.song.picUrl.isNullOrBlank()
+        }
+        if (targets.isEmpty()) {
+            coverBackfill.set(false)
+            return
+        }
+        scope.launch(workerDispatcher) {
+            try {
+                for (target in targets) {
+                    val cover = bestEffortCover(target.song) ?: continue
+                    updateTask(target.id) { it.copy(song = it.song.copy(picUrl = cover)) }
+                }
+            } finally {
+                coverBackfill.set(false)
+            }
+        }
+    }
+
+    /** 文件被外部删除时把任务打回失败态，让用户可以重新下载。 */
+    fun markMissing(id: String) {
+        val task = _tasks.value.firstOrNull { it.id == id } ?: return
+        updateTask(id) {
+            it.copy(
+                status = DownloadStatus.FAILED,
+                contentUri = "",
+                tempPath = "",
+                downloadedBytes = 0L,
+                speedBytesPerSec = 0L,
+                error = "文件已被移除，请重新下载"
+            )
+        }
+        deleteLocalFile(task)
+        DebugLogStore.add("DOWNLOAD", "本地文件丢失：${task.song.name}")
+    }
+
     fun clearCompleted() {
         val completed = _tasks.value.filter { it.status == DownloadStatus.COMPLETED }
         completed.forEach { deleteLocalFile(it) }
@@ -143,10 +238,27 @@ class DownloadRepository(
 
     // region 调度
 
+    /**
+     * 设置里的并发数与目录可能随时变化：目录换了要重建发布器，
+     * 并发提高要让等待任务立刻有机会启动。
+     */
+    fun refreshSettings() {
+        val folder = runCatching { folderProvider() }.getOrDefault(DownloadFolder.DEFAULT)
+        if (folder != currentFolder) {
+            currentFolder = folder
+            publisher = context?.let { AudioFilePublisher(it, folder) }
+        }
+        schedule()
+    }
+
+    private val concurrency: Int
+        get() = runCatching { concurrencyProvider() }.getOrDefault(DOWNLOAD_CONCURRENCY)
+            .coerceIn(MIN_CONCURRENCY, MAX_CONCURRENCY)
+
     private fun schedule() {
         if (!scheduling.compareAndSet(false, true)) return
         try {
-            while (activeJobs.size < DOWNLOAD_CONCURRENCY) {
+            while (activeJobs.size < concurrency) {
                 val next = _tasks.value.firstOrNull {
                     it.status == DownloadStatus.WAITING && !activeJobs.containsKey(it.id)
                 } ?: break
@@ -245,7 +357,9 @@ class DownloadRepository(
             return
         }
         tempFile.delete()
-        updateTask(task.id) {
+        // 有的列表接口不带专辑图，下载完补一次，列表里才不会一直是占位图。
+        val cover = if (task.song.picUrl.isNullOrBlank()) bestEffortCover(task.song) else null
+        updateTask(id = task.id) {
             it.copy(
                 status = DownloadStatus.COMPLETED,
                 downloadedBytes = it.totalBytes.takeIf { total -> total > 0L } ?: it.downloadedBytes,
@@ -254,6 +368,7 @@ class DownloadRepository(
                 contentUri = published.uri,
                 tempPath = published.location,
                 error = null,
+                song = if (cover != null) it.song.copy(picUrl = cover) else it.song,
                 completedAt = System.currentTimeMillis()
             )
         }
@@ -322,6 +437,13 @@ class DownloadRepository(
         }
         if (changed && persist) persist()
     }
+
+    /** 补封面只是展示优化，任何异常都不能影响下载结论。 */
+    private suspend fun bestEffortCover(song: SongItem): String? =
+        runCatching { sourceRepository.resolveCoverUrl(song) }
+            .onFailure { Log.w("DownloadRepository", "补封面失败：${song.name}", it) }
+            .getOrNull()
+            ?.takeIf(String::isNotBlank)
 
     private fun tempFileFor(id: String): File {
         val dir = File(context?.filesDir ?: File(System.getProperty("java.io.tmpdir") ?: "."), "downloads")
@@ -421,6 +543,7 @@ class DownloadRepository(
             put("copyrightId", meta.copyrightId)
             put("albumName", meta.albumName)
             put("interval", meta.interval)
+            put("qualities", JSONArray(meta.declaredQualities))
         })
     }
 
@@ -444,7 +567,10 @@ class DownloadRepository(
                 strMediaMid = metaJson?.optString("strMediaMid").orEmpty(),
                 copyrightId = metaJson?.optString("copyrightId").orEmpty(),
                 albumName = metaJson?.optString("albumName").orEmpty(),
-                interval = metaJson?.optString("interval").orEmpty()
+                interval = metaJson?.optString("interval").orEmpty(),
+                declaredQualities = metaJson?.optJSONArray("qualities")?.let { array ->
+                    List(array.length()) { array.optString(it) }
+                }.orEmpty()
             )
         )
     }
@@ -452,7 +578,10 @@ class DownloadRepository(
     // endregion
 
     companion object {
+        /** 未注入设置时的回退并发数。 */
         const val DOWNLOAD_CONCURRENCY = 2
+        const val MIN_CONCURRENCY = 1
+        const val MAX_CONCURRENCY = 5
         private const val KEY_TASKS = "download_tasks"
         private const val RETRY_DELAY_MS = 800L
     }

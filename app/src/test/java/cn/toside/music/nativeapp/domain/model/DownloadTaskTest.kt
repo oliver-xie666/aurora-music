@@ -53,7 +53,7 @@ class DownloadTaskTest {
         ).contains("50%")
         assertThat(
             DownloadText.subtitle(task(status = DownloadStatus.COMPLETED, downloaded = 1024, total = 1024))
-        ).contains("320K")
+        ).isEqualTo("1 KB")
         assertThat(DownloadText.subtitle(task(status = DownloadStatus.FAILED, error = "网络不可用")))
             .isEqualTo("网络不可用")
         assertThat(DownloadText.subtitle(task(status = DownloadStatus.FAILED)))
@@ -83,11 +83,9 @@ class DownloadTaskTest {
     }
 
     @Test
-    fun completedSubtitleUsesReadableQualityTag() {
+    fun completedSubtitleShowsSizeOnly() {
+        // 完成态只报体积：音质在入队时已确定，列表重复它没有信息量。
         assertThat(DownloadText.subtitle(task(status = DownloadStatus.COMPLETED, total = 10_066_741L)))
-            .startsWith("320K")
-        val hiRes = task(status = DownloadStatus.COMPLETED, total = 51_843_528L)
-            .copy(quality = AudioQuality.HI_RES)
-        assertThat(DownloadText.subtitle(hiRes)).startsWith("Hi-Res")
+            .isEqualTo("9.6 MB")
     }
 }

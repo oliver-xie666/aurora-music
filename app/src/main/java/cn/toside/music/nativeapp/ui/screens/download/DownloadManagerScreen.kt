@@ -1,12 +1,19 @@
 package cn.toside.music.nativeapp.ui.screens.download
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,10 +53,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.File
+import cn.toside.music.nativeapp.AuroraApplication
+import cn.toside.music.nativeapp.domain.download.DownloadQualityPolicy
+import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.DownloadTask
@@ -59,8 +71,6 @@ import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 下载管理页。
@@ -80,6 +90,12 @@ fun DownloadManagerScreen(
     val hasResumable = tasks.any { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
     // 删除会真的删文件，先弹确认再落到仓库。
     var pendingRemove by remember { mutableStateOf<DownloadTask?>(null) }
+    // 没有文件浏览器可用时，退回展示路径让用户自己找。
+    var pathFallback by remember { mutableStateOf<String?>(null) }
+    var clearCompletedOpen by remember { mutableStateOf(false) }
+    // 失败项改音质重试的目标；为 null 时不展示面板。
+    var qualityRetry by remember { mutableStateOf<DownloadTask?>(null) }
+    val context = LocalContext.current
 
     BackHandler { playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false)) }
 
@@ -99,12 +115,18 @@ fun DownloadManagerScreen(
                 modifier = Modifier.fillMaxSize().weight(1f),
                 contentPadding = PaddingValues(bottom = 96.dp)
             ) {
-                item(key = "summary") { DownloadSummary(tasks) }
+                item(key = "summary") { DownloadSummary(tasks, state.downloadFolder) }
                 item(key = "filters") {
                     FilterRow(
                         selected = state.downloadFilter,
                         tasks = tasks,
-                        onSelect = { playbackViewModel.onIntent(PlaybackIntent.SetDownloadFilter(it)) }
+                        onSelect = { playbackViewModel.onIntent(PlaybackIntent.SetDownloadFilter(it)) },
+                        // 只在「已完成」视图里给批量清理入口，避免在别的筛选下误删。
+                        onClearCompleted = if (state.downloadFilter == DownloadFilter.COMPLETED) {
+                            { clearCompletedOpen = true }
+                        } else {
+                            null
+                        }
                     )
                 }
                 if (filtered.isEmpty()) {
@@ -114,7 +136,9 @@ fun DownloadManagerScreen(
                         DownloadRow(
                             task = task,
                             onIntent = playbackViewModel::onIntent,
-                            onRemoveRequest = { pendingRemove = it }
+                            onRemoveRequest = { pendingRemove = it },
+                            onQualityRetry = { qualityRetry = it },
+                            onShowLocation = { target -> openDownloadLocation(target) { pathFallback = it } }
                         )
                         HorizontalDivider(
                             color = AuroraTheme.colors.dividerGlass,
@@ -126,6 +150,31 @@ fun DownloadManagerScreen(
             }
         }
 
+        if (clearCompletedOpen) {
+            val count = tasks.count { it.status == DownloadStatus.COMPLETED }
+            ClearCompletedDialog(
+                count = count,
+                onDismiss = { clearCompletedOpen = false },
+                onConfirm = {
+                    playbackViewModel.onIntent(PlaybackIntent.ClearCompletedDownloads)
+                    clearCompletedOpen = false
+                }
+            )
+        }
+
+        pathFallback?.let { path ->
+            PathFallbackDialog(
+                path = path,
+                onCopy = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("下载路径", path))
+                    Toast.makeText(context, "路径已复制", Toast.LENGTH_SHORT).show()
+                    pathFallback = null
+                },
+                onDismiss = { pathFallback = null }
+            )
+        }
+
         pendingRemove?.let { target ->
             RemoveConfirmDialog(
                 task = target,
@@ -133,6 +182,17 @@ fun DownloadManagerScreen(
                 onConfirm = {
                     playbackViewModel.onIntent(PlaybackIntent.RemoveDownload(target.id))
                     pendingRemove = null
+                }
+            )
+        }
+
+        qualityRetry?.let { target ->
+            QualityRetryDialog(
+                task = target,
+                onDismiss = { qualityRetry = null },
+                onConfirm = { quality ->
+                    playbackViewModel.onIntent(PlaybackIntent.RetryDownloadWithQuality(target.id, quality))
+                    qualityRetry = null
                 }
             )
         }
@@ -191,6 +251,168 @@ private fun RemoveConfirmDialog(
     )
 }
 
+
+/**
+ * 改音质重试。
+ *
+ * 失败往往源于某一档音质的直链不可用，原样重试多半还是失败，
+ * 所以这里直接让用户换一档再开始，而不是只给一个「重试」按钮。
+ */
+@Composable
+private fun QualityRetryDialog(
+    task: DownloadTask,
+    onDismiss: () -> Unit,
+    onConfirm: (AudioQuality) -> Unit
+) {
+    val qualities = remember(task.id) { DownloadQualityPolicy.forSong(task.song) }
+    var selected by remember(task.id, qualities) {
+        mutableStateOf(DownloadQualityPolicy.defaultOf(qualities, task.quality))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AuroraTheme.colors.cardBackground,
+        title = {
+            Text(
+                "更换音质重试",
+                color = AuroraTheme.colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    "${task.song.name} · ${task.song.singer}",
+                    color = AuroraTheme.colors.textSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "换一档通常能绕开当前音质不可用的直链，已下载的部分会作废。",
+                    color = AuroraTheme.colors.textTertiary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)
+                )
+                QualityPickerRow(
+                    qualities = qualities,
+                    selected = selected,
+                    onSelect = { selected = it }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) {
+                Text("重新下载", color = AuroraTheme.colors.accentPrimary, fontSize = 13.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = AuroraTheme.colors.textSecondary, fontSize = 13.sp)
+            }
+        }
+    )
+}
+
+/**
+ * 打开文件所在目录。
+ *
+ * 目录型 Intent 只有真正的文件浏览器才认；像 MIUI 这类没有对应处理者的系统，
+ * 会把它丢给音乐/网盘应用，弹出完全无关的选择框。所以先确认解析结果里
+ * 有文件浏览器再跳，否则直接拉起文件管理器并把路径放进剪贴板。
+ */
+private fun openDownloadLocation(task: DownloadTask, onFallback: (String) -> Unit) {
+    val context = runCatching { AuroraApplication.instance }.getOrNull()
+    if (context == null) {
+        onFallback(task.tempPath)
+        return
+    }
+    val folder = relativeFolderOf(task)
+    val location = task.tempPath.ifBlank { folder }
+    if (folder.isNotBlank()) {
+        val docUri = DocumentsContract.buildDocumentUri(
+            "com.android.externalstorage.documents",
+            "primary:" + folder.trim('/')
+        )
+        val folderIntent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val target = context.packageManager.queryIntentActivities(folderIntent, 0)
+            .firstOrNull { isFileBrowser(it.activityInfo.packageName) }
+        if (target != null) {
+            folderIntent.setPackage(target.activityInfo.packageName)
+            if (runCatching { context.startActivity(folderIntent) }.isSuccess) return
+        }
+    }
+
+    // 没有目录处理者时，至少把文件管理器打开，并让路径可直接粘贴。
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    clipboard?.setPrimaryClip(ClipData.newPlainText("下载路径", location))
+    val launched = FILE_MANAGER_PACKAGES.any { pkg ->
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent != null && runCatching { context.startActivity(intent) }.isSuccess
+    }
+    if (launched) {
+        Toast.makeText(context, "路径已复制，可在文件管理中粘贴", Toast.LENGTH_LONG).show()
+        return
+    }
+    onFallback(location)
+}
+
+/** 解析结果里只有文件浏览器才算数，媒体播放器不算。 */
+private fun isFileBrowser(packageName: String): Boolean {
+    val name = packageName.lowercase()
+    return FILE_BROWSER_MARKERS.any { name.contains(it) }
+}
+
+private val FILE_BROWSER_MARKERS = listOf("documentsui", "fileexplorer", "filemanager", "files")
+
+/** 常见系统的文件管理器包名，命中哪个就用哪个。 */
+private val FILE_MANAGER_PACKAGES = listOf(
+    "com.android.fileexplorer",
+    "com.mi.android.globalFileexplorer",
+    "com.google.android.documentsui",
+    "com.android.documentsui",
+    "com.android.rkexplorer"
+)
+
+/** 从落盘位置反推目录：MediaStore 记录是相对路径，低版本是绝对路径。 */
+private fun relativeFolderOf(task: DownloadTask): String {
+    val location = task.tempPath
+    return when {
+        location.isBlank() -> ""
+        location.startsWith("/storage/emulated/0/") ->
+            location.removePrefix("/storage/emulated/0/").substringBeforeLast('/', "")
+        location.startsWith("/") -> ""
+        else -> location.substringBeforeLast('/', "")
+    }
+}
+
+@Composable
+private fun PathFallbackDialog(path: String, onCopy: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AuroraTheme.colors.cardBackground,
+        title = {
+            Text("文件位置", color = AuroraTheme.colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        },
+        text = {
+            Text(
+                if (path.isBlank()) "无法定位文件，也没有可用的文件浏览器。" else path,
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 12.sp
+            )
+        },
+        confirmButton = { TextButton(onClick = onCopy) { Text("复制路径", fontSize = 13.sp) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭", color = AuroraTheme.colors.textSecondary, fontSize = 13.sp)
+            }
+        }
+    )
+}
+
 @Composable
 private fun DownloadTopBar(
     hasActive: Boolean,
@@ -230,7 +452,7 @@ private fun DownloadTopBar(
 }
 
 @Composable
-private fun DownloadSummary(tasks: List<DownloadTask>) {
+private fun DownloadSummary(tasks: List<DownloadTask>, folder: String) {
     val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
     val totalBytes = completed.sumOf { it.totalBytes }
     val running = tasks.count { it.status == DownloadStatus.RUNNING }
@@ -265,7 +487,7 @@ private fun DownloadSummary(tasks: List<DownloadTask>) {
             SummaryStat("失败", failed, Color(0xFFFF8A80), highlight = failed > 0)
         }
         Text(
-            "文件保存于系统音乐库 Music/Aurora",
+            "文件保存于系统音乐库 $folder",
             color = AuroraTheme.colors.textTertiary,
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 2.dp)
@@ -290,11 +512,13 @@ private fun SummaryStat(label: String, count: Int, color: Color, highlight: Bool
 private fun FilterRow(
     selected: DownloadFilter,
     tasks: List<DownloadTask>,
-    onSelect: (DownloadFilter) -> Unit
+    onSelect: (DownloadFilter) -> Unit,
+    onClearCompleted: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         DownloadFilter.values().forEach { filter ->
             val active = filter == selected
@@ -330,21 +554,74 @@ private fun FilterRow(
                 }
             }
         }
+        if (onClearCompleted != null) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                "清空",
+                color = Color(0xFFFF8A80),
+                fontSize = 11.sp,
+                modifier = Modifier.clickable(onClick = onClearCompleted).padding(4.dp)
+            )
+        }
     }
 }
 
+/** 批量删除已完成项：会把文件一起删掉，必须写明后果。 */
+@Composable
+private fun ClearCompletedDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AuroraTheme.colors.cardBackground,
+        title = {
+            Text(
+                "清空已完成",
+                color = AuroraTheme.colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(
+                "将删除 $count 个已下载文件并移出列表，删除后无法恢复。",
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 12.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("清空", color = Color(0xFFFF8A80), fontSize = 13.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = AuroraTheme.colors.textSecondary, fontSize = 13.sp)
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadRow(
     task: DownloadTask,
     onIntent: (PlaybackIntent) -> Unit,
-    onRemoveRequest: (DownloadTask) -> Unit
+    onRemoveRequest: (DownloadTask) -> Unit,
+    onQualityRetry: (DownloadTask) -> Unit,
+    onShowLocation: (DownloadTask) -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val failed = task.status == DownloadStatus.FAILED
+    val playable = task.status == DownloadStatus.COMPLETED
 
     Column(Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth()
+                // 完成态单击即播本地文件；其它状态单击不做事，避免误触。
+                .combinedClickable(
+                    onClick = { if (playable) onIntent(PlaybackIntent.PlayLocalDownload(task.id)) },
+                    onLongClick = { menuOpen = true }
+                )
+                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             DownloadCover(task)
@@ -413,8 +690,17 @@ private fun DownloadRow(
                                 menuOpen = false
                                 onIntent(PlaybackIntent.RetryDownload(task.id))
                             }
+                            // 同一档音质反复失败时，换档才是有效出路。
+                            MenuItem("更换音质重试") {
+                                menuOpen = false
+                                onQualityRetry(task)
+                            }
                         }
                         DownloadStatus.COMPLETED -> Unit
+                    }
+                    MenuItem("查看文件位置") {
+                        menuOpen = false
+                        onShowLocation(task)
                     }
                     MenuItem("删除", danger = true) {
                         menuOpen = false
@@ -466,14 +752,12 @@ private fun ActionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 
 @Composable
 private fun DownloadCover(task: DownloadTask) {
-    val picUrl = task.song.picUrl
-    val bitmap by produceState<Bitmap?>(initialValue = null, picUrl) {
-        value = if (picUrl.isNullOrBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                java.net.URL(picUrl.replace("{size}", "200")).openStream().use(BitmapFactory::decodeStream)
-            }.getOrNull()
-        }
+    val context = LocalContext.current
+    // 状态变化会换掉取图来源（完成后优先读文件内嵌封面），键里必须带上。
+    val bitmaps by produceState<Bitmap?>(initialValue = null, task.song.picUrl, task.contentUri, task.status) {
+        value = CoverLoader.load(context, task, 200)
     }
+    val bitmap = bitmaps
     Box(
         modifier = Modifier.size(50.dp).clip(RoundedCornerShape(8.dp))
             .background(AuroraTheme.colors.bgSurface)

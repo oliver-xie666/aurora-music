@@ -36,6 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,7 @@ import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
+import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
 import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
@@ -77,6 +81,8 @@ fun PlaylistDetailScreen(
     val likedKeys = state.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
     val currentKey = state.currentSong?.let { "${it.source}:${it.id}" }
     val allLiked = playlist.songs.isNotEmpty() && playlist.songs.all { "${it.source}:${it.id}" in likedKeys }
+    var downloadAllOpen by remember { mutableStateOf(false) }
+    val defaultQuality = playbackViewModel.settingsRepository.settings.value.preferredQuality
 
     BackHandler { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
 
@@ -94,7 +100,9 @@ fun PlaylistDetailScreen(
                 item(key = "actions") {
                     ActionRow(
                         allLiked = allLiked,
+                        downloadsUnlocked = state.downloadsUnlocked,
                         onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
+                        onDownloadAll = { downloadAllOpen = true },
                         onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
                     )
                 }
@@ -110,10 +118,23 @@ fun PlaylistDetailScreen(
                         isLiked = "${song.source}:${song.id}" in likedKeys,
                         onPlay = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, index)) },
                         onLongPress = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
+                        onMore = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
                         onToggleLike = { playbackViewModel.onIntent(PlaybackIntent.ToggleFavoriteSong(song)) }
                     )
                 }
             }
+        }
+
+        if (downloadAllOpen) {
+            DownloadAllSheet(
+                songs = playlist.songs,
+                defaultQuality = defaultQuality,
+                onDismiss = { downloadAllOpen = false },
+                onConfirm = { quality ->
+                    playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(playlist.songs, quality))
+                    downloadAllOpen = false
+                }
+            )
         }
 
         if (state.currentSong != null) {
@@ -251,7 +272,13 @@ private fun buildMeta(playlist: OpenedPlaylist): String {
 }
 
 @Composable
-private fun ActionRow(allLiked: Boolean, onPlayAll: () -> Unit, onCollect: () -> Unit) {
+private fun ActionRow(
+    allLiked: Boolean,
+    downloadsUnlocked: Boolean,
+    onPlayAll: () -> Unit,
+    onDownloadAll: () -> Unit,
+    onCollect: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -270,6 +297,27 @@ private fun ActionRow(allLiked: Boolean, onPlayAll: () -> Unit, onCollect: () ->
             Icon(AppIcons.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("播放全部", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (downloadsUnlocked) {
+            // 与播放全部并排：整张歌单最常用的两个动作，样式上区分主次。
+            Box(
+                modifier = Modifier.weight(0.82f).height(46.dp).clip(RoundedCornerShape(23.dp))
+                    .background(AuroraTheme.colors.cardBackground)
+                    .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(23.dp))
+                    .clickable(onClick = onDownloadAll),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        AppIcons.Download,
+                        contentDescription = null,
+                        tint = AuroraTheme.colors.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("下载全部", color = AuroraTheme.colors.textPrimary, fontSize = 13.sp)
+                }
+            }
         }
         Box(
             modifier = Modifier.size(46.dp).clip(CircleShape)
@@ -313,6 +361,7 @@ private fun SongRow(
     isLiked: Boolean,
     onPlay: () -> Unit,
     onLongPress: () -> Unit,
+    onMore: () -> Unit,
     onToggleLike: () -> Unit
 ) {
     Column {
@@ -364,11 +413,19 @@ private fun SongRow(
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 6.dp)
             )
-            IconButton(onClick = onToggleLike, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onToggleLike, modifier = Modifier.size(32.dp)) {
                 Icon(
                     if (isLiked) AppIcons.Favorite else AppIcons.FavoriteBorder,
                     contentDescription = if (isLiked) "取消收藏" else "收藏",
                     tint = if (isLiked) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textTertiary,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            IconButton(onClick = onMore, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    AppIcons.MoreVert,
+                    contentDescription = "更多操作",
+                    tint = AuroraTheme.colors.textTertiary,
                     modifier = Modifier.size(16.dp)
                 )
             }

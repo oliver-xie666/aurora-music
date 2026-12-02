@@ -13,6 +13,7 @@ import cn.toside.music.nativeapp.data.repository.DebugLogStore
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
+import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
@@ -67,7 +68,13 @@ class PlaybackViewModel @JvmOverloads constructor(
 
     init {
         val appContext = runCatching { AuroraApplication.instance }.getOrNull()
-        downloadRepository = DownloadRepository(appContext, sourceRepository, viewModelScope)
+        downloadRepository = DownloadRepository(
+            context = appContext,
+            sourceRepository = sourceRepository,
+            scope = viewModelScope,
+            concurrencyProvider = { settingsRepository.settings.value.downloadConcurrency },
+            folderProvider = { settingsRepository.settings.value.downloadFolder }
+        )
         if (appContext != null) DownloadRepositoryHolder.set(downloadRepository)
         playbackEngine = engine ?: PlaybackEngine(
             context = appContext,
@@ -113,7 +120,15 @@ class PlaybackViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             settingsRepository.settings.collect { settings ->
                 scheduleSleepTimer(settings.sleepTimerMinutes)
-                _uiState.update { it.copy(downloadsUnlocked = settings.downloadsUnlocked) }
+                _uiState.update {
+                    it.copy(
+                        downloadsUnlocked = settings.downloadsUnlocked,
+                        downloadConcurrency = settings.downloadConcurrency,
+                        downloadFolder = settings.downloadFolder
+                    )
+                }
+                // 并发数与目录都可能被改动，仓库需要立刻知道。
+                downloadRepository.refreshSettings()
             }
         }
         viewModelScope.launch {
@@ -256,14 +271,67 @@ class PlaybackViewModel @JvmOverloads constructor(
             is PlaybackIntent.PauseDownload -> downloadRepository.pause(intent.id)
             is PlaybackIntent.ResumeDownload -> downloadRepository.resume(intent.id)
             is PlaybackIntent.RetryDownload -> downloadRepository.retry(intent.id)
+            is PlaybackIntent.RetryDownloadWithQuality -> downloadRepository.retryWithQuality(intent.id, intent.quality)
             is PlaybackIntent.RemoveDownload -> downloadRepository.remove(intent.id)
             PlaybackIntent.PauseAllDownloads -> downloadRepository.pauseAll()
             PlaybackIntent.ResumeAllDownloads -> downloadRepository.resumeAll()
             PlaybackIntent.ClearCompletedDownloads -> downloadRepository.clearCompleted()
             is PlaybackIntent.SetDownloadFilter -> _uiState.update { it.copy(downloadFilter = intent.filter) }
-            is PlaybackIntent.SetDownloadManagerOpen -> _uiState.update { it.copy(isDownloadManagerOpen = intent.open) }
+            is PlaybackIntent.SetDownloadManagerOpen -> {
+                _uiState.update { it.copy(isDownloadManagerOpen = intent.open) }
+                // 打开列表时顺手补齐历史记录缺的封面，补到一次就落库。
+                if (intent.open) downloadRepository.backfillMissingCovers()
+            }
             is PlaybackIntent.UnlockDownloads -> unlockDownloads(intent.code)
+            is PlaybackIntent.PlayLocalDownload -> playLocalDownload(intent.taskId)
+            is PlaybackIntent.SetDownloadConcurrency ->
+                settingsRepository.setDownloadConcurrency(intent.count)
+            is PlaybackIntent.SetDownloadFolder -> {
+                if (DownloadFolder.normalize(intent.folder) == null) {
+                    viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("目录不可用：请填写相对路径")) }
+                } else {
+                    settingsRepository.setDownloadFolder(intent.folder)
+                }
+            }
         }
+    }
+
+    /**
+     * 播放已下载的曲目：直接把落盘文件交给播放器，不取链、不换源、不查在线歌词。
+     */
+    private fun playLocalDownload(taskId: String) {
+        val task = downloadRepository.tasks.value.firstOrNull { it.id == taskId } ?: return
+        if (task.status != DownloadStatus.COMPLETED) return
+        val context = runCatching { AuroraApplication.instance }.getOrNull()
+        val uri = resolveLocalUri(context, task)
+        if (uri == null) {
+            downloadRepository.markMissing(taskId)
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("文件已不存在，已标记为需要重新下载")) }
+            return
+        }
+        val local = task.song.copy(
+            source = SourceType.LOCAL_ID,
+            playUrl = uri,
+            picUrl = task.song.picUrl,
+            quality = task.quality
+        )
+        playbackEngine.setQueue(listOf(local), 0)
+        DebugLogStore.add("DOWNLOAD", "本地播放：${task.song.name}")
+    }
+
+    /** 文件可能被用户在文件管理器里删掉，播放前先确认可读。 */
+    private fun resolveLocalUri(context: android.content.Context?, task: DownloadTask): String? {
+        val raw = task.contentUri.ifBlank { task.tempPath }
+        if (raw.isBlank()) return null
+        if (raw.startsWith("content://")) {
+            val readable = runCatching {
+                context?.contentResolver?.openFileDescriptor(android.net.Uri.parse(raw), "r")?.use { true }
+            }.getOrNull() == true
+            return raw.takeIf { readable }
+        }
+        val path = if (raw.startsWith("file://")) android.net.Uri.parse(raw).path.orEmpty() else raw
+        val file = java.io.File(path)
+        return if (file.isFile && file.length() > 0L) android.net.Uri.fromFile(file).toString() else null
     }
 
     private fun enqueueDownload(songs: List<SongItem>, quality: AudioQuality) {
@@ -274,7 +342,7 @@ class PlaybackViewModel @JvmOverloads constructor(
         val added = downloadRepository.enqueue(songs, quality)
         viewModelScope.launch {
             val message = if (added > 0) {
-                "已加入下载队列：$added 首 · ${quality.label.toUpperCase()}"
+                "已加入下载队列：$added 首 · ${quality.tag}"
             } else {
                 "这些歌曲已在下载列表中"
             }

@@ -3,6 +3,7 @@ package cn.toside.music.nativeapp.data.repository
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SongMeta
 
 enum class ThemeMode(val label: String, val desc: String) {
     DARK_GLASS("暗黑玻璃", "经典深空黑微透明毛玻璃"),
@@ -28,7 +30,11 @@ data class AppSettings(
     val webDavUsername: String = "",
     val isDesktopLyricEnabled: Boolean = false,
     /** 下载能力是否已解锁；未解锁时界面不展示任何下载入口。 */
-    val downloadsUnlocked: Boolean = false
+    val downloadsUnlocked: Boolean = false,
+    /** 同时下载的任务数上限，取值 1~5。 */
+    val downloadConcurrency: Int = 1,
+    /** 下载落盘目录（相对外部存储），默认 Music/Aurora。 */
+    val downloadFolder: String = "Music/Aurora"
 )
 
 /**
@@ -73,6 +79,8 @@ class SettingsRepository(
             val webDavUser = prefs.getString("webdav_user", "") ?: ""
             val desktopLyric = prefs.getBoolean("desktop_lyric", false)
             val downloadsUnlocked = prefs.getBoolean("downloads_unlocked", false)
+            val downloadConcurrency = prefs.getInt("download_concurrency", 1)
+            val downloadFolder = prefs.getString("download_folder", "Music/Aurora") ?: "Music/Aurora"
 
             AppSettings(
                 themeMode = themeMode,
@@ -83,7 +91,9 @@ class SettingsRepository(
                 webDavEndpoint = webDavEp,
                 webDavUsername = webDavUser,
                 isDesktopLyricEnabled = desktopLyric,
-                downloadsUnlocked = downloadsUnlocked
+                downloadsUnlocked = downloadsUnlocked,
+                downloadConcurrency = downloadConcurrency,
+                downloadFolder = downloadFolder
             )
         } else {
             initialSettings ?: AppSettings()
@@ -107,6 +117,11 @@ class SettingsRepository(
                 // Stream URLs may expire; re-resolve when a favorite is played.
                 playUrl = null,
                 quality = AudioQuality.fromString(song.optString("quality", "128k")),
+                meta = SongMeta(
+                    declaredQualities = song.optJSONArray("qualities")?.let { array ->
+                        List(array.length()) { array.optString(it) }
+                    }.orEmpty()
+                ),
                 isLiked = true
             )
         }
@@ -128,6 +143,9 @@ class SettingsRepository(
                     put("picUrl", item.picUrl)
                     put("source", item.source)
                     put("quality", item.quality.label)
+                    if (item.meta.declaredQualities.isNotEmpty()) {
+                        put("qualities", JSONArray(item.meta.declaredQualities))
+                    }
                 })
             }
         }
@@ -184,5 +202,25 @@ class SettingsRepository(
     fun setDownloadsUnlocked(unlocked: Boolean) {
         _settings.value = _settings.value.copy(downloadsUnlocked = unlocked)
         prefs?.edit()?.putBoolean("downloads_unlocked", unlocked)?.apply()
+    }
+
+    /** 并发上限夹紧到 1~5，越界值不写入。 */
+    fun setDownloadConcurrency(count: Int) {
+        val safe = count.coerceIn(MIN_DOWNLOAD_CONCURRENCY, MAX_DOWNLOAD_CONCURRENCY)
+        if (safe == _settings.value.downloadConcurrency) return
+        _settings.value = _settings.value.copy(downloadConcurrency = safe)
+        prefs?.edit()?.putInt("download_concurrency", safe)?.apply()
+    }
+
+    fun setDownloadFolder(folder: String) {
+        val safe = DownloadFolder.normalize(folder) ?: return
+        if (safe == _settings.value.downloadFolder) return
+        _settings.value = _settings.value.copy(downloadFolder = safe)
+        prefs?.edit()?.putString("download_folder", safe)?.apply()
+    }
+
+    companion object {
+        const val MIN_DOWNLOAD_CONCURRENCY = 1
+        const val MAX_DOWNLOAD_CONCURRENCY = 5
     }
 }

@@ -59,6 +59,10 @@ data class PlaybackUiState(
     val downloadTasks: List<DownloadTask> = emptyList(),
     val downloadFilter: DownloadFilter = DownloadFilter.ALL,
     val isDownloadManagerOpen: Boolean = false,
+    /** 同时下载数量上限，来自设置。 */
+    val downloadConcurrency: Int = 1,
+    /** 下载目录（相对外部存储），来自设置。 */
+    val downloadFolder: String = "Music/Aurora",
     /** 长按歌曲后弹出的操作面板所针对的歌曲。 */
     val songActionTarget: SongItem? = null
 ) {

@@ -7,6 +7,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -71,7 +72,12 @@ class NativeAudioPlayer(
                 chain.proceed(builder.build())
             }
             .build()
-        val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
+        // 在线直链走 OkHttp（要带 Referer/UA），本地文件与 content:// 走系统数据源。
+        // 只用 OkHttpDataSource 会把 content:// 当成畸形 URL，本地播放直接失败。
+        val dataSourceFactory = DefaultDataSource.Factory(
+            context,
+            OkHttpDataSource.Factory(httpClient)
+        )
         // 缩短起播所需缓冲，兼顾瞬时起播与弱网抗抖动。
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(

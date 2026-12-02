@@ -90,11 +90,8 @@ object DownloadText {
             append("已暂停")
             if (task.downloadedBytes > 0L) append(" · ${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}")
         }
-        DownloadStatus.COMPLETED -> buildString {
-            append(task.quality.tag)
-            append(" · ")
-            append(task.sizeLabel)
-        }
+        // 音质是入队时的选择，列表不再重复，只留体积这类完成态才关心的事实。
+        DownloadStatus.COMPLETED -> task.sizeLabel
         DownloadStatus.FAILED -> task.error?.takeIf(String::isNotBlank) ?: "下载失败"
     }
 }

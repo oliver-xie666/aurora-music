@@ -267,6 +267,23 @@ class SourceRepositoryTest {
     }
 
     @Test
+    fun searchParsersCarryAlbumCoverForBackfill() {
+        val kw = repository.parseSearchResponse(
+            """{'abslist':[{'DC_TARGETID':'72742818','SONGNAME':'需要人陪','ARTIST':'王力宏','ALBUM':'十八般武艺','DURATION':'252','web_albumpic_short':'120/s4s15/47/939624580.jpg'}]}""",
+            SourceType.KW
+        )
+        assertThat(kw).hasSize(1)
+        // 相对路径要补成可用地址，否则请求会落到无效域名。
+        assertThat(kw[0].picUrl).isEqualTo("https://img1.kuwo.cn/star/albumcover/120/s4s15/47/939624580.jpg")
+
+        val wy = repository.parseSearchResponse(
+            """{"result":{"songs":[{"id":1,"name":"红豆","artists":[{"name":"王菲"}],"al":{"name":"寓言","picUrl":"https://p1.music.126.net/cover.jpg"},"duration":240000}]}}""",
+            SourceType.WY
+        )
+        assertThat(wy[0].picUrl).isEqualTo("https://p1.music.126.net/cover.jpg")
+    }
+
+    @Test
     fun malformedSearchResponseReturnsNoResults() {
         assertThat(repository.parseSearchResponse("not json", SourceType.KW)).isEmpty()
         assertThat(repository.parseSearchResponse("{}", SourceType.WY)).isEmpty()

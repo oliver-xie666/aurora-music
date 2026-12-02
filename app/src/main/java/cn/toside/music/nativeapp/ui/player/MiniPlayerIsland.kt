@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackUiState
 import cn.toside.music.nativeapp.ui.theme.AppIcons
@@ -119,7 +120,12 @@ fun MiniPlayerIsland(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${song.singer} • ${song.quality.badge}",
+                    // 本地曲目直接标明来源，避免用户以为还在走在线音源。
+                    text = if (SourceType.isLocal(song.source)) {
+                        "${song.singer} • 本地"
+                    } else {
+                        "${song.singer} • ${song.quality.badge}"
+                    },
                     color = AuroraTheme.colors.textSecondary,
                     fontSize = 11.sp,
                     maxLines = 1,
