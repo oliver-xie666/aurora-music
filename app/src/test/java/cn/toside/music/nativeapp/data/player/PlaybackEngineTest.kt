@@ -36,7 +36,7 @@ class PlaybackEngineTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         val sourceRepository = mockk<SourceRepository>()
-        coEvery { sourceRepository.resolveAudioUrl(any(), any(), any()) } returns null
+        coEvery { sourceRepository.resolveAudioUrl(any<String>(), any<SongItem>(), any<String>()) } returns null
         engine = PlaybackEngine(
             context = null,
             sourceRepository = sourceRepository,

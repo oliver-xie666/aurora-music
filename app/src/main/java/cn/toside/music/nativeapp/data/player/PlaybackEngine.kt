@@ -8,6 +8,7 @@ import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.domain.player.PlaybackQueueManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,6 +28,7 @@ data class EngineState(
     val playMode: PlayMode = PlayMode.LIST_LOOP,
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val lyrics: List<cn.toside.music.nativeapp.domain.model.LyricLine> = emptyList(),
     val errorMessage: String? = null
 ) {
     val isPlaying: Boolean
@@ -52,6 +54,12 @@ class PlaybackEngine(
 
     private var player: NativeAudioPlayer? = null
     private var playbackRequestId = 0L
+
+    /** 当前正在进行的取链协程；切歌时取消，避免连点把旧请求堆在后台继续消耗音源额度。 */
+    private var resolveJob: kotlinx.coroutines.Job? = null
+
+    /** 播放失败后是否已经换源重试过，防止错误循环。 */
+    private var playErrorRetried = false
 
     init {
         if (appContext != null) {
@@ -93,6 +101,7 @@ class PlaybackEngine(
                 currentIndex = queueManager.currentIndex,
                 currentPositionMs = 0L,
                 durationMs = song.durationMs,
+                lyrics = emptyList(),
                 playerStatus = PlayerStatus.PREPARING,
                 errorMessage = null
             )
@@ -106,11 +115,28 @@ class PlaybackEngine(
             return
         }
 
-        scope.launch {
-            val url = song.playUrl ?: runCatching {
-                sourceRepository.resolveAudioUrl(song.source, song.id, preferredQuality())
-            }.getOrNull()
+        // 快速切歌时先掐掉上一首的取链，否则连点会留下多个在途请求继续跑，
+        // 既拖慢当前这首，也把音源服务的每日额度白白吃掉。
+        resolveJob?.cancel()
+        playErrorRetried = false
+        resolveJob = scope.launch {
+            val url = song.playUrl ?: try {
+                sourceRepository.resolveAudioUrl(song.source, song, preferredQuality())
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (error: Throwable) {
+                null
+            }
             if (requestId != playbackRequestId) return@launch
+
+            // 换源播放：当前平台取不到链接但用同名歌曲在别的平台播成功时提示用户，
+            // 否则界面显示酷狗、实际放的是网易，用户会以为放错了歌。
+            val toggledSource = sourceRepository.lastToggledSource
+            if (!toggledSource.isNullOrBlank() && !toggledSource.equals(song.source, ignoreCase = true)) {
+                val label = SourceType.fromId(toggledSource).displayName
+                DebugLogStore.add("PLAYER", "已换源播放：${song.name} → $label")
+                _effects.emit("已换源播放：$label")
+            }
 
             if (url.isNullOrBlank() || player == null) {
                 val message = if (url.isNullOrBlank()) "音源未能解析播放链接，请检查音源配置" else "音频播放器初始化失败"
@@ -119,6 +145,7 @@ class PlaybackEngine(
                 return@launch
             }
 
+            loadLyrics(song, requestId)
             startForegroundServiceIfNeeded()
             player?.play(url)
         }
@@ -194,6 +221,8 @@ class PlaybackEngine(
 
     fun stop() {
         playbackRequestId++
+        resolveJob?.cancel()
+        resolveJob = null
         player?.stop()
         _state.update {
             it.copy(
@@ -202,6 +231,7 @@ class PlaybackEngine(
                 currentIndex = -1,
                 currentPositionMs = 0L,
                 durationMs = 0L,
+                lyrics = emptyList(),
                 playerStatus = PlayerStatus.STOPPED,
                 errorMessage = null
             )
@@ -220,7 +250,9 @@ class PlaybackEngine(
     }
 
     fun release() {
-        player?.stop()
+        resolveJob?.cancel()
+        resolveJob = null
+        player?.release()
         player = null
     }
 
@@ -246,15 +278,56 @@ class PlaybackEngine(
     }
 
     private fun onPlayerProgress(current: Long, duration: Long) {
-        _state.update {
-            it.copy(
-                currentPositionMs = current,
-                durationMs = if (duration > 0L) duration else it.durationMs
-            )
+        _state.update { state ->
+            val metadataDuration = state.currentSong?.durationMs ?: 0L
+            val effectiveDuration = when {
+                duration <= 0L -> state.durationMs
+                metadataDuration > 0L && duration < metadataDuration * 0.6 -> metadataDuration
+                else -> duration
+            }
+            state.copy(currentPositionMs = current, durationMs = effectiveDuration)
+        }
+    }
+
+    private fun loadLyrics(song: SongItem, requestId: Long) {
+        scope.launch {
+            val result = runCatching { sourceRepository.fetchLyrics(song) }.getOrNull()
+            if (requestId != playbackRequestId) return@launch
+            if (result?.lyric.isNullOrBlank()) {
+                DebugLogStore.add("PLAYER", "歌词为空，song=${song.name} source=${song.source} id=${song.id}")
+                return@launch
+            }
+            val lines = cn.toside.music.nativeapp.domain.lyric.LyricParser.parse(result?.lyric, result?.tlyric)
+            _state.update { it.copy(lyrics = lines) }
+            DebugLogStore.add("PLAYER", "歌词加载完成，song=${song.name}，${lines.size} 行")
         }
     }
 
     private fun onPlayerError(message: String) {
+        val song = _state.value.currentSong
+        // 直链拿到手却播不了（CDN 拒绝 403、链接过期）时，换一个源再试一次，
+        // 与 LX 在播放失败后换源的行为一致；只重试一次，避免死循环。
+        if (!playErrorRetried && song != null && appContext != null) {
+            playErrorRetried = true
+            DebugLogStore.add("PLAYER", "播放失败，尝试换源重试：${song.name}（$message）")
+            scope.launch {
+                val url = runCatching {
+                    sourceRepository.resolveFromOtherSource(song, preferredQuality(), setOf(song.source))
+                }.getOrNull()
+                if (!url.isNullOrBlank()) {
+                    val label = sourceRepository.lastToggledSource?.let { SourceType.fromId(it).displayName }
+                    if (label != null) {
+                        DebugLogStore.add("PLAYER", "换源重试成功：${song.name} → $label")
+                        _effects.emit("已换源播放：$label")
+                    }
+                    player?.play(url)
+                    return@launch
+                }
+                _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
+                _effects.emit(message)
+            }
+            return
+        }
         _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
         scope.launch { _effects.emit(message) }
     }

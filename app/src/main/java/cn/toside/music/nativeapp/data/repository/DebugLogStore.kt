@@ -1,5 +1,6 @@
 package cn.toside.music.nativeapp.data.repository
 
+import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,6 +25,8 @@ object DebugLogStore {
             .take(1200)
         entries.addLast("${formatter.format(Date())} [$category] $safeMessage")
         while (entries.size > MAX_ENTRIES) entries.removeFirst()
+        // 同步输出到 logcat，便于用 adb 抓取音源/播放排障链路，无需依赖界面复制。
+        Log.d("AURORA_LOG", "[$category] $safeMessage")
     }
 
     @Synchronized
