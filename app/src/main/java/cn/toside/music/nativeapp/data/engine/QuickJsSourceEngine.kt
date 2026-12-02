@@ -1,5 +1,6 @@
 package cn.toside.music.nativeapp.data.engine
 
+import cn.toside.music.nativeapp.domain.model.SongItem
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.define
 import kotlinx.coroutines.CoroutineDispatcher
@@ -13,6 +14,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -21,6 +25,7 @@ import okhttp3.Response
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -35,10 +40,32 @@ class QuickJsSourceEngine(
     private val mutex = Mutex()
     private val loadMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val httpClient = OkHttpClient()
+    /** 与 LX(React Native fetch) 一致：Cookie 在进程内跨请求保留，Cloudflare 校验依赖它。 */
+    private val cookieJar = object : CookieJar {
+        private val store = ConcurrentHashMap<String, MutableList<Cookie>>()
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+            val list = store.getOrPut(url.host) { mutableListOf() }
+            cookies.forEach { cookie ->
+                list.removeAll { it.name == cookie.name }
+                list.add(cookie)
+            }
+        }
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            store[url.host].orEmpty().filter { it.matches(url) }
+    }
+    private val httpClient = OkHttpClient.Builder()
+        // 音源后端全部按 IP 计日额度，挂起的请求会拖住脚本的降级链并重复消耗额度，
+        // 因此这里给出与 LX fetchData 一致的硬超时（脚本可传 timeout 覆盖，上限 20s）。
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(DEFAULT_HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .callTimeout(DEFAULT_HTTP_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .cookieJar(cookieJar)
+        .build()
     private val requestIds = AtomicLong()
     private val httpCalls = ConcurrentHashMap<String, Call>()
     private val timerJobs = ConcurrentHashMap<String, Job>()
+    private val pendingRequests = ConcurrentHashMap<String, CompletableDeferred<String>>()
     private var quickJs: QuickJs? = null
     @Volatile private var loadingQuickJs: QuickJs? = null
     @Volatile private var initializationSignal: CompletableDeferred<Unit>? = null
@@ -49,6 +76,8 @@ class QuickJsSourceEngine(
     @Volatile var lastLoadError: String? = null
         private set
     @Volatile var lastRuntimeLog: String? = null
+        private set
+    @Volatile override var lastFailureReason: String? = null
         private set
     override val isReady: Boolean get() = _isReady
     val isRuntimeAvailable: Boolean get() = _runtimeAvailable
@@ -95,26 +124,52 @@ class QuickJsSourceEngine(
             try {
                 val options = JSONObject(optionsJson)
                 val request = Request.Builder().url(url).apply {
+                    // 对齐 LX request.js：所有请求带浏览器 UA 与 Accept，否则音源后端按未授权/未知客户端处理。
+                    header("User-Agent", DEFAULT_UA)
+                    header("Accept", "application/json")
                     val headers = options.optJSONObject("headers")
                     headers?.keys()?.forEach { key -> header(key, headers.optString(key)) }
                     val method = options.optString("method", "GET").uppercase()
-                    val contentType = headers?.optString("Content-Type")?.toMediaTypeOrNull()
-                    val rawBody = options.opt("body")?.takeIf { it != JSONObject.NULL }?.toString()
+                    val contentType = headers?.optString("Content-Type")?.toMediaTypeOrNull() ?: "application/json".toMediaTypeOrNull()
                     val form = options.optJSONObject("form")
-                    val bodyText = rawBody ?: form?.let { values ->
-                        values.keys().asSequence().joinToString("&") { key ->
-                            "${java.net.URLEncoder.encode(key, "UTF-8")}=${java.net.URLEncoder.encode(values.opt(key).toString(), "UTF-8")}"
+                    val bodyText = when {
+                        form != null -> form.keys().asSequence().joinToString("&") { key ->
+                            "${java.net.URLEncoder.encode(key, "UTF-8")}=${java.net.URLEncoder.encode(form.opt(key)?.toString().orEmpty(), "UTF-8")}"
                         }
+                        options.has("body") && options.opt("body") != JSONObject.NULL -> {
+                            val raw = options.opt("body")
+                            // LX 在 Content-Type=application/json 时对 body 再 JSON.stringify 一次。
+                            if (contentType.toString().contains("json") && raw is String) JSONObject.quote(raw) else raw.toString()
+                        }
+                        else -> null
                     }
-                    val body = bodyText?.toRequestBody(contentType ?: if (form != null) "application/x-www-form-urlencoded".toMediaTypeOrNull() else null)
-                    method(method, if (method in setOf("GET", "HEAD")) null else body ?: ByteArray(0).toRequestBody())
+                    val effectiveContentType = if (form != null) "application/x-www-form-urlencoded".toMediaTypeOrNull() else contentType
+                    val body = bodyText?.toRequestBody(effectiveContentType)
+                    method(method, if (method in setOf("GET", "HEAD")) null else body ?: ByteArray(0).toRequestBody(effectiveContentType))
                 }.build()
-                val call = httpClient.newCall(request)
+                // 脚本的 httpFetch 会传 { timeout: 5000 }，LX 的 fetchData 正是按它 abort。
+                // 之前完全忽略该参数，超时请求会在脚本放弃后继续占用连接、重复消耗后端额度。
+                val requestedTimeout = options.optLong("timeout", DEFAULT_HTTP_TIMEOUT_MS)
+                    .coerceIn(1_000L, MAX_HTTP_TIMEOUT_MS)
+                val call = httpClient.newBuilder()
+                    .callTimeout(requestedTimeout, TimeUnit.MILLISECONDS)
+                    .readTimeout(requestedTimeout, TimeUnit.MILLISECONDS)
+                    .build()
+                    .newCall(request)
                 httpCalls[reqId] = call
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
                         httpCalls.remove(reqId)
-                        completeHttp(reqId, JSONObject().put("error", e.message ?: "Request failed"), JSONObject(), "")
+                        // 网络层失败同样要留痕，否则脚本只会报“接口均失败”，看不出是断连还是超时。
+                        DebugLogStore.add("HTTP", "${call.request().url.host} 请求失败：${e::class.java.simpleName}: ${e.message}")
+                        // LX 把错误交给 callback 第一个参数，脚本普遍读 err.message。
+                        val message = e.message ?: "Request failed"
+                        completeHttp(
+                            reqId,
+                            JSONObject().put("message", message).put("error", message),
+                            JSONObject(),
+                            ""
+                        )
                     }
                     override fun onResponse(call: Call, response: Response) {
                         httpCalls.remove(reqId)
@@ -122,13 +177,34 @@ class QuickJsSourceEngine(
                             val headers = JSONObject()
                             it.headers.names().forEach { name -> headers.put(name, it.header(name)) }
                             val body = try { it.body?.string().orEmpty() } catch (e: IOException) { "" }
-                            val responseInfo = JSONObject().put("statusCode", it.code).put("headers", headers).put("body", body)
+                            // 非 2xx 时记录状态码与响应片段：音源后端被限流/被 Cloudflare 拦截时，
+                            // 脚本只能看到 body 不是 JSON，根本原因必须在这里留证。
+                            if (!it.isSuccessful) {
+                                DebugLogStore.add(
+                                    "HTTP",
+                                    "${it.request.url.host} 返回 HTTP ${it.code}，响应片段：${body.take(160).replace("\n", " ")}"
+                                )
+                            }
+                            // 对齐 LX fetchData：合法 JSON 文本解析为对象再交给脚本。
+                            val parsedBody = runCatching { org.json.JSONTokener(body).nextValue() }
+                                .getOrDefault(body)
+                            val responseInfo = JSONObject().put("statusCode", it.code)
+                                .put("statusMessage", it.message.orEmpty())
+                                .put("headers", headers).put("body", parsedBody)
+                                .put("url", it.request.url.toString())
+                                .put("ok", it.isSuccessful)
                             completeHttp(reqId, JSONObject.NULL, responseInfo, body)
                         }
                     }
                 })
             } catch (e: Exception) {
-                completeHttp(reqId, JSONObject().put("error", e.message ?: "Invalid request"), JSONObject(), "")
+                val message = e.message ?: "Invalid request"
+                completeHttp(
+                    reqId,
+                    JSONObject().put("message", message).put("error", message),
+                    JSONObject(),
+                    ""
+                )
             }
         }
 
@@ -152,7 +228,11 @@ class QuickJsSourceEngine(
         override fun cancelTimer(timerId: String) { timerJobs.remove(timerId)?.cancel() }
 
         override fun onResolve(reqId: String, resultJson: String) {
-            // Kept as an inbound completion hook for native hosts; script-side requests use httpRequest.
+            val deferred = pendingRequests.remove(reqId)
+            if (deferred != null) {
+                deferred.complete(resultJson)
+                return
+            }
             scope.launch {
                 evaluateRuntime("lx.__resolveNative(${JSONObject.quote(reqId)}, ${JSONObject.quote(resultJson)});")
             }
@@ -175,6 +255,8 @@ class QuickJsSourceEngine(
                             loadingQuickJs = runtime
                             runtime.define("nativeBridge", NativeBridge::class.java, nativeBridge)
                             runtime.evaluate<Any?>(bootstrap)
+                            // 原样执行脚本，不做任何文本改写：LX 也是如此。
+                            // 篡改脚本会掩盖音源本身的可用性，也让「LX 能播、这里不能」无从对照。
                             runtime.evaluate<Any?>(scriptContent)
                         }
                     }
@@ -219,34 +301,155 @@ class QuickJsSourceEngine(
         }
     }
 
-    override suspend fun resolveUrl(source: String, songId: String, quality: String): String? = withContext(dispatcher) {
-        withTimeoutOrNull(timeoutMs) {
-            if (!_isReady) return@withTimeoutOrNull null
-            mutex.withLock {
-                try {
-                    val sourceId = source.lowercase().trim()
-                    val musicInfo = JSONObject()
-                        .put("songmid", songId)
-                        .put("songId", songId)
-                        .put("id", songId)
-                    val info = JSONObject().put("type", quality).put("musicInfo", musicInfo)
-                    val event = JSONObject().put("source", source).put("action", "musicUrl").put("info", info)
-                    val result = quickJs?.evaluate<Any?>(
-                        "lx.__dispatch('request', ${JSONObject.quote(event.toString())})"
+    override suspend fun resolveUrl(source: String, songId: String, quality: String): String? =
+        resolveUrlInternal(source, buildMusicInfo(source, songId, null, quality), quality)
+
+    override suspend fun resolveUrl(source: String, song: SongItem, quality: String): String? =
+        resolveUrlInternal(source, buildMusicInfo(source, song.id, song, quality), quality)
+
+    private suspend fun resolveUrlInternal(
+        source: String,
+        musicInfo: JSONObject,
+        quality: String
+    ): String? {
+        val info = JSONObject().put("type", quality).put("musicInfo", musicInfo)
+        val raw = dispatchScript(source, "musicUrl", info) ?: return null
+        return parseResultUrl(raw)
+    }
+
+    override suspend fun resolveLyric(source: String, song: SongItem): LyricResult? {
+        val info = JSONObject().put("type", "128k").put("musicInfo", buildMusicInfo(source, song.id, song, "128k"))
+        val raw = dispatchScript(source, "lyric", info) ?: return null
+        return parseResultLyric(raw)
+    }
+
+    /**
+     * 向脚本派发一次请求并等待其异步结果。evaluate 只负责注册处理器并发起请求，
+     * 发起后立即释放 JS 锁，由脚本 resolve 时经 nativeBridge.onResolve 回填结果。
+     */
+    private suspend fun dispatchScript(source: String, action: String, info: JSONObject): Any? {
+        if (!_isReady) return null
+        val reqId = "req_${requestIds.incrementAndGet()}"
+        val deferred = CompletableDeferred<String>()
+        pendingRequests[reqId] = deferred
+        try {
+            val event = JSONObject().put("source", source).put("action", action).put("info", info)
+            // evaluate 抛异常不代表脚本一定失败（异常可能来自其他未完成的异步链路），
+            // 因此这里只记录，仍然等待 onResolve 回填结果。
+            runCatching {
+                mutex.withLock {
+                    quickJs?.evaluate<Any?>(
+                        "lx.__dispatch('request', ${JSONObject.quote(event.toString())}, ${JSONObject.quote(reqId)});"
                     )
-                    when (result) {
-                        is String -> result.takeIf(String::isNotBlank)
-                        else -> null
-                    }
-                } catch (_: Throwable) { null }
+                }
+            }.onFailure { error ->
+                DebugLogStore.add("SOURCE", "脚本派发异常：$action ${error::class.java.simpleName}: ${error.message}")
             }
+            val resultJson = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: run {
+                lastFailureReason = "脚本响应超时（${timeoutMs}ms）"
+                DebugLogStore.add("SOURCE", "脚本请求超时：$action")
+                return null
+            }
+            val parsed = org.json.JSONTokener(resultJson).nextValue()
+            if (parsed is JSONObject && parsed.has("__error")) {
+                val reason = parsed.optString("__error")
+                lastFailureReason = reason
+                DebugLogStore.add("SOURCE", "脚本请求失败：$action $reason")
+                return null
+            }
+            lastFailureReason = null
+            return parseJsonValue(parsed)
+        } catch (error: Throwable) {
+            lastFailureReason = error.message
+            DebugLogStore.add("SOURCE", "脚本请求异常：$action ${error::class.java.simpleName}: ${error.message}")
+            return null
+        } finally {
+            pendingRequests.remove(reqId)
         }
+    }
+
+    /** 把 JSON 值转成 parseResultUrl/parseResultLyric 可识别的类型。 */
+    private fun parseJsonValue(value: Any?): Any? = when (value) {
+        JSONObject.NULL, null -> null
+        is JSONObject -> value
+        is String -> value
+        else -> value.toString()
+    }
+
+    /**
+     * 按 LX toOldMusicInfo 的契约构造扁平 musicInfo：
+     * 只写入有值的字段。音源脚本普遍用 `musicInfo.hash ?? musicInfo.songmid ?? musicInfo.id`
+     * 取主键，若把不适用的字段写成空串，?? 不会回退，会导致用空 id 取链失败。
+     */
+    private fun buildMusicInfo(source: String, songId: String, song: SongItem?, quality: String): JSONObject {
+        val src = source.lowercase().trim()
+        val meta = song?.meta
+        val obj = JSONObject()
+            .put("id", songId)
+            .put("songmid", meta?.songmid?.takeIf(String::isNotBlank) ?: songId)
+            .put("name", song?.name.orEmpty())
+            .put("singer", song?.singer.orEmpty())
+            .put("source", src)
+            .put("albumName", meta?.albumName?.takeIf(String::isNotBlank) ?: song?.album.orEmpty())
+            .put("interval", song?.durationMs?.takeIf { it > 0L }?.let { (it / 1000).toString() }.orEmpty())
+
+        song?.album?.takeIf(String::isNotBlank)?.let { obj.put("album", it) }
+        song?.picUrl?.takeIf(String::isNotBlank)?.let { obj.put("img", it) }
+        meta?.albumId?.takeIf(String::isNotBlank)?.let { obj.put("albumId", it) }
+
+        // 与 LX toOldMusicInfo 一致，hash 仅酷狗有；其余平台不写该字段，避免 ?? 拿到空串。
+        if (src == "kg") {
+            meta?.hash?.takeIf(String::isNotBlank)?.let { obj.put("hash", it) }
+        }
+        when (src) {
+            "tx" -> {
+                meta?.strMediaMid?.takeIf(String::isNotBlank)?.let { obj.put("strMediaMid", it) }
+                meta?.songmid?.takeIf(String::isNotBlank)?.let { obj.put("songId", it) }
+                meta?.albumId?.takeIf(String::isNotBlank)?.let { obj.put("albumMid", it) }
+            }
+            "mg" -> meta?.copyrightId?.takeIf(String::isNotBlank)?.let { obj.put("copyrightId", it) }
+        }
+
+        // _types：每个音质对应 { hash }；types：支持的音质列表。
+        val types = JSONObject()
+        val hashes = meta?.qualityHashes.orEmpty()
+        if (hashes.isEmpty() && !meta?.hash.isNullOrBlank()) {
+            types.put(quality, JSONObject().put("hash", meta?.hash))
+        } else {
+            hashes.forEach { (level, value) -> types.put(level, JSONObject().put("hash", value)) }
+        }
+        obj.put("_types", types)
+        obj.put("types", org.json.JSONArray(types.keys().asSequence().toList()))
+        return obj
+    }
+
+    /** 音源脚本返回可能是纯 URL 字符串，也可能是 { url, lyric, cover } 对象。 */
+    private fun parseResultUrl(result: Any?): String? = when (result) {
+        is String -> result.trim().takeIf(String::isNotBlank)
+        is JSONObject -> result.optString("url").trim().takeIf(String::isNotBlank)
+        is Map<*, *> -> (result["url"] as? String)?.trim()?.takeIf(String::isNotBlank)
+        else -> null
+    }
+
+    private fun parseResultLyric(result: Any?): LyricResult? = when (result) {
+        is String -> result.takeIf(String::isNotBlank)?.let { LyricResult(it) }
+        is JSONObject -> result.optString("lyric").takeIf(String::isNotBlank)?.let {
+            LyricResult(it, result.optString("tlyric"))
+        }
+        is Map<*, *> -> (result["lyric"] as? String)?.takeIf(String::isNotBlank)?.let {
+            LyricResult(it, result["tlyric"] as? String ?: "")
+        }
+        else -> null
     }
 
     private fun completeHttp(id: String, error: Any, response: JSONObject, body: String) {
         scope.launch {
             val errorJson = if (error === JSONObject.NULL) "null" else (error as JSONObject).toString()
-            evaluateRuntime("lx.__completeRequest(${JSONObject.quote(id)}, $errorJson, ${response}, ${JSONObject.quote(body)});")
+            // 只序列化一次响应。旧实现把 response 对象和 body 原文各拼一遍进 JS 源码，
+            // 大响应（歌词/歌单接口）会产生两倍转义开销，直接拖慢切歌与列表加载。
+            evaluateRuntime(
+                "lx.__completeRequest(${JSONObject.quote(id)}, $errorJson, ${JSONObject.quote(response.toString())});"
+            )
         }
     }
 
@@ -278,6 +481,14 @@ class QuickJsSourceEngine(
     }
 
     private companion object {
+        const val DEFAULT_UA = "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
+
+        /** 与 LX fetchData 默认值一致。 */
+        const val DEFAULT_HTTP_TIMEOUT_MS = 13_000L
+
+        /** 与 LX userApi 20 秒请求上限一致，避免脚本传超大 timeout 长期占用连接。 */
+        const val MAX_HTTP_TIMEOUT_MS = 20_000L
+
         val bootstrap = """
             var window = globalThis;
             // LX Mobile sources routinely log during startup; an absent console throws before inited.
@@ -331,17 +542,38 @@ class QuickJsSourceEngine(
             lx.send = function(event, data) {
                 nativeBridge.send(String(event), JSON.stringify(data == null ? {} : data));
             };
-            lx.__dispatch = async function(event, json) {
+            lx.__dispatch = function(event, json, reqId) {
                 var handlers = lx.__handlers[event] || [];
-                var result;
-                for (var i = 0; i < handlers.length; i++) result = await handlers[i](JSON.parse(json));
-                return result == null ? null : result;
+                var result = null;
+                var fail = function(error) {
+                    if (reqId) nativeBridge.onResolve(reqId, JSON.stringify({ __error: String(error && error.message || error) }));
+                };
+                // 注意：这里不能返回 Promise。直接返回 Promise 会让宿主 evaluate 拿到未决对象，
+                // 一旦脚本内部某个接口抛错，异常会以“消费者异常”形式污染 JS 上下文，
+                // 打断脚本自身的接口回退链（LX 中同款脚本可正常逐个回退）。
+                try {
+                    var chain = Promise.resolve();
+                    for (var i = 0; i < handlers.length; i++) {
+                        (function(handler) {
+                            chain = chain.then(function() { return handler(JSON.parse(json)); })
+                                .then(function(value) { result = value; });
+                        })(handlers[i]);
+                    }
+                    chain.then(function() {
+                        if (reqId) nativeBridge.onResolve(reqId, JSON.stringify(result == null ? null : result));
+                    }, fail).catch(fail);
+                } catch (error) {
+                    fail(error);
+                }
+                return undefined;
             };
-            lx.__completeRequest = function(id, err, resp, body) {
+            lx.__completeRequest = function(id, err, respJson) {
                 var callback = lx.__httpCallbacks[id];
                 if (!callback) return;
                 delete lx.__httpCallbacks[id];
-                callback(err, resp, body);
+                var resp = null;
+                try { resp = JSON.parse(respJson); } catch (e) { resp = null; }
+                callback(err, resp, resp ? resp.body : undefined);
             };
             lx.__awaitNative = function(id) {
                 return new Promise(function(resolve) { lx.__nativeResolvers[String(id)] = resolve; });

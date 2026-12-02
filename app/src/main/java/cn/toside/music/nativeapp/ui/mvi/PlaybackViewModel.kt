@@ -47,6 +47,9 @@ class PlaybackViewModel @JvmOverloads constructor(
     private var searchRequestId = 0L
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
+
+    /** 发现页当前取到第几页推荐歌单：下拉刷新即往后翻一页。 */
+    private var discoveryPage = 1
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
     private val _uiEffect = MutableSharedFlow<PlaybackEffect>(extraBufferCapacity = 16)
@@ -112,8 +115,14 @@ class PlaybackViewModel @JvmOverloads constructor(
     private fun mergeEngineState(ui: PlaybackUiState, state: cn.toside.music.nativeapp.data.player.EngineState): PlaybackUiState {
         val likedKeys = ui.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
         val position = state.currentPositionMs
-        val activeIdx = LyricSyncEngine.findActiveLyricIndex(ui.lyrics, position)
-        val lineProg = LyricSyncEngine.calculateLineProgress(ui.lyrics, activeIdx, position)
+        val songKey = state.currentSong?.let { key(it) }.orEmpty()
+        val lyrics = when {
+            songKey != ui.lyricSongKey -> emptyList()
+            state.lyrics.isNotEmpty() -> state.lyrics
+            else -> ui.lyrics
+        }
+        val activeIdx = LyricSyncEngine.findActiveLyricIndex(lyrics, position)
+        val lineProg = LyricSyncEngine.calculateLineProgress(lyrics, activeIdx, position)
         return ui.copy(
             currentSong = state.currentSong?.copy(isLiked = key(state.currentSong) in likedKeys),
             queue = state.queue.map { it.copy(isLiked = key(it) in likedKeys) },
@@ -122,6 +131,8 @@ class PlaybackViewModel @JvmOverloads constructor(
             playMode = state.playMode,
             currentPositionMs = position,
             durationMs = state.durationMs,
+            lyrics = lyrics,
+            lyricSongKey = songKey,
             errorMessage = state.errorMessage,
             activeLyricIndex = activeIdx,
             lineProgress = lineProg
@@ -293,10 +304,10 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun refreshRecommendedPlaylists() {
+    private suspend fun refreshRecommendedPlaylists(page: Int = discoveryPage) {
         val requestId = ++playlistRequestId
         _uiState.update { it.copy(isLoadingRecommendations = true, playlistError = null) }
-        val platforms = sourceRepository.fetchAllPlatformPlaylists()
+        val platforms = sourceRepository.fetchAllPlatformPlaylists(page)
         if (requestId != playlistRequestId) return
         platforms.filter { it.error != null }.forEach { DebugLogStore.add("DISCOVERY", "${it.source.displayName}：${it.error}") }
         _uiState.update {
@@ -313,7 +324,10 @@ class PlaybackViewModel @JvmOverloads constructor(
         val requestId = ++leaderboardRequestId
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingLeaderboard = true, playlistError = null) }
-            refreshRecommendedPlaylists()
+            // 各平台的「推荐位」是固定列表，同一页重复请求只会得到同样歌单；
+            // 下拉刷新按页往后取，翻到头再回到第一页，用户才能看到「换了一批」。
+            discoveryPage = if (discoveryPage >= DISCOVERY_PAGE_LIMIT) 1 else discoveryPage + 1
+            refreshRecommendedPlaylists(discoveryPage)
             if (requestId == leaderboardRequestId) _uiState.update { it.copy(isRefreshingLeaderboard = false) }
         }
     }
@@ -393,5 +407,10 @@ class PlaybackViewModel @JvmOverloads constructor(
         super.onCleared()
         sleepTimerJob?.cancel()
         sourceRepository.clearCache()
+    }
+
+    private companion object {
+        /** 发现页最多翻到第几页，超出后回到第一页循环。 */
+        const val DISCOVERY_PAGE_LIMIT = 5
     }
 }

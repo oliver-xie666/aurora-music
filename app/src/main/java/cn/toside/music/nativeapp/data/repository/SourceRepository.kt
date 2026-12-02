@@ -7,6 +7,7 @@ import cn.toside.music.nativeapp.data.cache.LruMemoryCache
 import cn.toside.music.nativeapp.data.engine.SourceEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SongMeta
 import cn.toside.music.nativeapp.domain.model.SourceType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -99,11 +100,39 @@ class SourceRepository(
     private val urlCache: LruMemoryCache<String, String> = LruMemoryCache(maxEntries = 200),
     private val context: Context? = null
 ) {
+    /** 正在解析中的请求，用于合并同一首歌的并发取链，避免重复消耗音源额度。 */
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<String?>>()
+
+    /** 换源候选缓存：一首歌在各平台的匹配结果不会频繁变化，避免每次失败都重搜四个平台。 */
+    private val toggleCache = java.util.concurrent.ConcurrentHashMap<String, List<SongItem>>()
+
+    /** 平台健康度：source -> (连续失败次数, 最近失败时间)，用于换源时跳过已知失效的平台。 */
+    private val platformFailures = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    /** 最近一次换源实际生效的平台，null 表示没换源；供播放器提示与排障日志使用。 */
+    @Volatile
+    var lastToggledSource: String? = null
+        private set
+
     private val prefs: SharedPreferences? = try {
         context?.getSharedPreferences("aurora_source_prefs", Context.MODE_PRIVATE)
     } catch (e: Throwable) {
         Log.w("SourceRepository", "Failed to access SharedPreferences", e)
         null
+    }
+    private val urlPrefs: SharedPreferences? = try {
+        context?.getSharedPreferences("aurora_url_cache", Context.MODE_PRIVATE)
+    } catch (e: Throwable) {
+        Log.w("SourceRepository", "Failed to access url cache prefs", e)
+        null
+    }
+
+    init {
+        // 缓存结构变更（加密容器/试听链接排查）后需整体失效，避免旧脏数据继续被命中。
+        val cachedVersion = urlPrefs?.getInt(URL_CACHE_VERSION_KEY, 0) ?: URL_CACHE_VERSION
+        if (urlPrefs != null && cachedVersion != URL_CACHE_VERSION) {
+            urlPrefs.edit().clear().putInt(URL_CACHE_VERSION_KEY, URL_CACHE_VERSION).apply()
+        }
     }
 
     private val _currentPackageInfo = MutableStateFlow<SourcePackageInfo?>(null)
@@ -383,74 +412,347 @@ class SourceRepository(
         }
     }
 
-    /**
-     * High-speed direct native streaming audio resolver.
-     * Guaranteed playback fallback for KW (Kuwo) and WY (Netease).
-     */
-    suspend fun resolveDirectAudioUrl(source: String, songId: String, quality: String): String? = withContext(Dispatchers.IO) {
+    suspend fun resolveAudioUrl(source: String, songId: String, quality: String): String? =
+        resolveAudioUrl(source, SongItem(id = songId, name = songId, singer = "", source = source), quality)
+
+    suspend fun resolveAudioUrl(source: String, song: SongItem, quality: String): String? {
+        // 与 LX 一致：一次播放只请求一个音质。
+        // 音源后端（星海 / vkeys / 安妮）都按 IP 计日额度。旧实现把整条音质链全跑一遍，
+        // 再叠加脚本内部 4 个接口回退和 3 层 Java 兜底，单曲最多发出十几次上游请求；
+        // 一个 500 首的歌单足以把当天 1 万次配额烧穿，随即连 LX 一起不可用。
+        val primary = pickQuality(song, quality)
+
+        // 同一首歌 + 同一音质的并发请求合并，避免连点/预取把同一请求打多遍。
+        val inFlightKey = "$source:${song.id}:$primary"
+        inFlight[inFlightKey]?.let { return it.await() }
+
+        val deferred = kotlinx.coroutines.CompletableDeferred<String?>()
+        inFlight[inFlightKey] = deferred
         try {
-            val src = source.lowercase().trim()
-            val cleanId = songId.trim()
-            when (src) {
-                "kw" -> {
-                    // Kuwo Anti.s Direct High-Bitrate MP3 URL Generator
-                    val kwRid = if (cleanId.startsWith("MUSIC_")) cleanId else "MUSIC_$cleanId"
-                    val requestUrl = "http://antiserver.kuwo.cn/anti.s?type=convert_url&rid=$kwRid&format=mp3&response=url"
-                    val request = Request.Builder()
-                        .url(requestUrl)
-                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
-                        .build()
-                    val response = httpClient.newCall(request).execute()
-                    val rawBody = response.body?.string()?.trim() ?: ""
-                    if (rawBody.startsWith("http://") || rawBody.startsWith("https://")) {
-                        Log.i("SourceRepository", "Resolved direct KW MP3 stream: $rawBody")
-                        return@withContext rawBody
-                    }
-                }
-                "wy" -> {
-                    // Netease Direct 320kbps MP3 Media Stream (Auto-redirect supported by MediaPlayer)
-                    val wyId = cleanId.replace(Regex("[^0-9]"), "")
-                    if (wyId.isNotBlank()) {
-                        val directStreamUrl = "http://music.163.com/song/media/outer/url?id=$wyId.mp3"
-                        Log.i("SourceRepository", "Resolved direct WY stream: $directStreamUrl")
-                        return@withContext directStreamUrl
-                    }
-                }
+            var result = resolveSingleQuality(source, song, primary)
+            // 与 LX 的 allowToggleSource 一致：当前平台取不到链接时，用同一首歌在其它平台的
+            // 同名版本继续播（酷狗/QQ/咪咕的第三方通道失效时，靠这一步落到能取链的平台）。
+            if (result.isNullOrBlank()) {
+                result = toggleToOtherSource(song, primary)
             }
-            null
-        } catch (e: Throwable) {
-            Log.e("SourceRepository", "Failed in resolveDirectAudioUrl for source=$source id=$songId", e)
-            null
+            deferred.complete(result)
+            return result
+        } catch (error: Throwable) {
+            deferred.complete(null)
+            throw error
+        } finally {
+            inFlight.remove(inFlightKey, deferred)
         }
     }
 
-    suspend fun resolveAudioUrl(source: String, songId: String, quality: String): String? {
-        val cacheKey = "$source:$songId:$quality"
-        val cached = urlCache.get(cacheKey)
-        if (!cached.isNullOrBlank()) {
+    /**
+     * LX 的换源逻辑（`src/core/music/utils.ts` 里的 handleGetOnlineMusicUrl → getOtherSource）：
+     * 用「歌名 + 歌手 + 专辑 + 时长」在其余平台搜索同一首歌，每个平台只保留最匹配的一条，
+     * 按匹配程度排序后逐个尝试取链。
+     */
+    suspend fun findOtherSources(song: SongItem): List<SongItem> = withContext(Dispatchers.IO) {
+        val keyword = listOf(song.name, song.singer).filter(String::isNotBlank).joinToString(" ").trim()
+        if (keyword.isBlank()) return@withContext emptyList()
+        val current = song.source.lowercase()
+        val targets = SourceType.values().filter { it != SourceType.CUSTOM && it.id != current }
+        targets.map { target ->
+            async {
+                val list = runCatching { searchMusicResult(keyword, target).getOrThrow() }
+                    .onFailure { Log.w("SourceRepository", "换源搜索失败 ${target.id}: $keyword", it) }
+                    .getOrNull()
+                val picked = list?.let { pickToggleCandidate(song, it) }
+                DebugLogStore.add(
+                    "SOURCE",
+                    "换源搜索 ${target.displayName}：返回 ${list?.size ?: -1} 条，匹配 ${picked?.let { "${it.name}/${it.singer}" } ?: "无"}"
+                )
+                picked
+            }
+        }.awaitAll().filterNotNull()
+            .sortedWith(
+                compareByDescending<SongItem> { toggleMatchScore(song, it) }
+                    // 匹配度相同时优先实测可用的平台，避免先把请求花在已知失效的通道上。
+                    .thenBy { toggleSourcePriority(it.source) }
+            )
+    }
+
+    /** 换源尝试顺序：酷我/网易官方通道实测最稳，酷狗/QQ 依赖第三方后端，排在后面。 */
+    private fun toggleSourcePriority(source: String): Int = when (source.lowercase()) {
+        "kw" -> 0
+        "wy" -> 1
+        "mg" -> 2
+        "kg" -> 3
+        "tx" -> 4
+        else -> 5
+    }
+
+    /** 某平台连续 3 次取不到链接就冷却 5 分钟，期间换源直接跳过，减少无效等待。 */
+    private fun isPlatformHealthy(source: String): Boolean {
+        val state = platformFailures[source] ?: return true
+        return state.first < 3 || System.currentTimeMillis() - state.second > PLATFORM_COOLDOWN_MS
+    }
+
+    private fun markPlatformFailure(source: String) {
+        platformFailures.compute(source) { _, old ->
+            val count = (old?.first ?: 0) + 1
+            count to System.currentTimeMillis()
+        }
+    }
+
+    private fun markPlatformSuccess(source: String) {
+        platformFailures.remove(source)
+    }
+
+    /**
+     * 播放失败后再次换源：按平台排除已失败的源，避免重复拿到同一个不可播放的直链。
+     */
+    suspend fun resolveFromOtherSource(song: SongItem, quality: String, excluded: Set<String>): String? =
+        toggleToOtherSource(song, quality, excluded)
+
+    /** 逐个候选源取链，任何一个成功即返回；全失败返回 null。 */
+    private suspend fun toggleToOtherSource(
+        song: SongItem,
+        quality: String,
+        excluded: Set<String> = emptySet()
+    ): String? {
+        val cacheKey = "${song.source}:${song.id}"
+        val candidates = toggleCache[cacheKey] ?: runCatching { findOtherSources(song) }
+            .onFailure { Log.w("SourceRepository", "换源失败：${song.name}", it) }
+            .getOrNull()
+            .orEmpty()
+            .also { if (it.isNotEmpty()) toggleCache.put(cacheKey, it) }
+
+        if (candidates.isEmpty()) {
+            lastToggledSource = null
+            return null
+        }
+
+        for (candidate in candidates) {
+            if (candidate.source in excluded) continue
+            if (!isPlatformHealthy(candidate.source)) {
+                DebugLogStore.add("SOURCE", "换源跳过 ${candidate.source}（近期连续取链失败）")
+                continue
+            }
+            val targetQuality = pickQuality(candidate, quality)
+            val url = runCatching { resolveSingleQuality(candidate.source, candidate, targetQuality) }
+                .onFailure { Log.w("SourceRepository", "换源取链异常 ${candidate.source}: ${candidate.name}", it) }
+                .getOrNull()
+                ?.takeIf { !isUndecodableUrl(it) }
+            if (!url.isNullOrBlank()) {
+                markPlatformSuccess(candidate.source)
+                lastToggledSource = candidate.source
+                DebugLogStore.add("SOURCE", "换源成功：${song.name}（${song.source} → ${candidate.source}）")
+                return url
+            }
+            markPlatformFailure(candidate.source)
+        }
+        lastToggledSource = null
+        DebugLogStore.add("SOURCE", "换源失败：${song.name}，${candidates.size} 个候选平台均取不到链接")
+        return null
+    }
+
+    /**
+     * 单平台候选挑选，移植 LX findMusic 的三段匹配：
+     * 歌名全等 + 歌手相符 → 歌手全等 + 歌名互含 → 专辑/歌手/歌名同时相符。
+     */
+    internal fun pickToggleCandidate(song: SongItem, list: List<SongItem>): SongItem? {
+        if (list.isEmpty()) return null
+        val name = matchKey(song.name)
+        val singer = matchKey(sortedSinger(song.singer))
+        val album = matchKey(song.album)
+        val duration = song.durationMs / 1000
+        // LX 用 ±5 秒判定是否同一版本，超出范围的多半是 live/加长版，直接排除。
+        val sameLength = list.filter { item ->
+            duration <= 0 || item.durationMs <= 0 || kotlin.math.abs(duration - item.durationMs / 1000) <= 5
+        }
+        if (sameLength.isEmpty()) return null
+
+        fun nameRelated(item: SongItem): Boolean {
+            val other = matchKey(item.name)
+            return name.isNotBlank() && other.isNotBlank() &&
+                (name.contains(other) || other.contains(name)) && sameVersionTag(name, other)
+        }
+        fun singerRelated(item: SongItem): Boolean {
+            val other = matchKey(sortedSinger(item.singer))
+            return singer.isNotBlank() && other.isNotBlank() &&
+                (singer.contains(other) || other.contains(singer))
+        }
+
+        return sameLength.firstOrNull { matchKey(it.name) == name && singerRelated(it) }
+            ?: sameLength.firstOrNull { matchKey(sortedSinger(it.singer)) == singer && nameRelated(it) }
+            ?: sameLength.firstOrNull {
+                album.isNotBlank() && matchKey(it.album) == album && singerRelated(it) && nameRelated(it)
+            }
+    }
+
+    /** 匹配度打分，仅用于候选排序：歌名 > 时长 > 歌手 > 专辑。 */
+    internal fun toggleMatchScore(song: SongItem, candidate: SongItem): Int {
+        var score = 0
+        if (matchKey(song.name) == matchKey(candidate.name)) score += 8
+        if (song.durationMs > 0 && candidate.durationMs > 0 &&
+            kotlin.math.abs(song.durationMs / 1000 - candidate.durationMs / 1000) <= 1
+        ) score += 4
+        if (matchKey(sortedSinger(song.singer)) == matchKey(sortedSinger(candidate.singer))) score += 4
+        if (song.album.isNotBlank() && matchKey(song.album) == matchKey(candidate.album)) score += 2
+        return score
+    }
+
+    /** 去掉空白与标点后再比较，避免「(Live)」「·」「，」这类差异把同一首歌判成不同。 */
+    private fun matchKey(value: String): String =
+        value.lowercase(Locale.ROOT).replace(MATCH_STRIP_REGEX, "")
+
+    /** 多歌手统一排序后比较，兼容「A、B」与「B/A」两种写法。 */
+    private fun sortedSinger(singer: String): String {
+        val parts = singer.split(SINGER_SPLIT_REGEX).map(String::trim).filter(String::isNotBlank)
+        return if (parts.size > 1) parts.sorted().joinToString("、") else singer.trim()
+    }
+
+    /** 伴奏、live、remix 等版本标记必须两边一致，否则宁可不换源。 */
+    private fun sameVersionTag(left: String, right: String): Boolean =
+        VERSION_TAGS.all { tag -> left.contains(tag) == right.contains(tag) }
+
+    /** 真正向上游发请求的地方：缓存 → 脚本。脚本失败时按错误性质决定是否降级。 */
+    private suspend fun resolveSingleQuality(source: String, song: SongItem, quality: String): String? {
+        val cacheKey = "$source:${song.id}:$quality"
+        urlCache.get(cacheKey)?.takeIf { !isUndecodableUrl(it) }?.let { return it }
+        readCachedUrl(cacheKey)?.takeIf { !isUndecodableUrl(it) }?.let { cached ->
+            urlCache.put(cacheKey, cached)
             return cached
         }
 
-        // 1. Try script resolution first
-        var resolved = try {
-            sourceEngine.resolveUrl(source, songId, quality)
-        } catch (e: Throwable) {
-            Log.w("SourceRepository", "sourceEngine.resolveUrl exception", e)
-            null
-        }
-
-        // 2. If null, invoke high-speed direct native resolver fallback
-        if (resolved.isNullOrBlank()) {
-            resolved = resolveDirectAudioUrl(source, songId, quality)
-        }
+        val resolved = runCatching { sourceEngine.resolveUrl(source, song, quality) }
+            .onFailure { Log.w("SourceRepository", "sourceEngine.resolveUrl exception", it) }
+            .getOrNull()
+            ?.takeIf { !isUndecodableUrl(it) }
 
         if (!resolved.isNullOrBlank()) {
             urlCache.put(cacheKey, resolved)
-        } else {
-            Log.w("SourceRepository", "Unable to resolve audio url for song $songId ($source)")
+            writeCachedUrl(cacheKey, resolved)
+            Log.i("SourceRepository", "Resolved url for ${song.name} ($source) quality=$quality")
+            return resolved
         }
-        return resolved
+
+        // 脚本明确拒绝（认证 / 配额 / 版权）时换音质重试毫无意义，只会再烧一次额度。
+        val reason = sourceEngine.lastFailureReason
+        if (isHardReject(reason)) {
+            Log.w("SourceRepository", "音源拒绝（$reason），放弃降级：${song.name}")
+            return null
+        }
+
+        // 仅当脚本没给出明确拒绝原因（多半是该音质不受支持）时，降一级再试一次。
+        if (quality == "128k") return null
+        val lowKey = "$source:${song.id}:128k"
+        urlCache.get(lowKey)?.takeIf { !isUndecodableUrl(it) }?.let { return it }
+        val low = runCatching { sourceEngine.resolveUrl(source, song, "128k") }.getOrNull()
+            ?.takeIf { !isUndecodableUrl(it) }
+        if (!low.isNullOrBlank()) {
+            urlCache.put(lowKey, low)
+            writeCachedUrl(lowKey, low)
+            Log.i("SourceRepository", "Resolved 128k fallback for ${song.name} ($source)")
+        }
+        return low
     }
+
+    /** 无账号 / 超额度 / 无版权这类拒绝，换音质不会更好，直接终止。 */
+    private fun isHardReject(reason: String?): Boolean {
+        if (reason.isNullOrBlank()) return false
+        val text = reason.lowercase()
+        return HARD_REJECT_MARKERS.any { text.contains(it) }
+    }
+
+    /** 本地挑一个最接近的音质，避免为「试探是否支持」白白多发一次上游请求。 */
+    private fun pickQuality(song: SongItem, requested: String): String {
+        val available = song.meta.qualityHashes.keys.filter { it.isNotBlank() }
+        val requestedValue = requested.lowercase()
+        // 酷我 hires/flac24bit 返回加密容器 .mflac，与 LX 一样最高只取无损 flac 档。
+        val capped = if (song.source.equals("kw", ignoreCase = true) && requestedValue in setOf("hires", "flac24bit")) {
+            "flac"
+        } else requestedValue
+        if (available.isEmpty() || capped in available) return capped
+        return QUALITY_PREFERENCE.firstOrNull { it in available } ?: capped
+    }
+
+    /** 对齐 LX saveMusicUrl/getMusicUrl：成功解析的链接持久化，接口限流时仍可播放。 */
+    private fun readCachedUrl(key: String): String? {
+        val raw = urlPrefs?.getString(key, null) ?: return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val ts = obj.optLong("ts", 0L)
+            if (System.currentTimeMillis() - ts > URL_CACHE_TTL_MS) {
+                urlPrefs?.edit()?.remove(key)?.apply()
+                null
+            } else {
+                obj.optString("url").takeIf(String::isNotBlank)
+            }
+        }.getOrNull()
+    }
+
+    private fun writeCachedUrl(key: String, url: String) {
+        runCatching {
+            val obj = JSONObject().put("url", url).put("ts", System.currentTimeMillis())
+            urlPrefs?.edit()?.putString(key, obj.toString())?.apply()
+        }.onFailure { Log.w("SourceRepository", "writeCachedUrl failed", it) }
+    }
+
+    /**
+     * LX getPlayQuality：按用户设置从高到低依次尝试，只保留歌曲与平台实际具备的音质，
+     * 避免高音质接口要求授权时整首歌放不出来。
+     */
+    /**
+     * 识别加密容器链接：酷我/QQ 的 .mflac/.mgg/.mmp3 需专用解密器，
+     * 直接交给 MediaPlayer 只会得到 -1004 解码错误。
+     */
+    internal fun isUndecodableUrl(url: String): Boolean {
+        val normalized = url.lowercase()
+        // 星海系代理会把真实加密地址放在 url 查询参数里，需要先重组再判断。
+        val candidates = listOf(normalized, runCatching { java.net.URLDecoder.decode(normalized, "UTF-8") }.getOrDefault(normalized))
+        return candidates.any { text ->
+            text.substringBefore('?').let { path ->
+                path.endsWith(".mflac") || path.endsWith(".mgg") || path.endsWith(".mmp3")
+            } || text.contains(".mflac") || text.contains(".mgg")
+        }
+    }
+
+    /** 先取音源脚本歌词；脚本无结果时回退到平台公开歌词接口。 */
+    suspend fun fetchLyrics(song: SongItem): cn.toside.music.nativeapp.data.engine.LyricResult? {
+        val scriptResult = runCatching { sourceEngine.resolveLyric(song.source, song) }
+            .onFailure { Log.w("SourceRepository", "resolveLyric exception", it) }
+            .getOrNull()
+        if (isValidLrc(scriptResult?.lyric)) return scriptResult
+        return resolveDirectLyric(song)?.takeIf { isValidLrc(it.lyric) }
+    }
+
+    /** 有效歌词必须带 [mm:ss] 时间标签，纯文本提示或错误串不算。 */
+    private fun isValidLrc(lyric: String?): Boolean =
+        !lyric.isNullOrBlank() && Regex("\\[\\d{1,2}:\\d{2}").containsMatchIn(lyric)
+
+    /** 各平台内置歌词接口，覆盖无音源脚本或脚本未返回歌词的场景。 */
+    private suspend fun resolveDirectLyric(song: SongItem): cn.toside.music.nativeapp.data.engine.LyricResult? =
+        withContext(Dispatchers.IO) {
+            val platformResult = runCatching {
+                when (song.source.lowercase()) {
+                    "wy" -> fetchNeteaseLyric(song.id)
+                    "kw" -> fetchKuwoLyric(song.id, song.name, song.singer)
+                    "kg" -> fetchKugouLyric(song.id, song.name, song.singer, song.durationMs)
+                    "tx" -> fetchQqLyric(song.meta.songmid.ifBlank { song.id })
+                    "mg" -> fetchMiguLyric(song.meta.copyrightId.ifBlank { song.id }
+                        .ifBlank { song.id })
+                    else -> null
+                }
+            }.onFailure { Log.w("SourceRepository", "resolveDirectLyric failed for ${song.source}/${song.id}", it) }
+                .getOrNull()
+            if (isValidLrc(platformResult?.lyric)) return@withContext platformResult
+
+            // 跨平台兜底：酷狗歌词库覆盖全曲库，按「歌手 - 歌名」搜索命中率最高，
+            // 平台自有歌词接口失效（如酷我 antiserver/移动端接口被限流）时仍能出词。
+            if (song.source.lowercase() != "kg") {
+                runCatching { fetchKugouLyric("", song.name, song.singer, song.durationMs) }
+                    .onFailure { Log.w("SourceRepository", "酷狗歌词兜底失败：${song.name}", it) }
+                    .getOrNull()
+                    ?.takeIf { isValidLrc(it.lyric) }
+                    ?.let { return@withContext it }
+            }
+            null
+        }
 
     /**
      * Fetch real online music search results across platforms.
@@ -561,7 +863,7 @@ class SourceRepository(
                 name = name,
                 singer = song.optString("artist", song.optString("FARTIST", "未知歌手")).replace("&nbsp;", " "),
                 album = song.optString("album", song.optString("FALBUM", "")).replace("&nbsp;", " "),
-                durationMs = song.optLong("duration", 0L) * 1000L,
+                durationMs = normalizeDurationMs(song.optLong("duration", 0L)),
                 source = SourceType.KW.id
             )
         }
@@ -594,13 +896,25 @@ class SourceRepository(
             val parts = filename.split(" - ", limit = 2)
             val singer = if (parts.size == 2) parts[0] else "未知歌手"
             val name = if (parts.size == 2) parts[1] else filename
+            val album = song.optString("album_name", "")
+            val qualityHashes = mapOf(
+                "128k" to song.optString("hash"),
+                "320k" to song.optString("320hash"),
+                "flac" to song.optString("sqhash")
+            ).filterValues(String::isNotBlank)
             songs += SongItem(
-                id = songId,
+                id = song.optString("hash", songId),
                 name = name,
                 singer = singer,
-                album = song.optString("album_name", ""),
-                durationMs = song.optLong("duration", 0L) * 1000L,
-                source = SourceType.KG.id
+                album = album,
+                durationMs = normalizeDurationMs(song.optLong("duration", 0L)),
+                source = SourceType.KG.id,
+                meta = SongMeta(
+                    hash = song.optString("hash"),
+                    albumId = song.optString("album_id"),
+                    albumName = album,
+                    qualityHashes = qualityHashes
+                )
             )
         }
         return OpenedPlaylist(
@@ -611,14 +925,20 @@ class SourceRepository(
     }
 
     /** QQ 音乐歌单详情：fcg_ucc_getcdinfo_byids_cp 返回 cdlist[0] 的歌单信息与 songlist。 */
-    private fun fetchQqPlaylist(id: String): OpenedPlaylist {
-        val json = getJson(
-            "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
-                "&new_format=1&disstid=$id&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8" +
-                "&notice=0&platform=yqq.json&needNewCode=0",
-            "Referer" to "https://y.qq.com/n/yqq/playsquare/$id.html",
-            "Origin" to "https://y.qq.com"
-        )
+    /**
+     * QQ 歌单详情。广场推荐的歌单在老接口上常返回 subcode 4000（check privacy error），
+     * 与 LX 一致地回退到 musicu.fcg 的 uniform_get_Dissinfo，公开歌单都能取到。
+     */
+    private fun fetchQqPlaylist(id: String): OpenedPlaylist =
+        runCatching { fetchQqPlaylistLegacy(id) }.getOrNull()
+            ?: fetchQqPlaylistUniform(id)
+
+    private fun fetchQqPlaylistLegacy(id: String): OpenedPlaylist {
+        val url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0" +
+            "&new_format=1&disstid=$id&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8" +
+            "&notice=0&platform=yqq.json&needNewCode=0"
+        val body = getText(url, "Referer" to "https://y.qq.com/n/yqq/playsquare/$id.html", "Origin" to "https://y.qq.com")
+        val json = JSONObject(body)
         check(json.optInt("code", -1) == 0) { "歌单不存在或平台未返回数据" }
         val cdlist = json.optJSONArray("cdlist")
         check(cdlist != null && cdlist.length() > 0) { "歌单不存在或平台未返回数据" }
@@ -627,16 +947,19 @@ class SourceRepository(
         val songs = mutableListOf<SongItem>()
         for (i in 0 until list.length()) {
             val song = list.optJSONObject(i) ?: continue
-            val songId = song.optString("id", song.optString("mid"))
+            val songId = song.optString("id")
+            val mid = song.optString("mid").ifBlank { songId }
             val name = song.optString("name", song.optString("title", ""))
             if (songId.isBlank() || name.isBlank()) continue
+            val album = song.optJSONObject("album")?.optString("name", "") ?: ""
             songs += SongItem(
                 id = songId,
                 name = name,
                 singer = firstArrayName(song.optJSONArray("singer")),
-                album = song.optJSONObject("album")?.optString("name", "") ?: "",
-                durationMs = song.optLong("interval", 0L) * 1000L,
-                source = SourceType.TX.id
+                album = album,
+                durationMs = normalizeDurationMs(song.optLong("interval", 0L)),
+                source = SourceType.TX.id,
+                meta = SongMeta(songmid = mid, strMediaMid = mid, albumName = album)
             )
         }
         return OpenedPlaylist(
@@ -645,6 +968,104 @@ class SourceRepository(
             coverUrl = cd.optString("logo", ""),
             description = decodeEntities(cd.optString("desc", "")),
             playCount = cd.optLong("visitnum", 0L),
+            songs = songs
+        )
+    }
+
+    /** uniform_get_Dissinfo 分页拉取，字段结构与 LX filterListDetail 对齐。 */
+    private fun fetchQqPlaylistUniform(id: String): OpenedPlaylist {
+        val songs = mutableListOf<SongItem>()
+        var title = ""
+        var cover = ""
+        var description = ""
+        var playCount = 0L
+        var total = 0
+        var begin = 0
+        repeat(QQ_PLAYLIST_MAX_PAGES) {
+            val payload = JSONObject().apply {
+                put("comm", JSONObject().apply {
+                    put("cv", 4747474)
+                    put("ct", 24)
+                    put("format", "json")
+                    put("inCharset", "utf-8")
+                    put("outCharset", "utf-8")
+                    put("platform", "yqq.json")
+                    put("needNewCode", 1)
+                    put("uin", 0)
+                })
+                put("req_1", JSONObject().apply {
+                    put("module", "music.srfDissInfo.aiDissInfo")
+                    put("method", "uniform_get_Dissinfo")
+                    put("param", JSONObject().apply {
+                        id.toLongOrNull()?.let { put("disstid", it) } ?: put("disstid", id)
+                        put("userinfo", 1)
+                        put("tag", 1)
+                        put("orderlist", 1)
+                        put("song_begin", begin)
+                        put("song_num", QQ_PLAYLIST_PAGE_SIZE)
+                        put("onlysonglist", 0)
+                        put("enc_host_uin", "")
+                    })
+                })
+            }.toString()
+            val request = Request.Builder()
+                .url("https://u.y.qq.com/cgi-bin/musicu.fcg")
+                .header("Content-Type", "application/json")
+                .header("Origin", "https://y.qq.com")
+                .header("Referer", "https://y.qq.com/n/yqq/playsquare/$id.html")
+                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            val json = httpClient.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "QQ 歌单请求失败：HTTP ${response.code}" }
+                JSONObject(response.body?.string() ?: error("QQ 歌单响应为空"))
+            }
+            val node = json.optJSONObject("req_1") ?: error("QQ 歌单响应异常")
+            check(node.optInt("code", -1) == 0) { "该歌单未公开或需要登录" }
+            val data = node.optJSONObject("data") ?: error("歌单不存在或平台未返回数据")
+            data.optJSONObject("dirinfo")?.let { dir ->
+                if (title.isBlank()) {
+                    title = decodeEntities(dir.optString("title"))
+                    cover = dir.optString("picurl")
+                    description = decodeEntities(dir.optString("desc")).replace("<br>", "\n")
+                    playCount = dir.optLong("listennum")
+                }
+            }
+            total = data.optInt("total_song_num", total)
+            val list = data.optJSONArray("songlist") ?: return@repeat
+            if (list.length() == 0) return@repeat
+            for (i in 0 until list.length()) {
+                val song = list.optJSONObject(i) ?: continue
+                val songId = song.optString("id")
+                val mid = song.optString("mid").ifBlank { songId }
+                val name = song.optString("title").ifBlank { song.optString("name") }
+                if (songId.isBlank() || name.isBlank()) continue
+                val albumObj = song.optJSONObject("album")
+                val album = albumObj?.optString("name").orEmpty()
+                songs += SongItem(
+                    id = songId,
+                    name = name,
+                    singer = firstArrayName(song.optJSONArray("singer")),
+                    album = album,
+                    durationMs = normalizeDurationMs(song.optLong("interval", 0L)),
+                    source = SourceType.TX.id,
+                    meta = SongMeta(
+                        songmid = mid,
+                        strMediaMid = song.optJSONObject("file")?.optString("media_mid").orEmpty(),
+                        albumName = album,
+                        albumId = albumObj?.optString("mid").orEmpty()
+                    )
+                )
+            }
+            begin += list.length()
+            if (total > 0 && begin >= total) return@repeat
+        }
+        check(songs.isNotEmpty()) { "该歌单未公开或需要登录" }
+        return OpenedPlaylist(
+            title = title.ifBlank { "QQ音乐歌单 $id" },
+            source = SourceType.TX,
+            coverUrl = cover,
+            description = description,
+            playCount = playCount,
             songs = songs
         )
     }
@@ -669,13 +1090,15 @@ class SourceRepository(
                 val songId = song.optString("songId", song.optString("contentId"))
                 val name = song.optString("songName")
                 if (songId.isBlank() || name.isBlank()) continue
+                val album = song.optString("album", "")
                 songs += SongItem(
                     id = songId,
                     name = name,
                     singer = firstArrayName(song.optJSONArray("singerList")),
-                    album = song.optString("album", ""),
-                    durationMs = song.optLong("duration", 0L) * 1000L,
-                    source = SourceType.MG.id
+                    album = album,
+                    durationMs = normalizeDurationMs(song.optLong("duration", 0L)),
+                    source = SourceType.MG.id,
+                    meta = SongMeta(copyrightId = song.optString("copyrightId", songId), albumName = album)
                 )
             }
             val total = data.optInt("totalCount", 0)
@@ -692,15 +1115,18 @@ class SourceRepository(
         )
     }
 
-    /** 统一的 JSON GET 请求，附带移动端 UA；headers 用于需要 Referer/Origin 校验的平台。 */
-    private fun getJson(url: String, vararg headers: Pair<String, String>): JSONObject {
+    /** 统一的 GET 请求，附带移动端 UA；headers 用于需要 Referer/Origin 校验的平台。 */
+    private fun getText(url: String, vararg headers: Pair<String, String>): String {
         val builder = Request.Builder().url(url).header("User-Agent", MOBILE_UA)
         headers.forEach { (name, value) -> builder.header(name, value) }
         return httpClient.newCall(builder.build()).execute().use { response ->
-            check(response.isSuccessful) { "歌单请求失败：HTTP ${response.code}" }
-            JSONObject(response.body?.string() ?: error("歌单响应为空"))
+            check(response.isSuccessful) { "请求失败：HTTP ${response.code}" }
+            response.body?.string() ?: error("响应为空")
         }
     }
+
+    /** 统一的 JSON GET 请求，附带移动端 UA；headers 用于需要 Referer/Origin 校验的平台。 */
+    private fun getJson(url: String, vararg headers: Pair<String, String>): JSONObject = JSONObject(getText(url, *headers))
 
     /**
      * 网易歌单详情：优先使用与 LX Music 相同的 eapi 请求；失败时回退到公开 API。
@@ -798,10 +1224,10 @@ class SourceRepository(
         return id?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("无法从链接解析${source.displayName}歌单 ID；请检查所选平台标签")
     }
 
-    suspend fun fetchAllPlatformPlaylists(): List<PlatformPlaylists> = withContext(Dispatchers.IO) {
+    suspend fun fetchAllPlatformPlaylists(page: Int = 1): List<PlatformPlaylists> = withContext(Dispatchers.IO) {
         listOf(SourceType.KW, SourceType.KG, SourceType.TX, SourceType.WY, SourceType.MG).map { source ->
             async {
-                val result = fetchRecommendedPlaylists(source)
+                val result = fetchRecommendedPlaylists(source, page)
                 result.fold(
                     onSuccess = { PlatformPlaylists(source, it) },
                     onFailure = { PlatformPlaylists(source, emptyList(), it.message ?: "推荐歌单暂不可用") }
@@ -810,18 +1236,42 @@ class SourceRepository(
         }.awaitAll()
     }
 
-    /** 与 LX Music Mobile 内置音源一致的公开歌单推荐接口，不依赖用户自定义播放音源。 */
-    internal fun recommendedPlaylistUrl(source: SourceType): String = when (source) {
-        SourceType.KW -> "http://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?loginUid=0&loginSid=0&appUid=76039576&pn=1&rn=36&order=new"
-        SourceType.KG -> "http://mobilecdnbj.kugou.com/api/v3/tag/specialList?plat=0&page=1&tagid=12&pagesize=36&ugc=1&id=68&sort=2"
-        SourceType.TX -> {
-            val data = """{"comm":{"ct":24,"cv":0},"recomPlaylist":{"method":"get_hot_recommend","module":"playlist.HotRecommendServer","param":{"async":1,"cmd":2}}}"""
-            "https://u.y.qq.com/cgi-bin/musicu.fcg?data=${java.net.URLEncoder.encode(data, "UTF-8")}"
+    /**
+     * 与 LX Music Mobile 歌单页的默认（第一项）排序一致的公开歌单接口：
+     * 酷我=最新、酷狗=推荐、QQ=推荐、网易=最热、咪咕=推荐。
+     * `page` 采用 1 起始，翻页即可换一批歌单。
+     */
+    internal fun recommendedPlaylistUrl(source: SourceType, page: Int = 1): String {
+        val p = page.coerceAtLeast(1)
+        return when (source) {
+            SourceType.KW -> "http://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?loginUid=0&loginSid=0&appUid=76039576&pn=$p&rn=36&order=new"
+            // 酷狗 sortList 第一项“推荐”对应 t=5，LX 同款 yueku 接口。
+            SourceType.KG -> "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=5&c=&p=$p"
+            // QQ sortList 第一项“推荐”：PlaylistSquare/GetRecommendWhole。
+            SourceType.TX -> {
+                val from = (p - 1) * 36
+                val data = """{"comm":{"cv":1602,"ct":20},"playlist":{"module":"music.playlist.PlaylistSquare","method":"GetRecommendWhole","param":{"IsReqFeed":true,"FeedReq":{"From":$from,"Size":36}}}}"""
+                "https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=${java.net.URLEncoder.encode(data, "UTF-8")}"
+            }
+            // 网易 sortList 第一项“最热”：cat=全部 + order=hot。
+            SourceType.WY -> "https://music.163.com/api/playlist/list?cat=${java.net.URLEncoder.encode("全部", "UTF-8")}&order=hot&limit=36&offset=${(p - 1) * 36}&total=true"
+            SourceType.MG -> "https://app.c.nf.migu.cn/pc/bmw/page-data/playlist-square-recommend/v1.0?templateVersion=2&pageNo=$p"
+            SourceType.CUSTOM -> ""
         }
-        SourceType.WY -> "https://music.163.com/api/playlist/highquality/list?cat=%E5%85%A8%E9%83%A8&limit=36&offset=0"
-        SourceType.MG -> "https://app.c.nf.migu.cn/pc/bmw/page-data/playlist-square-recommend/v1.0?templateVersion=2&pageNo=1"
-        SourceType.CUSTOM -> ""
     }
+
+    /** 「1723.1万」这类中文计数转成整数，解析失败返回 0。 */
+    private fun parseChineseCount(raw: String?): Long {
+        if (raw.isNullOrBlank()) return 0L
+        val text = raw.trim()
+        val number = Regex("([0-9]+(?:\\.[0-9]+)?)").find(text)?.groupValues?.get(1)?.toDoubleOrNull() ?: return 0L
+        return when {
+            text.contains("亿") -> (number * 100_000_000).toLong()
+            text.contains("万") -> (number * 10_000).toLong()
+            else -> number.toLong()
+        }
+    }
+
 
     /** 解析各平台推荐歌单响应，规则对齐 LX Music Mobile 内置音源脚本。 */
     fun parseRecommendedPlaylists(source: SourceType, jsonStr: String): List<PlaylistRecommendation> {
@@ -841,17 +1291,34 @@ class SourceRepository(
                 }
             }
             SourceType.KG -> {
-                val list = json.optJSONObject("data")?.optJSONArray("info") ?: JSONArray()
+                // 酷狗 yueku/getSpecial 返回 special_db；「推荐」另有一份 guess_special_recommend，
+                // 这里用主列表即可，字段与 LX filterList 对齐。
+                val list = json.optJSONArray("special_db") ?: JSONArray()
                 for (i in 0 until list.length()) {
                     val item = list.getJSONObject(i)
-                    add(item.optString("specialid"), item.optString("specialname"), item.optString("intro"), item.optString("imgurl"), item.optLong("playcount"))
+                    add(
+                        item.optString("specialid"),
+                        item.optString("specialname"),
+                        item.optString("intro"),
+                        item.optString("img"),
+                        parseChineseCount(item.optString("total_play_count").ifBlank { item.optString("play_count") })
+                    )
                 }
             }
             SourceType.TX -> {
-                val list = json.optJSONObject("recomPlaylist")?.optJSONObject("data")?.optJSONArray("v_hot") ?: JSONArray()
+                // PlaylistSquare/GetRecommendWhole：playlist.data.FeedRsp.List[].Playlist.basic
+                val list = json.optJSONObject("playlist")?.optJSONObject("data")
+                    ?.optJSONObject("FeedRsp")?.optJSONArray("List") ?: JSONArray()
                 for (i in 0 until list.length()) {
-                    val item = list.getJSONObject(i)
-                    add(item.optString("content_id", item.optString("tid")), item.optString("title"), item.optString("subtitle"), item.optString("cover"), item.optLong("listen_num"))
+                    val basic = list.optJSONObject(i)?.optJSONObject("Playlist")?.optJSONObject("basic") ?: continue
+                    val cover = basic.optJSONObject("cover")
+                    add(
+                        basic.optString("tid"),
+                        basic.optString("title"),
+                        basic.optString("desc").replace("<br>", "\n"),
+                        cover?.optString("medium_url").orEmpty().ifBlank { cover?.optString("default_url").orEmpty() },
+                        basic.optLong("play_cnt")
+                    )
                 }
             }
             SourceType.WY -> {
@@ -881,18 +1348,21 @@ class SourceRepository(
     }
 
     /** Fetch public provider recommendations independently from user-installed playback sources. */
-    suspend fun fetchRecommendedPlaylists(source: SourceType): Result<List<PlaylistRecommendation>> = withContext(Dispatchers.IO) {
+    suspend fun fetchRecommendedPlaylists(source: SourceType, page: Int = 1): Result<List<PlaylistRecommendation>> = withContext(Dispatchers.IO) {
         try {
-            val url = recommendedPlaylistUrl(source)
+            val url = recommendedPlaylistUrl(source, page)
             if (url.isBlank()) return@withContext Result.failure(IllegalArgumentException("${source.displayName}暂无推荐歌单接口"))
+            // 各平台公开接口对 UA 有要求：带自家 App 标识的 UA 常被拒，统一用浏览器 UA。
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AuroraMusic/1.0.0")
+                .header("User-Agent", DISCOVERY_UA)
+                .header("Accept", "application/json,text/plain,*/*")
                 .header("Referer", when (source) {
-                    SourceType.KG -> "https://m.kugou.com/"
+                    SourceType.KG -> "http://www.kugou.com/"
                     SourceType.TX -> "https://y.qq.com/"
                     SourceType.WY -> "https://music.163.com/"
-                    else -> "https://www.migu.cn/"
+                    SourceType.KW -> "http://www.kuwo.cn/"
+                    else -> "https://m.music.migu.cn/"
                 })
                 .build()
             DebugLogStore.add("DISCOVERY", "请求 ${source.displayName} 推荐歌单：$url")
@@ -1060,7 +1530,7 @@ class SourceRepository(
                         val name = item.optString("SONGNAME", "未知曲目").replace("&nbsp;", " ")
                         val singer = item.optString("ARTIST", "未知歌手").replace("&nbsp;", " ")
                         val album = item.optString("ALBUM", "").replace("&nbsp;", " ")
-                        val duration = item.optLong("DURATION", 240L) * 1000L
+                        val duration = normalizeDurationMs(item.optLong("DURATION", 240L))
                         if (id.isNotBlank() && name.isNotBlank()) {
                             results.add(SongItem(id, name, singer, album, duration, source = source.id, quality = AudioQuality.LOSSLESS))
                         }
@@ -1080,8 +1550,19 @@ class SourceRepository(
                             .filter { it.isNotBlank() }.joinToString(" ")
                         val singer = firstArrayName(item.optJSONArray("Singers"))
                         val album = item.optString("AlbumName")
-                        val duration = item.optLong("Duration", 0L) * 1000L
-                        if (name.isNotBlank()) results.add(SongItem(id, name, singer, album, duration, source = source.id))
+                        val duration = normalizeDurationMs(item.optLong("Duration", 0L))
+                        val hash = item.optString("Hash", item.optString("hash"))
+                        val qualityHashes = mapOf(
+                            "128k" to hash,
+                            "320k" to item.optString("320Hash", item.optString("HQhash")),
+                            "flac" to item.optString("SQHash", item.optString("SQhash"))
+                        ).filterValues(String::isNotBlank)
+                        if (name.isNotBlank()) {
+                            results.add(SongItem(
+                                id = hash.ifBlank { id }, name, singer, album, duration, source = source.id,
+                                meta = SongMeta(hash = hash, albumName = album, qualityHashes = qualityHashes)
+                            ))
+                        }
                     }
                 }
                 SourceType.TX -> {
@@ -1096,8 +1577,14 @@ class SourceRepository(
                         val name = item.optString("title")
                         val singer = firstArrayName(item.optJSONArray("singer"))
                         val album = item.optJSONObject("album")?.optString("name", "") ?: ""
-                        val duration = item.optLong("interval", 0L) * 1000L
-                        if (id.isNotBlank() && name.isNotBlank()) results.add(SongItem(id, name, singer, album, duration, source = source.id))
+                        val duration = normalizeDurationMs(item.optLong("interval", 0L))
+                        val mid = item.optString("mid", id)
+                        if (id.isNotBlank() && name.isNotBlank()) {
+                            results.add(SongItem(
+                                id, name, singer, album, duration, source = source.id,
+                                meta = SongMeta(songmid = mid, albumName = album)
+                            ))
+                        }
                     }
                 }
                 SourceType.MG -> {
@@ -1115,8 +1602,13 @@ class SourceRepository(
                             val name = item.optString("name")
                             val singer = firstArrayName(item.optJSONArray("singerList"))
                             val album = item.optString("album")
-                            val duration = item.optLong("duration", 0L) * 1000L
-                            if (name.isNotBlank()) results.add(SongItem(id, name, singer, album, duration, source = source.id))
+                            val duration = normalizeDurationMs(item.optLong("duration", 0L))
+                            if (name.isNotBlank()) {
+                                results.add(SongItem(
+                                    id, name, singer, album, duration, source = source.id,
+                                    meta = SongMeta(copyrightId = copyrightId.ifBlank { id }, albumName = album)
+                                ))
+                            }
                         }
                     }
                 }
@@ -1126,6 +1618,175 @@ class SourceRepository(
             Log.e("SourceRepository", "Failed to parse search response", e)
         }
         return results
+    }
+
+    private fun fetchNeteaseLyric(id: String): cn.toside.music.nativeapp.data.engine.LyricResult? {
+        val json = JSONObject(getText(
+            "https://music.163.com/api/song/lyric?id=$id&lv=1&kv=1&tv=-1",
+            "Referer" to "https://music.163.com/"
+        ))
+        val lrc = json.optJSONObject("lrc")?.optString("lyric").orEmpty()
+        val tlrc = json.optJSONObject("tlyric")?.optString("lyric").orEmpty()
+        return lrc.takeIf(String::isNotBlank)?.let { cn.toside.music.nativeapp.data.engine.LyricResult(it, tlrc) }
+    }
+
+    /**
+     * 酷我歌词：antiserver 的 anti.s 接口已失效（恒返回 failed），
+     * 改用与 LX Music 一致的移动端接口，返回 lrclist（time 为秒浮点），需自行拼成 LRC。
+     * 歌单接口给出的 rid 与歌词接口偶有不同 id 空间，按 id 查询失败时再用歌名+歌手反查。
+     */
+    private fun fetchKuwoLyric(id: String, name: String, singer: String): cn.toside.music.nativeapp.data.engine.LyricResult? {
+        val directRid = id.removePrefix("MUSIC_").filter(Char::isDigit)
+        val rids = buildList {
+            if (directRid.isNotBlank()) add(directRid)
+            searchKuwoRid(name, singer)?.let { if (it != directRid) add(it) }
+        }
+        for (rid in rids) {
+            val lrc = fetchKuwoLrcByRid(rid) ?: continue
+            return cn.toside.music.nativeapp.data.engine.LyricResult(lrc)
+        }
+        return null
+    }
+
+    /** 移动端歌词接口，lrclist 的 time 为秒浮点，需转成标准 LRC 时间标签。 */
+    private fun fetchKuwoLrcByRid(rid: String): String? {
+        val json = getJson(
+            "https://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$rid",
+            "Referer" to "https://m.kuwo.cn/"
+        )
+        val list = json.optJSONObject("data")?.optJSONArray("lrclist") ?: return null
+        if (list.length() == 0) return null
+        val builder = StringBuilder()
+        for (index in 0 until list.length()) {
+            val item = list.optJSONObject(index) ?: continue
+            val text = item.optString("lineLyric")
+            val seconds = item.optString("time").toDoubleOrNull() ?: continue
+            builder.append('[').append(formatLrcTimestamp(seconds)).append(']').append(text).append('\n')
+        }
+        return builder.toString().takeIf { it.isNotBlank() }
+    }
+
+    /** 按歌名+歌手反查酷我 rid（搜索结果按顺序取第一首匹配歌曲名的条目）。 */
+    private fun searchKuwoRid(name: String, singer: String): String? = runCatching {
+        val keyword = java.net.URLEncoder.encode("$singer $name", "UTF-8")
+        val url = "http://search.kuwo.cn/r.s?ft=music&itemset=web_2013&client=kt" +
+            "&all=$keyword&pn=0&rn=5&rformat=json&encoding=utf8"
+        val cleaned = getText(url).substringAfter("(").substringBeforeLast(")").replace('\'', '"')
+        val list = JSONObject(cleaned).optJSONArray("abslist") ?: return@runCatching null
+        val target = name.trim().lowercase()
+        (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+            .firstOrNull { item ->
+                val songName = item.optString("SONGNAME").replace("&nbsp;", " ").trim().lowercase()
+                songName.isNotBlank() && (songName.contains(target) || target.contains(songName))
+            }
+            ?.optString("DC_TARGETID")?.filter(Char::isDigit)?.takeIf(String::isNotBlank)
+    }.onFailure { Log.w("SourceRepository", "酷我 rid 反查失败：$name/$singer", it) }.getOrNull()
+
+    /** 秒浮点 → LRC 时间标签 mm:ss.SS。 */
+    private fun formatLrcTimestamp(seconds: Double): String {
+        val totalCentis = (seconds * 100).toLong().coerceAtLeast(0L)
+        val minutes = totalCentis / 6000
+        val secs = (totalCentis % 6000) / 100
+        val centis = totalCentis % 100
+        return String.format(java.util.Locale.US, "%02d:%02d.%02d", minutes, secs, centis)
+    }
+
+    private fun fetchKugouLyric(
+        id: String,
+        name: String,
+        singer: String,
+        durationMs: Long
+    ): cn.toside.music.nativeapp.data.engine.LyricResult? {
+        val hash = id.takeIf { it.length >= 16 && it.none { c -> c == '-' || c == '_' } }.orEmpty()
+        val seconds = durationMs / 1000
+        // 酷狗歌词搜索对全角括号等特殊字符很敏感（如「en（王翊恩）」直接搜不到），
+        // 因此按「原歌手 → 去括号歌手 → 仅歌名」逐个变体重试。
+        val stableSinger = singer.substringBefore('、').substringBefore('/').trim()
+        val keywordVariants = listOf(
+            "$stableSinger - $name",
+            "${stableSinger.replace(Regex("[（(【\\[].*?[)）】\\]]"), "").trim()} - $name",
+            name
+        ).map(String::trim).filter(String::isNotBlank).distinct()
+
+        var candidates: JSONArray? = null
+        for (keyword in keywordVariants) {
+            val text = buildString {
+                append("http://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=")
+                append(java.net.URLEncoder.encode(keyword, "UTF-8"))
+                append("&hash=").append(hash)
+                append("&timelength=").append(seconds)
+                append("&lrctxt=1")
+            }
+            val array = runCatching { getJson(text).optJSONArray("candidates") }.getOrNull()
+            if (array != null && array.length() > 0) {
+                candidates = array
+                break
+            }
+        }
+        val list = candidates ?: return null
+        // 搜索结果可能包含同名的翻唱/伴奏，优先选歌曲名与目标一致的条目。
+        val targetName = normalizeSongName(name)
+        val targetSinger = normalizeSongName(stableSinger)
+        val scored = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+        val first = scored.firstOrNull { item ->
+            normalizeSongName(item.optString("song")) == targetName
+        } ?: scored.firstOrNull { item ->
+            val songName = normalizeSongName(item.optString("song"))
+            val singerName = normalizeSongName(item.optString("singer"))
+            songName.isNotBlank() && (songName.contains(targetName) || targetName.contains(songName)) &&
+                (targetSinger.isBlank() || singerName.contains(targetSinger))
+        } ?: scored.first()
+        val downloadUrl = "http://lyrics.kugou.com/download?ver=1&client=pc" +
+            "&id=${first.optString("id")}&accesskey=${java.net.URLEncoder.encode(first.optString("accesskey"), "UTF-8")}" +
+            "&fmt=lrc&charset=utf8"
+        val content = getJson(downloadUrl).optString("content")
+        if (content.isBlank()) return null
+        val decoded = runCatching { String(android.util.Base64.decode(content, android.util.Base64.DEFAULT), Charsets.UTF_8) }
+            .getOrDefault(content)
+        return cn.toside.music.nativeapp.data.engine.LyricResult(decoded)
+    }
+
+    private fun fetchQqLyric(songmid: String): cn.toside.music.nativeapp.data.engine.LyricResult? {
+        val url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg" +
+            "?songmid=$songmid&g_tk=5381&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8&platform=yqq.json"
+        val raw = getText(url, "Referer" to "https://y.qq.com/", "Cookie" to "qqmusic_key=;")
+        val json = JSONObject(raw.substringAfter("(").substringBeforeLast(")"))
+        val lrc = decodeBase64Text(json.optString("lyric"))
+        val tlrc = decodeBase64Text(json.optString("trans"))
+        return lrc.takeIf(String::isNotBlank)?.let { cn.toside.music.nativeapp.data.engine.LyricResult(it, tlrc) }
+    }
+
+    private fun fetchMiguLyric(id: String): cn.toside.music.nativeapp.data.engine.LyricResult? {
+        val json = getJson(
+            "https://c.musicapp.migu.cn/MIGUM3.0/v1.0/content/resourcejson/lyric?copyrightId=$id",
+            *MIGU_HEADERS
+        )
+        val content = json.optJSONObject("data")?.optJSONArray("content") ?: return null
+        val lrcLine = (0 until content.length()).mapNotNull { content.optJSONObject(it) }
+            .firstOrNull { it.optString("type") == "2" || it.optString("content").contains("[") }
+            ?.optString("content").orEmpty()
+        return lrcLine.takeIf(String::isNotBlank)?.let { cn.toside.music.nativeapp.data.engine.LyricResult(it) }
+    }
+
+    /** 歌曲名归一化：去掉括号补充说明（(Live)/（DJ版）等）与空格，便于跨平台比对。 */
+    internal fun normalizeSongName(raw: String): String = raw
+        .replace(Regex("[\\(（\\[【].*?[\\)）\\]】]"), "")
+        .replace("&nbsp;", " ")
+        .replace(Regex("\\s+"), "")
+        .trim()
+        .lowercase()
+
+    private fun decodeBase64Text(text: String): String {
+        if (text.isBlank()) return ""
+        return runCatching { String(android.util.Base64.decode(text, android.util.Base64.DEFAULT), Charsets.UTF_8) }
+            .getOrDefault(text)
+    }
+
+    /** 平台时长字段单位不统一：秒与毫秒都归一到毫秒，避免错误放大 1000 倍。 */
+    internal fun normalizeDurationMs(raw: Long): Long = when {
+        raw <= 0L -> 0L
+        raw < 100_000L -> raw * 1000L
+        else -> raw
     }
 
     private fun firstArrayName(array: JSONArray?): String {
@@ -1184,8 +1845,47 @@ class SourceRepository(
     fun cacheSize(): Int = urlCache.size()
 
     private companion object {
+        /** QQ 歌单详情分页参数：单页 200 首，最多 25 页（5000 首）。 */
+        const val QQ_PLAYLIST_PAGE_SIZE = 200
+        const val QQ_PLAYLIST_MAX_PAGES = 25
+
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+        /** 平台连续失败后的冷却时间。 */
+        const val PLATFORM_COOLDOWN_MS = 5 * 60 * 1000L
+
+        /** 换源比对时剔除的空白与标点。 */
+        val MATCH_STRIP_REGEX = Regex("[\\s'\".,，&、()（）`~\\-<>|/\\[\\]!！]")
+
+        /** 多歌手分隔符，与 LX 的 singersRxp 保持一致。 */
+        val SINGER_SPLIT_REGEX = Regex("[、&;；/,，|]")
+
+        /** 版本标记：两边必须同时出现或同时缺席，避免把伴奏/live 版当成原版换过去。 */
+        val VERSION_TAGS = listOf("伴奏", "纯音乐", "remix", "live", "dj", "cover", "翻唱", "片段", "铃声")
+
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
+
+        /** 发现页公开接口用的桌面浏览器 UA，与 LX request 默认头一致，避免被平台按客户端拒绝。 */
+        const val DISCOVERY_UA =
+            "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
+
+        /** 持久化播放链接有效期：24 小时，避免签名过期链接长期使用。 */
+        const val URL_CACHE_TTL_MS = 24L * 60 * 60 * 1000
+
+        /** 缓存结构版本，变更后旧链接缓存整体失效。 */
+        const val URL_CACHE_VERSION = 2
+        const val URL_CACHE_VERSION_KEY = "cache_version"
+
+        /** 音源脚本给出的「再试也没用」类拒绝：无账号、超额、无版权。 */
+        val HARD_REJECT_MARKERS = listOf(
+            "配额", "上限", "已用完", "认证", "未授权", "授权", "卡密", "密钥",
+            "apikey", "api key", "无版权", "版权受限", "仅对认证", "401", "403", "429",
+            "quota", "unauthorized", "forbidden", "too many requests"
+        )
+
+        /** 无歌曲音质元数据时的本地音质优先级，用于挑一个最接近的可播档位。 */
+        val QUALITY_PREFERENCE = listOf("hires", "flac", "320k", "192k", "128k")
 
         /** 咪咕接口对 UA/Referer 有校验，与 LX Music Mobile 保持一致。 */
         val MIGU_HEADERS = arrayOf(

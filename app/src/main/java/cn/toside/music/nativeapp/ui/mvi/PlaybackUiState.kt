@@ -23,6 +23,7 @@ data class PlaybackUiState(
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val lyrics: List<LyricLine> = emptyList(),
+    val lyricSongKey: String = "",
     val activeLyricIndex: Int = -1,
     val lineProgress: Float = 0f,
     val isFullPlayerOpen: Boolean = false,

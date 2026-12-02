@@ -1,22 +1,32 @@
 package cn.toside.music.nativeapp.data.player
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.os.PowerManager
 import android.util.Log
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import cn.toside.music.nativeapp.data.repository.DebugLogStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import cn.toside.music.nativeapp.data.repository.DebugLogStore
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 /**
- * Robust Hardware-Accelerated Native Android MediaPlayer Audio Engine.
- * Supports HTTP/HTTPS streaming, automatic retry, audio focus management, and smooth tick polling.
- * Includes comprehensive diagnostic logging for runtime player troubleshooting.
+ * 基于 Media3 ExoPlayer 的音频播放内核。
+ *
+ * 与旧版 MediaPlayer 实现的关键差别：播放器实例全程复用，切歌只替换 MediaItem，
+ * 不再 release/新建实例、重建解码器与网络连接。这是「切歌一顿、播放暂停迟滞」的根因修复，
+ * 也与 LX Music 使用的 track-player（同为 ExoPlayer 内核）行为一致。
  */
 class NativeAudioPlayer(
     private val context: Context,
@@ -29,160 +39,226 @@ class NativeAudioPlayer(
         IDLE, PREPARING, BUFFERING, PLAYING, PAUSED, STOPPED, ERROR
     }
 
-    private var mediaPlayer: MediaPlayer? = null
-    private var tickJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main)
-    private var currentPlayingUrl: String? = null
+    private var player: ExoPlayer? = null
+    private var tickJob: Job? = null
+    private var prepareTimeoutJob: Job? = null
+    private var currentUrl: String? = null
     private var isPrepared = false
 
-    @Synchronized
-    fun play(url: String) {
-        stop()
-        currentPlayingUrl = url
-        onStateChanged(PlayerState.PREPARING)
-        Log.i("AURORA_PLAYER", "▶ Starting playback for audio stream: ${url.substringBefore('?')}")
-        DebugLogStore.add("PLAYER", "MediaPlayer 开始准备音频流；host=${runCatching { java.net.URI(url).host }.getOrNull() ?: "未知"}")
-
-        try {
-            val mp = MediaPlayer().apply {
-                setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
-                )
-                setDataSource(url)
-                setOnPreparedListener { player ->
-                    try {
-                        Log.i("AURORA_PLAYER", "✔ MediaPlayer prepared successfully. Duration: ${player.duration}ms")
-                        DebugLogStore.add("PLAYER", "MediaPlayer 准备成功，duration=${player.duration}ms")
-                        isPrepared = true
-                        player.start()
-                        onStateChanged(PlayerState.PLAYING)
-                        startTick()
-                    } catch (e: Throwable) {
-                        Log.e("AURORA_PLAYER", "✖ Failed to start playback after prepare", e)
-                        DebugLogStore.add("PLAYER", "MediaPlayer start 异常：${e::class.java.simpleName}: ${e.message}")
-                        onStateChanged(PlayerState.ERROR)
-                        onError("播放启动失败: ${e.message}")
-                    }
+    /** 复用同一个 ExoPlayer 实例；只有真正释放时才重建。 */
+    private fun ensurePlayer(): ExoPlayer {
+        player?.let { return it }
+        // 复用连接池，二次起播无需重新握手，切歌更快。
+        val httpClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            // 各平台 CDN 会校验来源：缺 Referer/UA 时直链直接 403（QQ 的 ws.stream.qqmusic 尤其严格）。
+            .addInterceptor { chain ->
+                val origin = chain.request()
+                val host = origin.url.host.lowercase()
+                val referer = when {
+                    host.contains("qq.com") || host.contains("qqmusic") -> "https://y.qq.com/"
+                    host.contains("kugou") -> "https://www.kugou.com/"
+                    host.contains("kuwo") -> "https://www.kuwo.cn/"
+                    host.contains("163.com") || host.contains("126.net") -> "https://music.163.com/"
+                    host.contains("migu") -> "https://music.migu.cn/"
+                    else -> null
                 }
-                setOnCompletionListener {
-                    Log.i("AURORA_PLAYER", "⏹ Playback completed for URL: $url")
+                val builder = origin.newBuilder()
+                if (origin.header("User-Agent") == null) builder.header("User-Agent", DESKTOP_UA)
+                if (referer != null && origin.header("Referer") == null) builder.header("Referer", referer)
+                chain.proceed(builder.build())
+            }
+            .build()
+        val dataSourceFactory = OkHttpDataSource.Factory(httpClient)
+        // 缩短起播所需缓冲，兼顾瞬时起播与弱网抗抖动。
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 15_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 1_500,
+                /* bufferForPlaybackAfterRebufferMs = */ 3_000
+            )
+            .build()
+        val exo = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .setUsage(C.USAGE_MEDIA)
+                    .build(),
+                /* handleAudioFocus = */ false
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        exo.addListener(listener)
+        player = exo
+        return exo
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    if (!isPrepared) onStateChanged(PlayerState.PREPARING)
+                    else onStateChanged(PlayerState.BUFFERING)
+                }
+                Player.STATE_READY -> {
+                    isPrepared = true
+                    cancelPrepareTimeout()
+                    val duration = player?.duration?.coerceAtLeast(0L) ?: 0L
+                    Log.i("AURORA_PLAYER", "✔ ExoPlayer ready. duration=${duration}ms")
+                    DebugLogStore.add("PLAYER", "播放器准备完成，duration=${duration}ms")
+                    onStateChanged(if (player?.playWhenReady == true) PlayerState.PLAYING else PlayerState.PAUSED)
+                    startTick()
+                }
+                Player.STATE_ENDED -> {
+                    Log.i("AURORA_PLAYER", "⏹ Playback ended")
                     stopTick()
+                    cancelPrepareTimeout()
+                    isPrepared = false
                     onStateChanged(PlayerState.STOPPED)
                     onCompleted()
                 }
-                setOnErrorListener { _, what, extra ->
-                    Log.e("AURORA_PLAYER", "✖ MediaPlayer onError: what=$what, extra=$extra for URL host=${runCatching { java.net.URI(url).host }.getOrNull()}")
-                    DebugLogStore.add("PLAYER", "MediaPlayer onError what=$what extra=$extra")
-                    stopTick()
-                    isPrepared = false
-                    onStateChanged(PlayerState.ERROR)
-                    val hint = when (what) {
-                        MediaPlayer.MEDIA_ERROR_SERVER_DIED -> "音频服务崩溃"
-                        1 -> "网络流解析或解码错误 ($extra)"
-                        -1004 -> "网络连接 IO 错误"
-                        -1010 -> "不支持的音频格式"
-                        -110 -> "连接超时"
-                        else -> "错误代码 $what, 附加信息 $extra"
-                    }
-                    onError("音频播放异常: $hint")
-                    true
-                }
-                setOnBufferingUpdateListener { _, percent ->
-                    if (percent < 100) {
-                        Log.v("AURORA_PLAYER", "Buffering stream: $percent%")
-                    }
-                }
-                prepareAsync()
+                Player.STATE_IDLE -> Unit
             }
-            mediaPlayer = mp
-        } catch (e: Throwable) {
-            Log.e("AURORA_PLAYER", "✖ Error initializing MediaPlayer for URL host=${runCatching { java.net.URI(url).host }.getOrNull()}", e)
-            DebugLogStore.add("PLAYER", "MediaPlayer 初始化异常：${e::class.java.simpleName}: ${e.message}")
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) {
+                onStateChanged(PlayerState.PLAYING)
+                startTick()
+            } else if (isPrepared) {
+                onStateChanged(PlayerState.PAUSED)
+                stopTick()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.e("AURORA_PLAYER", "✖ ExoPlayer error: ${error.errorCodeName} ${error.message}", error)
+            DebugLogStore.add("PLAYER", "播放错误 ${error.errorCodeName}: ${error.message}")
+            stopTick()
+            cancelPrepareTimeout()
             isPrepared = false
             onStateChanged(PlayerState.ERROR)
-            onError("无法载入音频流: ${e.message}")
+            onError(humanize(error))
+        }
+    }
+
+    private fun humanize(error: PlaybackException): String = when (error.errorCode) {
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "音频地址返回异常状态码"
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "音频地址不存在"
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "网络连接失败"
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> "该音频格式无法解码"
+        else -> "播放异常 ${error.errorCodeName}"
+    }
+
+    /** 切歌入口：只替换媒体项，实例与连接池全部复用。 */
+    @Synchronized
+    fun play(url: String) {
+        val exo = try {
+            ensurePlayer()
+        } catch (error: Throwable) {
+            Log.e("AURORA_PLAYER", "✖ 创建播放器失败", error)
+            onStateChanged(PlayerState.ERROR)
+            onError("播放器初始化失败: ${error.message}")
+            return
+        }
+        stopTick()
+        isPrepared = false
+        currentUrl = url
+        onStateChanged(PlayerState.PREPARING)
+        Log.i("AURORA_PLAYER", "▶ Playing: ${url.substringBefore('?')}")
+        DebugLogStore.add("PLAYER", "开始加载音频流；host=${runCatching { java.net.URI(url).host }.getOrNull() ?: "未知"}")
+        startPrepareTimeout()
+
+        try {
+            exo.setMediaItem(MediaItem.fromUri(url))
+            exo.prepare()
+            exo.playWhenReady = true
+        } catch (error: Throwable) {
+            Log.e("AURORA_PLAYER", "✖ 设置播放源失败", error)
+            DebugLogStore.add("PLAYER", "设置播放源失败：${error::class.java.simpleName}: ${error.message}")
+            isPrepared = false
+            onStateChanged(PlayerState.ERROR)
+            onError("无法载入音频流: ${error.message}")
         }
     }
 
     @Synchronized
     fun pause() {
-        try {
-            mediaPlayer?.let {
-                if (it.isPlaying) {
-                    it.pause()
-                    Log.i("AURORA_PLAYER", "⏸ Playback paused")
-                    onStateChanged(PlayerState.PAUSED)
-                    stopTick()
-                }
-            }
-        } catch (e: Throwable) {
-            Log.w("AURORA_PLAYER", "pause error", e)
-        }
+        runCatching {
+            // 即使在准备阶段也接受暂停意图：ExoPlayer 会记住 playWhenReady=false。
+            player?.pause()
+            Log.i("AURORA_PLAYER", "⏸ Paused")
+        }.onFailure { Log.w("AURORA_PLAYER", "pause error", it) }
     }
 
     @Synchronized
     fun resume() {
-        try {
-            mediaPlayer?.let {
-                if (!isPrepared || it.isPlaying) return
-                it.start()
-                Log.i("AURORA_PLAYER", "▶ Playback resumed")
-                onStateChanged(PlayerState.PLAYING)
-                startTick()
-            }
-        } catch (e: Throwable) {
-            Log.w("AURORA_PLAYER", "resume error", e)
-        }
+        runCatching {
+            val exo = player ?: return
+            if (!exo.isPlaying) exo.play()
+            Log.i("AURORA_PLAYER", "▶ Resumed")
+        }.onFailure { Log.w("AURORA_PLAYER", "resume error", it) }
     }
 
     @Synchronized
     fun seekTo(positionMs: Long) {
-        try {
-            mediaPlayer?.let {
-                val duration = it.duration.toLong().coerceAtLeast(0L)
-                val clamped = if (duration > 0) positionMs.coerceIn(0L, duration) else positionMs
-                Log.i("AURORA_PLAYER", "⏩ Seek to $clamped ms / $duration ms")
-                it.seekTo(clamped.toInt())
-                onProgress(clamped, duration)
-            }
-        } catch (e: Throwable) {
-            Log.w("AURORA_PLAYER", "seekTo error", e)
-        }
+        runCatching {
+            val exo = player ?: return
+            val duration = exo.duration.coerceAtLeast(0L)
+            val clamped = if (duration > 0) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
+            Log.i("AURORA_PLAYER", "⏩ Seek to $clamped ms / $duration ms")
+            exo.seekTo(clamped)
+            onProgress(clamped, duration)
+        }.onFailure { Log.w("AURORA_PLAYER", "seekTo error", it) }
     }
 
+    /** 停止播放但保留播放器实例，下次起播可省去初始化开销。 */
     @Synchronized
     fun stop() {
         stopTick()
-        try {
-            mediaPlayer?.let {
-                if (it.isPlaying) it.stop()
-                it.reset()
-                it.release()
+        cancelPrepareTimeout()
+        runCatching {
+            player?.let {
+                it.stop()
+                it.clearMediaItems()
             }
-        } catch (ignored: Throwable) {}
-        mediaPlayer = null
-        currentPlayingUrl = null
+        }
+        currentUrl = null
         isPrepared = false
         onStateChanged(PlayerState.STOPPED)
     }
 
+    fun release() {
+        stop()
+        runCatching {
+            player?.removeListener(listener)
+            player?.release()
+        }
+        player = null
+    }
+
     private fun startTick() {
-        stopTick()
+        if (tickJob?.isActive == true) return
         tickJob = scope.launch {
             while (isActive) {
-                try {
-                    val mp = mediaPlayer
-                    if (mp != null && mp.isPlaying) {
-                        val current = mp.currentPosition.toLong().coerceAtLeast(0L)
-                        val duration = mp.duration.toLong().coerceAtLeast(0L)
-                        onProgress(current, duration)
+                runCatching {
+                    val exo = player
+                    if (exo != null && exo.isPlaying) {
+                        onProgress(
+                            exo.currentPosition.coerceAtLeast(0L),
+                            exo.duration.coerceAtLeast(0L)
+                        )
                     }
-                } catch (ignored: Throwable) {}
-                delay(120) // High-precision 120ms tick
+                }
+                delay(200)
             }
         }
     }
@@ -192,11 +268,31 @@ class NativeAudioPlayer(
         tickJob = null
     }
 
-    fun isPlaying(): Boolean {
-        return try {
-            mediaPlayer?.isPlaying == true
-        } catch (e: Throwable) {
-            false
+    /** 准备阶段最长 25 秒，超时即报错，避免界面永久停在加载中。 */
+    private fun startPrepareTimeout() {
+        cancelPrepareTimeout()
+        prepareTimeoutJob = scope.launch {
+            delay(PREPARE_TIMEOUT_MS)
+            if (isPrepared) return@launch
+            Log.e("AURORA_PLAYER", "✖ Prepare timeout for ${currentUrl?.substringBefore('?')}")
+            DebugLogStore.add("PLAYER", "播放准备超时（${PREPARE_TIMEOUT_MS / 1000} 秒未返回音频数据）")
+            onStateChanged(PlayerState.ERROR)
+            onError("音频流加载超时，请重试或切换音源")
         }
+    }
+
+    private fun cancelPrepareTimeout() {
+        prepareTimeoutJob?.cancel()
+        prepareTimeoutJob = null
+    }
+
+    fun isPlaying(): Boolean = runCatching { player?.isPlaying == true }.getOrDefault(false)
+
+    private companion object {
+        const val PREPARE_TIMEOUT_MS = 25_000L
+
+        /** 与 LX 一致的桌面浏览器 UA，平台 CDN 按客户端分流时不会拒绝。 */
+        const val DESKTOP_UA =
+            "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
     }
 }

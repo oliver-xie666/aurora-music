@@ -17,6 +17,20 @@ enum class AudioQuality(val label: String, val badge: String) {
 }
 
 /**
+ * 音源脚本需要的平台补充字段，按 LX 契约的扁平 musicInfo 结构组织。
+ */
+data class SongMeta(
+    val songmid: String = "",
+    val albumId: String = "",
+    val hash: String = "",
+    val strMediaMid: String = "",
+    val copyrightId: String = "",
+    val albumName: String = "",
+    val interval: String = "",
+    val qualityHashes: Map<String, String> = emptyMap()
+)
+
+/**
  * Immutable Core Domain Song Entity
  */
 data class SongItem(
@@ -29,7 +43,8 @@ data class SongItem(
     val source: String = "kw",
     val playUrl: String? = null,
     val quality: AudioQuality = AudioQuality.STANDARD,
-    val isLiked: Boolean = false
+    val isLiked: Boolean = false,
+    val meta: SongMeta = SongMeta()
 ) {
     val formattedDuration: String
         get() = formatDuration(durationMs)
