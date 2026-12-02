@@ -6,6 +6,9 @@ enum class AudioQuality(val label: String, val badge: String) {
     LOSSLESS("flac", "SQ"),
     HI_RES("hires", "Hi-Res");
 
+    /** 列表里使用的音质短标签：Hi-Res 保留官方写法，其余按 320K / FLAC 展示。 */
+    val tag: String get() = if (this == HI_RES) badge else label.uppercase()
+
     companion object {
         fun fromString(value: String): AudioQuality = when (value.lowercase()) {
             "320k" -> HIGH

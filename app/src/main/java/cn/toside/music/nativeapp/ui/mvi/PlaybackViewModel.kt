@@ -3,6 +3,9 @@ package cn.toside.music.nativeapp.ui.mvi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.toside.music.nativeapp.AuroraApplication
+import cn.toside.music.nativeapp.data.download.DownloadRepository
+import cn.toside.music.nativeapp.data.download.DownloadRepositoryHolder
+import cn.toside.music.nativeapp.data.download.DownloadService
 import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
@@ -12,6 +15,8 @@ import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
+import cn.toside.music.nativeapp.domain.model.DownloadStatus
+import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -57,8 +62,13 @@ class PlaybackViewModel @JvmOverloads constructor(
 
     private val playbackEngine: PlaybackEngine
 
+    /** 下载队列。状态由仓库持有，界面只读取 [PlaybackUiState.downloadTasks]。 */
+    val downloadRepository: DownloadRepository
+
     init {
         val appContext = runCatching { AuroraApplication.instance }.getOrNull()
+        downloadRepository = DownloadRepository(appContext, sourceRepository, viewModelScope)
+        if (appContext != null) DownloadRepositoryHolder.set(downloadRepository)
         playbackEngine = engine ?: PlaybackEngine(
             context = appContext,
             sourceRepository = sourceRepository,
@@ -101,7 +111,16 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            settingsRepository.settings.collect { settings -> scheduleSleepTimer(settings.sleepTimerMinutes) }
+            settingsRepository.settings.collect { settings ->
+                scheduleSleepTimer(settings.sleepTimerMinutes)
+                _uiState.update { it.copy(downloadsUnlocked = settings.downloadsUnlocked) }
+            }
+        }
+        viewModelScope.launch {
+            downloadRepository.tasks.collect { tasks ->
+                _uiState.update { it.copy(downloadTasks = tasks) }
+                syncDownloadService(tasks)
+            }
         }
     }
 
@@ -232,7 +251,68 @@ class PlaybackViewModel @JvmOverloads constructor(
                 sourceRepository.clearActiveSource()
                 _uiState.update { it.copy(activeSourcePackage = null, isImportingSource = false, sourceImportError = null) }
             }
+            is PlaybackIntent.OpenSongActions -> _uiState.update { it.copy(songActionTarget = intent.song) }
+            is PlaybackIntent.EnqueueDownload -> enqueueDownload(intent.songs, intent.quality)
+            is PlaybackIntent.PauseDownload -> downloadRepository.pause(intent.id)
+            is PlaybackIntent.ResumeDownload -> downloadRepository.resume(intent.id)
+            is PlaybackIntent.RetryDownload -> downloadRepository.retry(intent.id)
+            is PlaybackIntent.RemoveDownload -> downloadRepository.remove(intent.id)
+            PlaybackIntent.PauseAllDownloads -> downloadRepository.pauseAll()
+            PlaybackIntent.ResumeAllDownloads -> downloadRepository.resumeAll()
+            PlaybackIntent.ClearCompletedDownloads -> downloadRepository.clearCompleted()
+            is PlaybackIntent.SetDownloadFilter -> _uiState.update { it.copy(downloadFilter = intent.filter) }
+            is PlaybackIntent.SetDownloadManagerOpen -> _uiState.update { it.copy(isDownloadManagerOpen = intent.open) }
+            is PlaybackIntent.UnlockDownloads -> unlockDownloads(intent.code)
         }
+    }
+
+    private fun enqueueDownload(songs: List<SongItem>, quality: AudioQuality) {
+        if (!_uiState.value.downloadsUnlocked) {
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("下载功能尚未解锁")) }
+            return
+        }
+        val added = downloadRepository.enqueue(songs, quality)
+        viewModelScope.launch {
+            val message = if (added > 0) {
+                "已加入下载队列：$added 首 · ${quality.label.toUpperCase()}"
+            } else {
+                "这些歌曲已在下载列表中"
+            }
+            _uiEffect.emit(PlaybackEffect.ShowToast(message))
+        }
+    }
+
+    /**
+     * 口令码校验：必须已导入音源，且口令匹配，才写入解锁标记并重建界面。
+     */
+    private fun unlockDownloads(code: String) {
+        viewModelScope.launch {
+            val hasSource = sourceRepository.activeSourceId.value != null ||
+                sourceRepository.installedSources.value.isNotEmpty()
+            when {
+                !hasSource -> _uiEffect.emit(PlaybackEffect.ShowToast("请先导入音源后再输入口令码"))
+                code.trim() != DOWNLOAD_UNLOCK_CODE ->
+                    _uiEffect.emit(PlaybackEffect.ShowToast("口令码不正确"))
+                else -> {
+                    settingsRepository.setDownloadsUnlocked(true)
+                    DebugLogStore.add("DOWNLOAD", "下载功能已解锁")
+                    _uiEffect.emit(PlaybackEffect.RelaunchApp)
+                }
+            }
+        }
+    }
+
+    /** 有排队或下载中的任务时保活前台服务，全部结束后由服务自行退出。 */
+    private fun syncDownloadService(tasks: List<DownloadTask>) {
+        val context = runCatching { AuroraApplication.instance }.getOrNull() ?: return
+        val hasActive = tasks.any { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
+        if (!hasActive) return
+        runCatching {
+            androidx.core.content.ContextCompat.startForegroundService(
+                context,
+                android.content.Intent(context, DownloadService::class.java)
+            )
+        }.onFailure { DebugLogStore.add("DOWNLOAD", "下载服务启动失败：${it.message}") }
     }
 
     private fun clearQueue() {
@@ -412,5 +492,8 @@ class PlaybackViewModel @JvmOverloads constructor(
     private companion object {
         /** 发现页最多翻到第几页，超出后回到第一页循环。 */
         const val DISCOVERY_PAGE_LIMIT = 5
+
+        /** 下载功能的解锁口令。 */
+        const val DOWNLOAD_UNLOCK_CODE = "666"
     }
 }

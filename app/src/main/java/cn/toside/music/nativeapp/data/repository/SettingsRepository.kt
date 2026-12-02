@@ -26,7 +26,9 @@ data class AppSettings(
     val sleepTimerMinutes: Int = 0,
     val webDavEndpoint: String = "",
     val webDavUsername: String = "",
-    val isDesktopLyricEnabled: Boolean = false
+    val isDesktopLyricEnabled: Boolean = false,
+    /** 下载能力是否已解锁；未解锁时界面不展示任何下载入口。 */
+    val downloadsUnlocked: Boolean = false
 )
 
 /**
@@ -70,6 +72,7 @@ class SettingsRepository(
             val webDavEp = prefs.getString("webdav_endpoint", "") ?: ""
             val webDavUser = prefs.getString("webdav_user", "") ?: ""
             val desktopLyric = prefs.getBoolean("desktop_lyric", false)
+            val downloadsUnlocked = prefs.getBoolean("downloads_unlocked", false)
 
             AppSettings(
                 themeMode = themeMode,
@@ -79,7 +82,8 @@ class SettingsRepository(
                 sleepTimerMinutes = sleepTimer,
                 webDavEndpoint = webDavEp,
                 webDavUsername = webDavUser,
-                isDesktopLyricEnabled = desktopLyric
+                isDesktopLyricEnabled = desktopLyric,
+                downloadsUnlocked = downloadsUnlocked
             )
         } else {
             initialSettings ?: AppSettings()
@@ -175,5 +179,10 @@ class SettingsRepository(
     fun toggleDesktopLyric(enabled: Boolean) {
         _settings.value = _settings.value.copy(isDesktopLyricEnabled = enabled)
         prefs?.edit()?.putBoolean("desktop_lyric", enabled)?.apply()
+    }
+
+    fun setDownloadsUnlocked(unlocked: Boolean) {
+        _settings.value = _settings.value.copy(downloadsUnlocked = unlocked)
+        prefs?.edit()?.putBoolean("downloads_unlocked", unlocked)?.apply()
     }
 }

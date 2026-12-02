@@ -1,6 +1,8 @@
 package cn.toside.music.nativeapp.ui.mvi
 
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
+import cn.toside.music.nativeapp.domain.model.AudioQuality
+import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -42,4 +44,17 @@ sealed interface PlaybackIntent {
     data object ClearSource : PlaybackIntent
     data class ActivateSource(val id: String) : PlaybackIntent
     data class RemoveSource(val id: String) : PlaybackIntent
+    // 下载
+    data class OpenSongActions(val song: SongItem?) : PlaybackIntent
+    data class EnqueueDownload(val songs: List<SongItem>, val quality: AudioQuality) : PlaybackIntent
+    data class PauseDownload(val id: String) : PlaybackIntent
+    data class ResumeDownload(val id: String) : PlaybackIntent
+    data class RetryDownload(val id: String) : PlaybackIntent
+    data class RemoveDownload(val id: String) : PlaybackIntent
+    data object PauseAllDownloads : PlaybackIntent
+    data object ResumeAllDownloads : PlaybackIntent
+    data object ClearCompletedDownloads : PlaybackIntent
+    data class SetDownloadFilter(val filter: DownloadFilter) : PlaybackIntent
+    data class SetDownloadManagerOpen(val open: Boolean) : PlaybackIntent
+    data class UnlockDownloads(val code: String) : PlaybackIntent
 }

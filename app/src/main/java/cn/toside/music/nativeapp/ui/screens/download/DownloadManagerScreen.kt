@@ -1,0 +1,539 @@
+package cn.toside.music.nativeapp.ui.screens.download
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.domain.model.DownloadFilter
+import cn.toside.music.nativeapp.domain.model.DownloadStatus
+import cn.toside.music.nativeapp.domain.model.DownloadTask
+import cn.toside.music.nativeapp.domain.model.DownloadText
+import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
+import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
+import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
+import cn.toside.music.nativeapp.ui.theme.AppIcons
+import cn.toside.music.nativeapp.ui.theme.AuroraTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 下载管理页。
+ *
+ * 版式取成熟流媒体客户端的通行结构：概览 → 状态筛选 → 任务列表，
+ * 视觉沿用极光的玻璃卡片与强调色体系。
+ */
+@Composable
+fun DownloadManagerScreen(
+    playbackViewModel: PlaybackViewModel,
+    modifier: Modifier = Modifier
+) {
+    val state by playbackViewModel.uiState.collectAsState()
+    val tasks = state.downloadTasks
+    val filtered = remember(tasks, state.downloadFilter) { tasks.filter(state.downloadFilter::matches) }
+    val hasActive = tasks.any { it.status == DownloadStatus.RUNNING || it.status == DownloadStatus.WAITING }
+    val hasResumable = tasks.any { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
+    // 删除会真的删文件，先弹确认再落到仓库。
+    var pendingRemove by remember { mutableStateOf<DownloadTask?>(null) }
+
+    BackHandler { playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false)) }
+
+    Box(modifier.fillMaxSize().background(AuroraTheme.colors.bgBase)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            DownloadTopBar(
+                hasActive = hasActive,
+                hasResumable = hasResumable,
+                onBack = { playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false)) },
+                onToggleAll = {
+                    playbackViewModel.onIntent(
+                        if (hasActive) PlaybackIntent.PauseAllDownloads else PlaybackIntent.ResumeAllDownloads
+                    )
+                }
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().weight(1f),
+                contentPadding = PaddingValues(bottom = 96.dp)
+            ) {
+                item(key = "summary") { DownloadSummary(tasks) }
+                item(key = "filters") {
+                    FilterRow(
+                        selected = state.downloadFilter,
+                        tasks = tasks,
+                        onSelect = { playbackViewModel.onIntent(PlaybackIntent.SetDownloadFilter(it)) }
+                    )
+                }
+                if (filtered.isEmpty()) {
+                    item(key = "empty") { DownloadEmptyState(state.downloadFilter) }
+                } else {
+                    items(items = filtered, key = { it.id }, contentType = { "download_row" }) { task ->
+                        DownloadRow(
+                            task = task,
+                            onIntent = playbackViewModel::onIntent,
+                            onRemoveRequest = { pendingRemove = it }
+                        )
+                        HorizontalDivider(
+                            color = AuroraTheme.colors.dividerGlass,
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(start = 78.dp, end = 16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        pendingRemove?.let { target ->
+            RemoveConfirmDialog(
+                task = target,
+                onDismiss = { pendingRemove = null },
+                onConfirm = {
+                    playbackViewModel.onIntent(PlaybackIntent.RemoveDownload(target.id))
+                    pendingRemove = null
+                }
+            )
+        }
+
+        if (state.currentSong != null) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                MiniPlayerIsland(uiState = state, onIntent = playbackViewModel::onIntent)
+            }
+        }
+    }
+}
+
+/** 删除前的确认：已完成的任务会连文件一起删掉，必须说清楚后果。 */
+@Composable
+private fun RemoveConfirmDialog(
+    task: DownloadTask,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val removesFile = task.status == DownloadStatus.COMPLETED
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AuroraTheme.colors.cardBackground,
+        title = {
+            Text(
+                "删除下载",
+                color = AuroraTheme.colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(
+                if (removesFile) {
+                    "会同时删除设备上的「${task.fileName.ifBlank { task.song.name }}」，删除后无法恢复。"
+                } else {
+                    "该任务尚未完成，移除后已下载的部分会一并丢弃。"
+                },
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 12.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("删除", color = Color(0xFFFF8A80), fontSize = 13.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = AuroraTheme.colors.textSecondary, fontSize = 13.sp)
+            }
+        }
+    )
+}
+
+@Composable
+private fun DownloadTopBar(
+    hasActive: Boolean,
+    hasResumable: Boolean,
+    onBack: () -> Unit,
+    onToggleAll: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                AppIcons.ArrowBack,
+                contentDescription = "返回",
+                tint = AuroraTheme.colors.textPrimary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            "下载管理",
+            color = AuroraTheme.colors.textPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        // 没有可操作的任务时不显示批量按钮，避免点了没反应。
+        if (hasActive || hasResumable) {
+            Text(
+                if (hasActive) "全部暂停" else "全部继续",
+                color = AuroraTheme.colors.accentPrimary,
+                fontSize = 12.sp,
+                modifier = Modifier.clickable(onClick = onToggleAll).padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadSummary(tasks: List<DownloadTask>) {
+    val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
+    val totalBytes = completed.sumOf { it.totalBytes }
+    val running = tasks.count { it.status == DownloadStatus.RUNNING }
+    val waiting = tasks.count { it.status == DownloadStatus.WAITING }
+    val paused = tasks.count { it.status == DownloadStatus.PAUSED }
+    val failed = tasks.count { it.status == DownloadStatus.FAILED }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(AuroraTheme.colors.cardBackground)
+            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            "${completed.size} 首已下载",
+            color = AuroraTheme.colors.textPrimary,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            "共占用 ${DownloadText.formatBytes(totalBytes)}",
+            color = AuroraTheme.colors.textSecondary,
+            fontSize = 12.sp
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 4.dp)) {
+            SummaryStat("下载中", running, AuroraTheme.colors.accentPrimary)
+            SummaryStat("等待", waiting, AuroraTheme.colors.textSecondary)
+            // 暂停的任务不算「下载中」，没有这一项时概览会漏掉它们。
+            if (paused > 0) SummaryStat("暂停", paused, AuroraTheme.colors.textSecondary)
+            SummaryStat("失败", failed, Color(0xFFFF8A80), highlight = failed > 0)
+        }
+        Text(
+            "文件保存于系统音乐库 Music/Aurora",
+            color = AuroraTheme.colors.textTertiary,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun SummaryStat(label: String, count: Int, color: Color, highlight: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("$label ", color = AuroraTheme.colors.textTertiary, fontSize = 11.sp)
+        Text(
+            "$count",
+            color = if (highlight) color else AuroraTheme.colors.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = if (highlight) FontWeight.Bold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+private fun FilterRow(
+    selected: DownloadFilter,
+    tasks: List<DownloadTask>,
+    onSelect: (DownloadFilter) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        DownloadFilter.values().forEach { filter ->
+            val active = filter == selected
+            val count = tasks.count(filter::matches)
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        if (active) AuroraTheme.colors.accentPrimary.copy(alpha = 0.16f)
+                        else AuroraTheme.colors.cardBackground
+                    )
+                    .border(
+                        0.8.dp,
+                        if (active) AuroraTheme.colors.accentPrimary.copy(alpha = 0.6f) else AuroraTheme.colors.borderGlass,
+                        RoundedCornerShape(16.dp)
+                    )
+                    .clickable { onSelect(filter) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    filter.label,
+                    color = if (active) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                )
+                if (count > 0) {
+                    Text(
+                        " $count",
+                        color = if (active) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textTertiary,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadRow(
+    task: DownloadTask,
+    onIntent: (PlaybackIntent) -> Unit,
+    onRemoveRequest: (DownloadTask) -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val failed = task.status == DownloadStatus.FAILED
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DownloadCover(task)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    task.song.name,
+                    color = AuroraTheme.colors.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    task.song.singer,
+                    color = AuroraTheme.colors.textSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Text(
+                    DownloadText.subtitle(task),
+                    color = if (failed) Color(0xFFFF8A80) else AuroraTheme.colors.textTertiary,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp)
+                )
+                if (task.status == DownloadStatus.RUNNING) {
+                    LinearProgressIndicator(
+                        progress = { task.progressRatio },
+                        modifier = Modifier.fillMaxWidth().padding(top = 7.dp, end = 12.dp)
+                            .height(2.dp).clip(RoundedCornerShape(1.dp)),
+                        color = AuroraTheme.colors.accentPrimary,
+                        trackColor = AuroraTheme.colors.borderGlass
+                    )
+                }
+            }
+            StatusAction(task, onIntent)
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        AppIcons.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = AuroraTheme.colors.textTertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    when (task.status) {
+                        DownloadStatus.RUNNING, DownloadStatus.WAITING -> {
+                            MenuItem("暂停") {
+                                menuOpen = false
+                                onIntent(PlaybackIntent.PauseDownload(task.id))
+                            }
+                        }
+                        DownloadStatus.PAUSED -> {
+                            MenuItem("继续下载") {
+                                menuOpen = false
+                                onIntent(PlaybackIntent.ResumeDownload(task.id))
+                            }
+                        }
+                        DownloadStatus.FAILED -> {
+                            MenuItem("重试") {
+                                menuOpen = false
+                                onIntent(PlaybackIntent.RetryDownload(task.id))
+                            }
+                        }
+                        DownloadStatus.COMPLETED -> Unit
+                    }
+                    MenuItem("删除", danger = true) {
+                        menuOpen = false
+                        onRemoveRequest(task)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuItem(label: String, danger: Boolean = false, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Text(
+                label,
+                color = if (danger) Color(0xFFFF8A80) else AuroraTheme.colors.textPrimary,
+                fontSize = 13.sp
+            )
+        },
+        onClick = onClick
+    )
+}
+
+/** 行内快捷操作：随状态切换为暂停 / 继续 / 重试。 */
+@Composable
+private fun StatusAction(task: DownloadTask, onIntent: (PlaybackIntent) -> Unit) {
+    when (task.status) {
+        DownloadStatus.RUNNING -> ActionIcon(AppIcons.Pause, "暂停") { onIntent(PlaybackIntent.PauseDownload(task.id)) }
+        DownloadStatus.WAITING, DownloadStatus.PAUSED ->
+            ActionIcon(AppIcons.PlayArrow, "继续") { onIntent(PlaybackIntent.ResumeDownload(task.id)) }
+        DownloadStatus.FAILED -> ActionIcon(AppIcons.Refresh, "重试") { onIntent(PlaybackIntent.RetryDownload(task.id)) }
+        DownloadStatus.COMPLETED -> Icon(
+            AppIcons.Check,
+            contentDescription = "已完成",
+            tint = AuroraTheme.colors.accentPrimary,
+            modifier = Modifier.size(18.dp).padding(end = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun ActionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(icon, contentDescription = label, tint = AuroraTheme.colors.textSecondary, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun DownloadCover(task: DownloadTask) {
+    val picUrl = task.song.picUrl
+    val bitmap by produceState<Bitmap?>(initialValue = null, picUrl) {
+        value = if (picUrl.isNullOrBlank()) null else withContext(Dispatchers.IO) {
+            runCatching {
+                java.net.URL(picUrl.replace("{size}", "200")).openStream().use(BitmapFactory::decodeStream)
+            }.getOrNull()
+        }
+    }
+    Box(
+        modifier = Modifier.size(50.dp).clip(RoundedCornerShape(8.dp))
+            .background(AuroraTheme.colors.bgSurface)
+            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            if (task.status == DownloadStatus.COMPLETED) {
+                Box(
+                    Modifier.fillMaxSize().background(Color(0x66000000)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        AppIcons.Check,
+                        contentDescription = null,
+                        tint = AuroraTheme.colors.accentPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        } else {
+            Icon(
+                AppIcons.MusicNote,
+                contentDescription = null,
+                tint = AuroraTheme.colors.textTertiary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadEmptyState(filter: DownloadFilter) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            AppIcons.Download,
+            contentDescription = null,
+            tint = AuroraTheme.colors.textTertiary,
+            modifier = Modifier.size(34.dp)
+        )
+        Text(
+            when (filter) {
+                DownloadFilter.ALL -> "还没有下载的歌曲"
+                DownloadFilter.ACTIVE -> "没有进行中的下载"
+                DownloadFilter.COMPLETED -> "还没有完成的下载"
+                DownloadFilter.FAILED -> "没有失败的下载"
+            },
+            color = AuroraTheme.colors.textPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            if (filter == DownloadFilter.ALL) "长按任意歌曲，选择音质即可加入下载队列" else "切换上方的筛选条件查看其它任务",
+            color = AuroraTheme.colors.textTertiary,
+            fontSize = 11.sp
+        )
+    }
+}

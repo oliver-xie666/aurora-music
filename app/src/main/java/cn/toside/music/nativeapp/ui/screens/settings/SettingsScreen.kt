@@ -134,6 +134,15 @@ fun SettingsScreen(
                 )
             }
 
+            // 口令码（下载能力开关）
+            item(contentType = "download_code") {
+                DownloadCodeSection(
+                    unlocked = settings.downloadsUnlocked,
+                    hasSource = uiState.installedSources.isNotEmpty() || uiState.activeSourceId != null,
+                    onSubmit = { code -> playbackViewModel.onIntent(PlaybackIntent.UnlockDownloads(code)) }
+                )
+            }
+
             // Audio & Playback Preferences
             item(contentType = "audio_preferences") {
                 AudioPreferencesSection(

@@ -671,4 +671,58 @@ object AppIcons {
             close()
         }
     }
+
+    /** 下载：向下箭头落入托盘。 */
+    val Download: ImageVector = buildIcon("Download") {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(19f, 9f)
+            horizontalLineTo(15f)
+            verticalLineTo(3f)
+            horizontalLineTo(9f)
+            verticalLineTo(9f)
+            horizontalLineTo(5f)
+            lineTo(12f, 16f)
+            lineTo(19f, 9f)
+            close()
+            moveTo(5f, 18f)
+            verticalLineTo(20f)
+            horizontalLineTo(19f)
+            verticalLineTo(18f)
+            horizontalLineTo(5f)
+            close()
+        }
+    }
+
+    /** 已完成：对勾。 */
+    val Check: ImageVector = buildIcon("Check") {
+        path(fill = SolidColor(Color.White)) {
+            moveTo(9f, 16.17f)
+            lineTo(4.83f, 12f)
+            lineTo(3.41f, 13.41f)
+            lineTo(9f, 19f)
+            lineTo(21f, 7f)
+            lineTo(19.59f, 5.59f)
+            close()
+        }
+    }
+
+    /** 更多操作：竖排三点。 */
+    val MoreVert: ImageVector = buildIcon("MoreVert") {
+        path(fill = SolidColor(Color.White)) {
+            circle(12f, 5f)
+            circle(12f, 12f)
+            circle(12f, 19f)
+        }
+    }
+
+    /** 以贝塞尔曲线近似半径 2 的实心圆，供点状图标复用。 */
+    private fun androidx.compose.ui.graphics.vector.PathBuilder.circle(cx: Float, cy: Float, r: Float = 2f) {
+        val k = r * 0.5523f
+        moveTo(cx, cy - r)
+        curveTo(cx + k, cy - r, cx + r, cy - k, cx + r, cy)
+        curveTo(cx + r, cy + k, cx + k, cy + r, cx, cy + r)
+        curveTo(cx - k, cy + r, cx - r, cy + k, cx - r, cy)
+        curveTo(cx - r, cy - k, cx - k, cy - r, cx, cy - r)
+        close()
+    }
 }

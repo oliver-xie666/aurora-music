@@ -30,3 +30,6 @@ replay_pid*
 *.pem
 .env
 .env.*
+
+# Agent scratch space
+.workbuddy/tmp/

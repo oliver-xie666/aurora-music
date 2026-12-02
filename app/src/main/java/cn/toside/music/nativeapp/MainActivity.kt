@@ -52,6 +52,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { }
 
+    /** 从下载通知进入时直接打开下载管理页。 */
+    private val openDownloadsOnLaunch: Boolean
+        get() = intent?.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false) == true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionIfNeeded()
@@ -125,7 +129,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        AppNavigation(playbackViewModel = playbackViewModel)
+                        AppNavigation(
+                            playbackViewModel = playbackViewModel,
+                            openDownloadsOnLaunch = openDownloadsOnLaunch
+                        )
                     }
                 }
             }
@@ -136,5 +143,10 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (checkSelfPermission(POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         requestNotificationPermission.launch(POST_NOTIFICATIONS)
+    }
+
+    companion object {
+        /** 下载通知点击后打开下载管理页。 */
+        const val EXTRA_OPEN_DOWNLOADS = "extra_open_downloads"
     }
 }
