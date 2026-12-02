@@ -43,6 +43,13 @@ app/src/main/java/cn/toside/music/nativeapp/
 │   ├── engine/
 │   │   ├── SourceEngine.kt              // 音源抽象接口与原生 Bridge
 │   │   └── QuickJsSourceEngine.kt       // C/C++ 嵌入式 QuickJS 音源解析引擎 (协程异步调度)
+│   ├── download/
+│   │   ├── DownloadRepository.kt        // 下载队列唯一状态源 (并发调度/暂停续传/持久化)
+│   │   ├── SongDownloader.kt            // 单任务下载内核 (Range 断点续传/进度/取消)
+│   │   ├── AudioFilePublisher.kt        // 临时文件发布到系统媒体库 (Music/Aurora)
+│   │   └── DownloadService.kt           // dataSync 前台服务与进度通知
+│   ├── network/
+│   │   └── AudioRequestHeaders.kt       // 按音频来源补 Referer / UA 的统一规则
 │   ├── player/
 │   │   └── NativeAudioPlayer.kt         // Android 原生硬件加速 MediaPlayer 音频流播放引擎 (诊断日志+唤醒锁)
 │   └── repository/
@@ -76,10 +83,14 @@ app/src/main/java/cn/toside/music/nativeapp/
 │   │   │   ├── MyLibraryScreen.kt       // 「我的」资料库主视口
 │   │   │   ├── LikedSongsHeroCard.kt    // 「我喜欢的音乐」大红心英雄卡片
 │   │   │   └── PlaylistGrid.kt          // 自建歌单卡片网格
+│   │   ├── download/
+│   │   │   ├── DownloadManagerScreen.kt // 下载管理全屏视口 (概览/筛选/任务列表)
+│   │   │   └── SongActionSheet.kt       // 歌曲长按操作面板与音质选择
 │   │   └── settings/
 │   │       ├── SettingsScreen.kt        // 设置与音源管理主视口
 │   │       ├── ThemeModeSelector.kt     // 4 大主题模式与 5 色调色盘选择器
 │   │       ├── SourceManagerSection.kt  // 在线订阅输入与本地 JS 脚本导入 (持久化保存)
+│   │       ├── DownloadCodeSection.kt   // 下载能力口令码入口
 │   │       └── AudioPreferencesSection.kt// 优先音质、睡眠定时与缓存清理
 │   └── player/
 │       ├── MiniPlayerIsland.kt          // 底部常驻悬浮播放胶囊岛 (Z: 300)
@@ -162,6 +173,98 @@ app/src/main/java/cn/toside/music/nativeapp/
 
 ---
 
+### 阶段十一：歌曲下载与下载管理
+
+#### 任务 11.1：下载任务模型与文件命名规则
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/domain/model/DownloadTask.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/domain/model/DownloadFilter.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/domain/download/DownloadNaming.kt`
+* **实现规范**：
+  * `DownloadStatus` 定义 `WAITING / RUNNING / PAUSED / COMPLETED / FAILED` 五态，并提供 `isActive`、`isFinished` 判定；`DownloadTask` 携带歌曲、目标音质、字节进度、瞬时速度、落盘文件名与媒体库 URI、失败原因与时间戳。
+  * `DownloadFilter` 提供「全部 / 下载中 / 已完成 / 失败」四个筛选维度，各自实现 `matches(task)`，供列表与计数共用同一判定。
+  * `DownloadNaming` 负责纯字符串处理：非法文件名字符替换、超长截断、`歌手 - 歌名.扩展名` 拼接、扩展名优先取地址后缀（无后缀时按音质兜底）、MIME 映射、同名文件追加序号。
+  * `DownloadText` 统一体积、速度与状态副标题的格式化，避免界面各处自行拼接字符串。
+
+#### 任务 11.2：单任务下载内核
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/SongDownloader.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/data/network/AudioRequestHeaders.kt`
+* **实现规范**：
+  * 使用 OkHttp 同步 `execute()` 在 IO 线程读取响应流，按 64KB 缓冲区写入临时文件，每 400ms 回调一次进度（已下载、总大小、瞬时速度）。
+  * 断点续传：临时文件已存在时携带 `Range: bytes=<已有长度>-`，响应为 206 时追加写入；响应为 200 说明服务端不支持续传，则截断后从头写入。
+  * 取消语义：把当前协程 Job 的完成回调绑定到 `Call.cancel()`，暂停或移除任务时立即中断网络读取，不留悬挂连接。
+  * 完成校验：`content-length` 已知且实际写入不足时判定为中断失败，避免把半截文件当作完成品。
+  * 请求头按音频来源统一补齐 Referer 与桌面 UA，播放与下载共用 `AudioRequestHeaders`，消除两套逻辑。
+
+#### 任务 11.3：媒体库发布
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/AudioFilePublisher.kt`
+* **实现规范**：
+  * Android 10 及以上写入 `MediaStore.Audio`，相对路径 `Music/Aurora`，写入期间置 `IS_PENDING=1`，完成后置 0，保证其它应用不会扫描到未完成的文件。
+  * Android 9 及以下写入应用外部私有音乐目录，不额外申请存储权限。
+  * 提供同名检测：发布前按显示名查询媒体库（低版本改为检查目录），重名时由 `DownloadNaming.dedupe` 追加序号。
+
+#### 任务 11.4：下载队列调度与持久化
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/DownloadRepository.kt`
+* **实现规范**：
+  * 单一 `StateFlow<List<DownloadTask>>` 作为队列唯一状态源；并发上限 2，`schedule()` 在有空位时拉起等待队列中的下一个任务，并防止重入。
+  * 取链复用 `SourceRepository.resolveAudioUrl`（含跨平台换源），失败时记录可读原因而不是抛栈；地址为分片流（m3u8）时明确提示不支持保存。
+  * 直链拿到了但传输被中断（连接重置、长时间无数据）时，向 `resolveFromOtherSource` 取同曲的其它平台版本重下一次，仅重试一次；本地空间不足时不做换源，直接报可读原因。换源后临时文件作废，进度归零。
+  * 暂停保留 `.part` 文件并取消协程；继续时按文件长度续传；失败可单独重试；删除已完成任务同时移除媒体库记录。
+  * 状态变更写入 SharedPreferences，进度更新不写盘；冷启动恢复时把残留的 `RUNNING/WAITING` 任务置为 `PAUSED`，由用户决定何时继续。
+  * 失败原因做一次归并：403、404、连接被中断、超时、DNS 失败、空间不足分别给出面向用户的说明，不把底层异常原文直接抛给界面。
+
+#### 任务 11.5：前台下载服务与通知
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/data/download/DownloadService.kt`
+  * `app/src/main/AndroidManifest.xml`
+* **实现规范**：
+  * 新增 `dataSync` 类型前台服务并声明 `FOREGROUND_SERVICE_DATA_SYNC` 权限；队列存在运行或等待任务时保活，全部结束后自行退出。
+  * 通知展示当前下载歌曲、整体完成数与当前任务百分比，点击打开下载管理页；`setOnlyAlertOnce` 避免每条进度都响铃。
+  * 通过进程内持有者向服务暴露队列，服务不持有业务状态。
+
+#### 任务 11.6：MVI 接线
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackUiState.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackIntent.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackEffect.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/mvi/PlaybackViewModel.kt`
+* **实现规范**：
+  * 状态侧新增 `downloadTasks`、`downloadFilter`、`isDownloadManagerOpen`、`songActionTarget` 与能力开关；意图侧新增入队、暂停、继续、重试、删除、全部暂停/继续、清空已完成、切换筛选、开关管理页与长按目标。
+  * `PlaybackViewModel` 持有 `DownloadRepository`，把队列与筛选状态合并进 UI 状态；入队前校验能力开关，未启用时给出明确提示而不是静默失败。
+  * 队列出现活动任务时启动前台服务；启动失败（后台限制）写入诊断日志，不阻断下载本身。
+
+#### 任务 11.7：下载管理与歌曲操作界面
+* **修改文件**：
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/download/DownloadManagerScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/download/SongActionSheet.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/my/MyLibraryScreen.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/screens/settings/DownloadCodeSection.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/navigation/AppNavigation.kt`
+  * `app/src/main/java/cn/toside/music/nativeapp/ui/theme/AppIcons.kt`
+* **实现规范**：
+  * 下载管理页由「概览卡 → 筛选胶囊 → 任务列表」构成：概览给出已下载数量、占用空间、分状态计数（含暂停计数，仅在存在暂停任务时出现）与存储位置；删除入口一律先弹确认，说明会连带删除文件；列表行展示封面、标题、歌手、状态副标题与随状态切换的行内操作，附纵向三点菜单提供暂停/继续/重试/删除。
+  * 「我的」页新增下载入口卡，展示已完成数量，点击进入管理页；入口与播放器小岛、主题色、玻璃质感保持同一套设计令牌。
+  * 歌单详情、搜索结果与收藏列表的歌曲行升级为「单击播放、长按弹出操作面板」；面板顶部为歌曲信息，操作区按当前能力给出下载（含内联音质选择）、下一首播放、收藏切换。
+  * 补充 `Download`、`Check`、`MoreVert` 三个纯矢量图标，不引入图标扩展依赖。
+  * 所有新增文案使用中文，空态按筛选维度区分，不使用占位假数据。
+
+#### 任务 11.8：验证与回归
+* **修改文件**：
+  * `app/src/test/java/cn/toside/music/nativeapp/domain/download/DownloadNamingTest.kt`
+  * `app/src/test/java/cn/toside/music/nativeapp/domain/model/DownloadTaskTest.kt`
+  * `app/src/test/java/cn/toside/music/nativeapp/data/download/DownloadRepositoryTest.kt`
+  * `app/src/test/java/cn/toside/music/nativeapp/data/download/SongDownloaderTest.kt`
+* **实现规范**：
+  * 覆盖命名规则（非法字符、超长、缺歌手、后缀识别与兜底、重名追加）、体积与速度格式化、状态副标题、筛选判定、入队去重与删除。
+  * 用本地 HTTP 桩服务验证断点续传的协议分支：无 Range 支持时整段下载、206 时按 `Range: bytes=N-` 追加、忽略 Range 时丢弃旧分片重写、声明长度未写满判为中断、非 2xx 返回状态码。
+  * 执行 `testDebugUnitTest` 与 `assembleDebug`，并在真机验证：长按入队、并发上限、暂停后续传、失败重试、完成后文件出现在 `Music/Aurora`、通知栏进度与点击跳转、删除任务同步清理文件、冷启动恢复为已暂停。
+  * 队列测试注入同步调度器与阻塞式下载替身，在有限并发下断言「超出上限的任务保持等待」，避免依赖真实网络时序。
+
+---
+
 ## 🎯 历史实施检查清单（勾选项未重新验证）
 
 - [x] **Phase 1: Gradle KTS 与测试框架就绪** (任务 1.1 完成)
@@ -174,6 +277,7 @@ app/src/main/java/cn/toside/music/nativeapp/
 - [x] **Phase 8: 真机兼容性加固与循环类加载崩溃根治** (任务 8.1、8.2、8.3 完成)
 - [x] **Phase 9: 极光音乐工业级体验打磨与全工程解耦重构** (任务 9.1 ~ 9.8 完成)
 - [x] **Phase 10: 播放降级与音源持久化加固、全量主题全屏自适应与 120Hz 高刷调度** (任务 10.1 ~ 10.5 全部完成)
+- [ ] **Phase 11: 歌曲下载与下载管理** (任务 11.1 ~ 11.8 代码与单测完成，等待真机验证签字)
 
 ---
 

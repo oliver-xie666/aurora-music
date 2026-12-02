@@ -4,6 +4,8 @@ import cn.toside.music.nativeapp.data.repository.InstalledSource
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
+import cn.toside.music.nativeapp.domain.model.DownloadFilter
+import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.LyricLine
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
@@ -51,7 +53,14 @@ data class PlaybackUiState(
     val activeSourceId: String? = null,
     val isImportingSource: Boolean = false,
     val sourceImportError: String? = null,
-    val favoriteSongs: List<SongItem> = emptyList()
+    val favoriteSongs: List<SongItem> = emptyList(),
+    // 下载
+    val downloadsUnlocked: Boolean = false,
+    val downloadTasks: List<DownloadTask> = emptyList(),
+    val downloadFilter: DownloadFilter = DownloadFilter.ALL,
+    val isDownloadManagerOpen: Boolean = false,
+    /** 长按歌曲后弹出的操作面板所针对的歌曲。 */
+    val songActionTarget: SongItem? = null
 ) {
     val isPlaying: Boolean
         get() = playerStatus == PlayerStatus.PLAYING

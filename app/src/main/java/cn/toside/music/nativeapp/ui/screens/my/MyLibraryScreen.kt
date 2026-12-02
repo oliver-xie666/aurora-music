@@ -1,8 +1,10 @@
 package cn.toside.music.nativeapp.ui.screens.my
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
@@ -46,13 +49,16 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
  * Screen 06: My Library Screen.
  * Shows liked songs from the current playback queue. Favorites and playlists are not persisted yet.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MyLibraryScreen(
     playbackViewModel: PlaybackViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenDownloads: () -> Unit = {}
 ) {
     val uiState by playbackViewModel.uiState.collectAsState()
     val likedSongs = uiState.favoriteSongs
+    val completedDownloads = uiState.downloadTasks.count { it.status == DownloadStatus.COMPLETED }
 
     Column(
         modifier = modifier
@@ -107,6 +113,16 @@ fun MyLibraryScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Downloads entry (only after the capability is unlocked)
+            if (uiState.downloadsUnlocked) {
+                item(contentType = "download_entry") {
+                    DownloadEntryCard(
+                        completedCount = completedDownloads,
+                        onClick = onOpenDownloads
+                    )
+                }
+            }
+
             // Liked Songs Section
             item(contentType = "liked_hero") {
                 if (likedSongs.isNotEmpty()) {
@@ -174,7 +190,10 @@ fun MyLibraryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { playbackViewModel.onIntent(PlaybackIntent.SetQueue(likedSongs, index)) }
+                            .combinedClickable(
+                                onClick = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(likedSongs, index)) },
+                                onLongClick = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) }
+                            )
                             .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -237,5 +256,57 @@ fun MyLibraryScreen(
                 Spacer(modifier = Modifier.height(72.dp))
             }
         }
+    }
+}
+
+/**
+ * 「我的」页的下载入口，展示已完成数量与占用空间，点击进入下载管理。
+ */
+@Composable
+private fun DownloadEntryCard(completedCount: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AuroraTheme.colors.cardBackground)
+            .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(AuroraTheme.colors.accentPrimary.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = AppIcons.Download,
+                contentDescription = null,
+                tint = AuroraTheme.colors.accentPrimary,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "下载管理",
+                color = AuroraTheme.colors.textPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = if (completedCount > 0) "$completedCount 首已下载 · 本地可离线播放" else "还没有下载的歌曲",
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Text(
+            text = "查看",
+            color = AuroraTheme.colors.accentPrimary,
+            fontSize = 12.sp
+        )
     }
 }

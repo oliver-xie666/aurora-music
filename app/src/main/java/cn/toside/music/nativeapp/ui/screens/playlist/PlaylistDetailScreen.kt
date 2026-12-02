@@ -3,10 +3,12 @@ package cn.toside.music.nativeapp.ui.screens.playlist
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -107,6 +109,7 @@ fun PlaylistDetailScreen(
                         isPlaying = currentKey == "${song.source}:${song.id}",
                         isLiked = "${song.source}:${song.id}" in likedKeys,
                         onPlay = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, index)) },
+                        onLongPress = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
                         onToggleLike = { playbackViewModel.onIntent(PlaybackIntent.ToggleFavoriteSong(song)) }
                     )
                 }
@@ -301,6 +304,7 @@ private fun SectionHeader(count: Int) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SongRow(
     index: Int,
@@ -308,11 +312,13 @@ private fun SongRow(
     isPlaying: Boolean,
     isLiked: Boolean,
     onPlay: () -> Unit,
+    onLongPress: () -> Unit,
     onToggleLike: () -> Unit
 ) {
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().height(60.dp).clickable(onClick = onPlay)
+            modifier = Modifier.fillMaxWidth().height(60.dp)
+                .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
                 .padding(start = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
