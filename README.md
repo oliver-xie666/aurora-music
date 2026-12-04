@@ -44,7 +44,13 @@ app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-`testDebugUnitTest` 在开发主机上运行 JVM 单元测试；`compileDebugAndroidTestKotlin` 仅编译 Android UI 测试。运行 `connectedDebugAndroidTest` 需要已启动的模拟器或已连接的 Android 设备。音源脚本、在线平台接口及音频输出也需要在 Android 设备或模拟器上进行实际验证。
+`testDebugUnitTest` 在开发主机上运行 JVM 单元测试；`compileDebugAndroidTestKotlin` 仅编译 Android UI 测试。仪器测试请**不要**直接跑 `connectedDebugAndroidTest`：它会先卸载主包再安装测试包，在 ColorOS 上还会卡在 `pm install-commit`，并且**清空应用私有数据**（收藏、下载记录、已导入音源、设置）。正确流程（`adb install -r -t` + `am instrument`）见 [docs/runbooks/device-test.md](docs/runbooks/device-test.md)。音源脚本、在线平台接口及音频输出需要在真机或模拟器上实际验证。
+
+## 协作与文档
+
+- [AGENTS.md](AGENTS.md)：分支、提交、质量闸门、AI 边界与权限的**硬约束**，人与 AI 都遵守。
+- [docs/](docs/README.md)：文档索引。上手顺序 = README → AGENTS.md → `docs/architecture.md` → `docs/glossary.md` → `docs/runbooks/device-test.md`。
+- 新功能必须带 `docs/features/NN-<kebab>.md`（含验收条件与测试方式）；换库、跨层、改存储格式必须带 `docs/adr/`。
 
 ## 项目结构
 

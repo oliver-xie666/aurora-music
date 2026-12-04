@@ -1,0 +1,108 @@
+# 01 音源导入与取链
+
+> **状态**：已实现
+> **负责人**：项目作者
+> **关联**：ADR-0001（QuickJS 音源引擎）、ADR-0002（prefs + JSON 持久化）
+> **最后验证**：2026-12-04，OPPO PKJ110 / Android 16 —— 脚本加载、切源、取链、换源通过；**本地文件选择器完整路径未复验**（导入入口被系统中断），下次真机需补
+
+## 1. 一句话说明
+
+用户可以导入一份 LX Music 格式的 JavaScript 音源，让 App 通过它去解析歌曲的真实播放地址。
+
+## 2. 目标
+
+- 支持两条导入路径：本地 `.js` 文件、HTTP(S) 在线订阅地址。
+- 支持同时保存多个音源，随时切换激活、删除。
+- 播放时由当前激活音源完成「取链」，即把 `SongItem` 换成可播放 URL。
+
+## 3. 非目标（这次不做）
+
+- 不做音源市场 / 脚本商店，不内置任何第三方脚本。
+- 不支持多个音源同时生效（同一时刻只有一个激活音源）。
+- 不做脚本沙箱审计与权限隔离；仅提示「请使用可信来源」（见 ADR-0001 后果）。
+- 不内置平台级取链兜底：取链只走用户脚本。
+
+## 4. 用户可见行为
+
+| 步骤 | 用户操作 | 期望结果 |
+| --- | --- | --- |
+| 1 | 设置 → 自定义音源管理 → 本地 JS → 选文件 | 脚本执行成功 → Toast「本地脚本导入成功」，列表出现新条目并激活 |
+| 2 | 粘贴订阅 URL → 在线导入 | Toast「音源加载成功: <名称>」，条目来源标记为「在线订阅」 |
+| 3 | 点列表某项的「启用」 | Toast「已切换音源：<名称>」，该项显示「当前使用」 |
+| 4 | 点「删除」 | 弹确认框「确定删除"<名称>"？删除后需要重新导入才能使用。」→ 删除文件与记录 |
+| 5 | 播放任意在线歌曲 | 由脚本取链；失败时提示「音源未能解析播放链接，请检查音源配置」 |
+
+异常与边界：
+- 空文件 → Toast「脚本文件为空」；读取失败 → 「无法读取所选文件：<原因>」。
+- 脚本没 emit `lx.EVENT_NAMES.inited` → 「脚本执行失败或未完成 LX 音源初始化」。
+- 脚本执行成功但落盘失败 → 「音源已加载，但无法保存到本地管理列表」（本次仍可播，重启后丢失）。
+- 订阅 URL 非 http/https → 「仅支持 HTTP/HTTPS URL」；非 2xx → 「HTTP 请求失败: 状态码 <code>」；空响应 → 「订阅返回内容为空」。
+- 删除当前激活源后**不会自动激活**列表中的其它音源，需要用户手动启用。
+
+## 5. 数据与接口
+
+**存储**
+
+| 内容 | 位置 |
+| --- | --- |
+| 脚本文件 | `<filesDir>/sources/<uuid>.js`（路径经 `canonicalFile` 校验，防目录穿越） |
+| 已安装列表 | `SharedPreferences("aurora_source_prefs")` → `installed_sources`（JSON 数组：id / name / version / author / description / providers / origin / scriptFile / subscriptionUrl） |
+| 当前激活 | 同 prefs → `active_source_id`、`subscription_url` |
+| 遗留迁移 | 列表为空时把旧版 `filesDir/active_source.js` 复制进 `sources/` 并登记 |
+
+**脚本契约（`lx` 对象）**
+
+`lx.version`、`lx.env`（固定 `mobile`）、`lx.currentScriptInfo`、`lx.utils`（占位）、`lx.EVENT_NAMES`（`request` / `inited` / `updateAlert`）、`lx.on(event, handler)`、`lx.send(event, data)`、`lx.request(url, options, callback)`（返回取消函数）。
+
+`lx.request` 支持的 options：`headers`、`method`（默认 GET）、`form`（对象 → x-www-form-urlencoded）、`body`（Content-Type 含 json 时按 LX 语义二次 stringify）、`timeout`（钳制 1000–20000ms）。
+响应对象在 LX 基础上补：`statusCode`、`statusMessage`、`headers`、`body`（能被 JSONTokener 解析则给对象，否则给原文）、`url`（最终 URL）、`ok`。
+全局还注入了 `window`/`globalThis`、`console.*`、`setTimeout/setInterval`（延时钳制 0–60s）。
+
+**取链接口**
+
+`SourceRepository.resolveAudioUrl(source, song, quality): String?` —— 失败返回 `null`，不抛业务异常。
+
+## 6. 实现要点
+
+- **一次只请求一个音质**：`pickQuality` 从 `song.meta.qualityHashes` 里挑，酷我 `hires`/`flac24bit` 强制降为 `flac`（返回 .mflac 加密容器）；无声明时按 `hires → flac → 320k → 192k → 128k` 取第一个可用。旧实现跑整条音质链，单曲能打出十几次上游请求，会烧穿音源日配额（代码注释已标注该原因）。
+- **三层 URL 缓存**：内存 LRU 200 条（`LruMemoryCache`）；磁盘 `SharedPreferences("aurora_url_cache")`，值为 `{url, ts}`，TTL 24 小时，结构版本 `cache_version=2`（版本不符直接清空）；切源 / 删除源 / 清空激活源 / ViewModel 销毁时失效。
+- **并发合并**：同 `source:id:quality` 的在途请求共享一个 `CompletableDeferred`，防连点与预取重复打上游。
+- **降级**：非 hard reject（认证 / 配额 / 版权）才降一档到 `128k` 重试一次；hard reject 直接返回 null，避免二次烧额度。
+- **不可播放直链过滤**：`.mflac` / `.mgg` / `.mmp3`（含 URL decode 后判断）视为不可用。
+- **日志脱敏**：`DebugLogStore` 保留 250 条，URL 重写为 `host/[路径参数已隐藏]`，`token/cookie/authorization/password/secret` 一律打码，整体截断 1200 字。
+
+## 7. 验收条件
+
+- [ ] 本地导入成功后出现一条「本地脚本」条目并自动成为当前音源。
+- [ ] 杀进程重启后，已导入列表与当前激活音源都还在。
+- [ ] 同一脚本重复导入会产生两条独立记录，互不覆盖。
+- [ ] 点「启用」能在两个音源之间来回切换，切换后取链走新音源。
+- [ ] 删除当前激活源后，播放会提示需要导入音源，不会崩溃。
+- [ ] 订阅 URL 填 `ftp://...` 被拒绝，提示「仅支持 HTTP/HTTPS URL」。
+- [ ] 同一首歌连续点两次播放，日志里只出现一次上游取链请求。
+
+## 8. 怎么测
+
+**单元测试**（`app/src/test/java/.../data/repository/SourceRepositoryTest.kt`、`data/engine/QuickJsSourceEngineTest.kt`）
+
+- `importedScriptsAreKeptAsSeparatePackagesWhenContextIsAvailable`、`clearActiveSourceRemovesMetadataUrlAndCachedPlaybackUrls`
+- `testResolveUrlCaching`（二次取链命中缓存，`loadScript` 后缓存失效）
+- `importedUrlValidationAcceptsOnlyHttpAndHttps`、`testSubscriptionUrlEmptyByDefaultAndUpdatable`
+- `lxRequestAndPromiseHandlerResolveMusicUrl`、`initializationMayBeDeferredBySetTimeout`、`invalidScriptIsRejected`、`closeResetsReadyState`
+
+**真机步骤**
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+1. 设置 → 本地 JS → 选 `/sdcard/Download/WeiXin/裤佬SVIP音源(二改整合版) v3.0.0.js` → 看是否出现条目。
+2. 播放一首在线歌曲 → `logcat` 应有 `[SOURCE] 已切换音源` 与 `[PLAYER] 开始加载音频流；host=...`。
+3. 杀进程重开 → 列表与激活态保留。
+
+## 9. 风险与回滚
+
+- 脚本来自社区二改，返回值可能未解码（本轮真机已见歌手名含 `\u0026` 字面量），App 侧需要防御性清洗。
+- `quickjs-kt` 仍是 alpha，升级需回归全部取链路径。
+- 回滚：清空激活音源即可让 App 回到「只能浏览、不能播放」的安全态，不涉及数据迁移。
