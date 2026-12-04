@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 
 /**
- * 4 Primary Root Navigation Tabs aligned with LX_MUSIC_MOBILE_UI_SPEC.md
+ * 4 Primary Root Navigation Tabs aligned with docs/design/LX_MUSIC_MOBILE_UI_SPEC.md
  */
 sealed class Screen(
     val route: String,

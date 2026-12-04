@@ -1,8 +1,8 @@
 # 🎵 极光音乐 (Aurora Music) Android Native V1 计划与状态校准
 
-> 本文包含历史实施记录，打勾与旧测试数字不代表当前代码已通过验证。当前 v1 状态以源码审查、最近一次测试/构建和真机验证为准；尚未完成 QuickJS 真机端到端、后台播放等验证的能力不得宣称完成。
+> **归档说明（2026-12-04）**：本文是 v1 开发期的历史实施记录，已移入 `docs/archive/`，不再随代码更新。打勾与旧测试数字不代表当前代码已通过验证。当前状态以源码审查、最近一次 `testDebugUnitTest` / `assembleDebug` 与真机验证为准；未在真机验证过的能力不得宣称完成。协作规范见根目录 `AGENTS.md`。
 
-> **前置规范依据**：本计划严格基于 V1 版 UI 视觉规范与双端工程架构规格书 [LX_MUSIC_MOBILE_UI_SPEC.md](file:///C:/Users/dianwen.xie/Desktop/lx-music-native-app/LX_MUSIC_MOBILE_UI_SPEC.md) 及交互原型 [ui_design_preview.html](file:///C:/Users/dianwen.xie/Desktop/lx-music-native-app/ui_design_preview.html) 制定。
+> **前置规范依据**：本计划严格基于 V1 版 UI 视觉规范与双端工程架构规格书 [LX_MUSIC_MOBILE_UI_SPEC.md](../design/LX_MUSIC_MOBILE_UI_SPEC.md) 及交互原型 [ui_design_preview.html](../design/ui_design_preview.html) 制定。
 >
 > **核心开发准则**：
 > 1. **严格按 TDD (测试驱动开发) 推进**：每个大/小模块严格遵循 `红 (Red) -> 绿 (Green) -> 重构 (Refactor)` 流程，小模块编写后立即执行 JVM 单元测试验证逻辑闭环。
