@@ -35,6 +35,7 @@
 | 03 | [background-playback.md](features/03-background-playback.md) | 前台服务、通知栏控制、MediaSession、切歌复用实例 |
 | 04 | [cross-source-fallback.md](features/04-cross-source-fallback.md) | 主源失链时跨平台匹配换源、平台冷却、排除重试 |
 | 05 | [song-download.md](features/05-song-download.md) | 下载队列、断点续传、换源重下、MediaStore 落盘、失败文案 |
+| 07 | [tvcar-product-flavor.md](features/07-tvcar-product-flavor.md) | tvcar 构建变体：独立包名、32 位 ABI、电视/车机可安装 |
 
 ## 命名规则
 
