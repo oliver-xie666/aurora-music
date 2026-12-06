@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,10 +25,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.ui.DetailLayout
+import cn.toside.music.nativeapp.domain.ui.ResponsiveLayoutResolver
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
@@ -68,6 +76,11 @@ import kotlinx.coroutines.withContext
  *
  * 交互与 LX Music 一致（详情信息 + 歌曲列表 + 播放全部 / 收藏），
  * 视觉使用极光自有设计语言：固定返回栏、居中大封面、玻璃质感信息区、当前播放高亮。
+ *
+ * 响应式布局（详见 [ResponsiveLayoutResolver]）：
+ * - [DetailLayout.SINGLE_COLUMN]：手机竖屏，封面在上、列表在下，与改造前一致；
+ * - [DetailLayout.TWO_PANE]：平板 / 车机 / 电视，左侧信息常驻、右侧列表独立滚动，
+ *   避免 1280dp 宽屏上歌曲行横贯整屏导致阅读时视线跳跃。
  *
  * @author AI-Generated
  */
@@ -86,41 +99,121 @@ fun PlaylistDetailScreen(
 
     BackHandler { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
 
-    Box(modifier.fillMaxSize().background(AuroraTheme.colors.bgBase)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            DetailTopBar(
-                sourceName = playlist.source.displayName,
-                onBack = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
-            )
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().weight(1f),
-                contentPadding = PaddingValues(bottom = 96.dp)
-            ) {
-                item(key = "hero") { PlaylistHero(playlist) }
-                item(key = "actions") {
-                    ActionRow(
-                        allLiked = allLiked,
-                        downloadsUnlocked = state.downloadsUnlocked,
-                        onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
-                        onDownloadAll = { downloadAllOpen = true },
-                        onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
-                    )
+    val playAt: (Int) -> Unit = { index ->
+        playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, index))
+    }
+    val openActions: (SongItem) -> Unit = { song ->
+        playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song))
+    }
+    val toggleLike: (SongItem) -> Unit = { song ->
+        playbackViewModel.onIntent(PlaybackIntent.ToggleFavoriteSong(song))
+    }
+    val closeDetail: () -> Unit = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
+
+    BoxWithConstraints(modifier.fillMaxSize().background(AuroraTheme.colors.bgBase)) {
+        val layoutSpec = ResponsiveLayoutResolver.resolve(maxWidth.value, maxHeight.value)
+        val twoPane = layoutSpec.detailLayout == DetailLayout.TWO_PANE
+        // 0 表示不限制；否则取规格上限与实际宽度的较小值，超宽屏两侧自然留白
+        val contentWidth = if (layoutSpec.contentMaxWidthDp <= 0f) {
+            maxWidth
+        } else {
+            minOf(layoutSpec.contentMaxWidthDp.dp, maxWidth)
+        }
+
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(modifier = Modifier.width(contentWidth).fillMaxSize()) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    DetailTopBar(sourceName = playlist.source.displayName, onBack = closeDetail)
+
+                    if (twoPane) {
+                        Row(Modifier.fillMaxSize().weight(1f)) {
+                            // 左：歌单信息常驻。矮车机（约 480dp 高）下信息区会超高，故可独立滚动
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.42f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                PlaylistHero(playlist)
+                                ActionRow(
+                                    allLiked = allLiked,
+                                    downloadsUnlocked = state.downloadsUnlocked,
+                                    onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
+                                    onDownloadAll = { downloadAllOpen = true },
+                                    onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .width(0.5.dp)
+                                    .background(AuroraTheme.colors.borderGlass)
+                            )
+
+                            // 右：歌曲列表独立滚动
+                            Column(Modifier.weight(0.58f).fillMaxHeight()) {
+                                SectionHeader(playlist.songs.size)
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
+                                    contentPadding = PaddingValues(bottom = 96.dp)
+                                ) {
+                                    songListItems(
+                                        songs = playlist.songs,
+                                        currentKey = currentKey,
+                                        likedKeys = likedKeys,
+                                        onPlayAt = playAt,
+                                        onOpenActions = openActions,
+                                        onToggleLike = toggleLike
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().weight(1f),
+                            contentPadding = PaddingValues(bottom = 96.dp)
+                        ) {
+                            item(key = "hero") { PlaylistHero(playlist) }
+                            item(key = "actions") {
+                                ActionRow(
+                                    allLiked = allLiked,
+                                    downloadsUnlocked = state.downloadsUnlocked,
+                                    onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
+                                    onDownloadAll = { downloadAllOpen = true },
+                                    onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
+                                )
+                            }
+                            item(key = "section") { SectionHeader(playlist.songs.size) }
+                            songListItems(
+                                songs = playlist.songs,
+                                currentKey = currentKey,
+                                likedKeys = likedKeys,
+                                onPlayAt = playAt,
+                                onOpenActions = openActions,
+                                onToggleLike = toggleLike
+                            )
+                        }
+                    }
                 }
-                item(key = "section") { SectionHeader(playlist.songs.size) }
-                itemsIndexed(
-                    items = playlist.songs,
-                    key = { index, song -> "${song.source}:${song.id}:$index" }
-                ) { index, song ->
-                    SongRow(
-                        index = index,
-                        song = song,
-                        isPlaying = currentKey == "${song.source}:${song.id}",
-                        isLiked = "${song.source}:${song.id}" in likedKeys,
-                        onPlay = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, index)) },
-                        onLongPress = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
-                        onMore = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
-                        onToggleLike = { playbackViewModel.onIntent(PlaybackIntent.ToggleFavoriteSong(song)) }
-                    )
+
+                if (state.currentSong != null) {
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        MiniPlayerIsland(
+                            uiState = state,
+                            onIntent = playbackViewModel::onIntent,
+                            modifier = if (layoutSpec.miniPlayerMaxWidthDp > 0f) {
+                                Modifier.widthIn(max = layoutSpec.miniPlayerMaxWidthDp.dp)
+                            } else {
+                                Modifier
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -136,18 +229,32 @@ fun PlaylistDetailScreen(
                 }
             )
         }
+    }
+}
 
-        if (state.currentSong != null) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                MiniPlayerIsland(
-                    uiState = state,
-                    onIntent = playbackViewModel::onIntent
-                )
-            }
-        }
+/** 歌曲列表条目，单列与双栏两种布局共用，避免索引/收藏/播放态逻辑重复。 */
+private fun LazyListScope.songListItems(
+    songs: List<SongItem>,
+    currentKey: String?,
+    likedKeys: Set<String>,
+    onPlayAt: (Int) -> Unit,
+    onOpenActions: (SongItem) -> Unit,
+    onToggleLike: (SongItem) -> Unit
+) {
+    itemsIndexed(
+        items = songs,
+        key = { index, song -> "${song.source}:${song.id}:$index" }
+    ) { index, song ->
+        SongRow(
+            index = index,
+            song = song,
+            isPlaying = currentKey == "${song.source}:${song.id}",
+            isLiked = "${song.source}:${song.id}" in likedKeys,
+            onPlay = { onPlayAt(index) },
+            onLongPress = { onOpenActions(song) },
+            onMore = { onOpenActions(song) },
+            onToggleLike = { onToggleLike(song) }
+        )
     }
 }
 

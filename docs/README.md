@@ -36,6 +36,7 @@
 | 04 | [cross-source-fallback.md](features/04-cross-source-fallback.md) | 主源失链时跨平台匹配换源、平台冷却、排除重试 |
 | 05 | [song-download.md](features/05-song-download.md) | 下载队列、断点续传、换源重下、MediaStore 落盘、失败文案 |
 | 07 | [tvcar-product-flavor.md](features/07-tvcar-product-flavor.md) | tvcar 构建变体：独立包名、32 位 ABI、电视/车机可安装 |
+| 08 | [tvcar-widescreen-ui.md](features/08-tvcar-widescreen-ui.md) | 响应式 UI：宽度档位 × 屏幕形状双轴判定，适配手机/平板/车机/电视 |
 
 ## 命名规则
 
