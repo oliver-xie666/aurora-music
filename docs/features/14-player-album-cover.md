@@ -62,10 +62,11 @@
   - `domain/media/CoverUrlScaler.kt`：纯 Kotlin 地址升清，含尺寸档位吸附与幂等保证。
   - `data/image/CoverLoader.kt`：唯一接触网络与 `MediaMetadataRetriever` 的地方（从 `ui/screens/download/` 上移，符合「data 层才能碰外部世界」的分层约束）。带 LruCache（8MB，按像素计费）、单张图片按目标尺寸降采样。
   - `ui/player/AlbumCoverArt.kt`：Composable，`produceState` 拉 bitmap + 交叉淡入，失败走 fallback 插槽。
-  - `ui/player/VinylRecordRotation.kt`：唱片/圆盘旋转状态，暂停冻结角度而非归零。
+  - `ui/player/RecordRotation.kt`：唱片/圆盘旋转状态，暂停冻结角度而非归零（底栏圆盘直连；全屏唱片经 `rememberVinylSpinDegrees(isPlaying)` 提到切换容器，角度跨歌词 ↔ 封面延续）。
 - 关键变化：
   - `VinylHeroView` 新增 `coverSong: SongItem?` 参数，盘心由渐变方块 + 主轴孔改为封面 + 主轴孔；无封面时保留原渐变。
   - `MiniPlayerIsland` 42dp 圆盘由「渐变盘面 + 强调色圆点」改为封面；无封面保留原样式。
+  - `VinylHeroView` 不再自带旋转状态：全屏唱片改吃父级传入的 `spinDegrees`（`rememberVinylSpinDegrees(isPlaying)`，合入 10 后统一），保证「歌词 → 封面」回来时角度不丢，暂停/恢复也同样冻结与续转。
   - 旋转实现从 `rememberInfiniteTransition` 改为 `Animatable` 递进循环，暂停时取消协程即冻结角度。
 - 与其他模块的交互：仅读 `PlaybackUiState.currentSong`，不新增 Intent，不改变播放链路。
 

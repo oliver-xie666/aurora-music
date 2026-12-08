@@ -45,7 +45,7 @@
 - `domain/player/LyricScrollPlanner`：新增纯逻辑，`targetIndex` 负责「当前行上方留 2 行 + 上下界钳制 + 非法输入返回 -1」，`shouldAnimate` 负责「首次进入、远距离跳转（>12 行）、目标未变」时走瞬时定位。
 - `ui/player/FullPlayerSheet.kt`：`HeroArea` 把 `Crossfade` 换成 `AnimatedContent` + 自定义 `heroSwitchTransition`（淡入淡出叠加纵向位移，进 280ms / 出 160ms 有重叠）；封面分支同时改为 `fillMaxSize()`，让两个状态尺寸一致，这是消除塌陷的关键。
 - `ui/player/BilingualLyricView.kt`：滚动跟随改由 `LyricScrollPlanner` 决策，并记录上次滚到的行，首次定位用 `scrollToItem`（瞬时）。
-- `ui/player/VinylHeroView.kt`：自转角度抽成 `rememberVinylSpinDegrees()` 由切换容器持有，唱片内部用 `graphicsLayer { rotationZ = ... }` 在绘制阶段读取，既保住角度连续性，也避免每帧重组整个唱片子树。
+- `ui/player/VinylHeroView.kt`：自转角度抽成 `rememberVinylSpinDegrees(isPlaying)` 由切换容器持有，唱片内部用 `graphicsLayer { rotationZ = ... }` 在绘制阶段读取，既保住角度连续性，也避免每帧重组整个唱片子树。内部实现是 `Animatable` 逐圈递进（合入 14 后统一），暂停时角度原地冻结、不回 0°。
 
 ## 7. 验收条件
 
@@ -54,7 +54,7 @@
 - [ ] 歌词 → 封面方向的过渡中间帧同样正常；连续快速切换 5 次不崩溃、不闪烁，`logcat` 无 ANR。（退场中间帧未取到，见 REPORT 第 2、4 节）
 - [x] 打开歌词页首帧即停在当前行附近，不出现长距离滚动动画。（2026-12-08 取证：播放至 13s 进入，当前行居中高亮）
 - [ ] 长按拖动进度条跨段后，歌词立即定位到新位置，不播长滚动。
-- [ ] 播放中切回封面，唱片角度与切走前一致（不回 0°）；暂停时唱片角度为 0°。
+- [ ] 播放中切回封面，唱片角度与切走前一致（不回 0°）；暂停时唱片停在当前角度，恢复播放从该角度继续。
 - [x] `LyricScrollPlannerTest` 全绿。（9 项）
 
 ## 8. 怎么测
