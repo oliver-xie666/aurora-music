@@ -1,11 +1,5 @@
 package cn.toside.music.nativeapp.ui.player
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +35,15 @@ import cn.toside.music.nativeapp.ui.mvi.PlaybackUiState
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
+/** 底栏圆盘转一圈的时长：只有 42dp，转得比全屏唱片快一点才看得出在转。 */
+private const val MINI_ROTATION_PERIOD_MS = 12000
+
 /**
  * Floating Mini Player Island Capsule (Z: 300)
  * Aligned with Screen 01/02/06 UI Specification with reactive theme bindings.
+ *
+ * 左侧圆盘显示当前曲目的专辑封面，播放时缓慢旋转、暂停停在当前角度；
+ * 拿不到封面时回退到改造前的黑胶渐变（霓虹心点），不出现空白圆。
  */
 @Composable
 fun MiniPlayerIsland(
@@ -52,19 +52,7 @@ fun MiniPlayerIsland(
     modifier: Modifier = Modifier
 ) {
     val song = uiState.currentSong ?: return
-
-    // Vinyl rotation animation
-    val infiniteTransition = rememberInfiniteTransition(label = "miniVinylRotation")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotationAngle"
-    )
-    val activeRotation = if (uiState.isPlaying) rotation else 0f
+    val rotation = rememberRecordRotation(isPlaying = uiState.isPlaying, periodMs = MINI_ROTATION_PERIOD_MS)
 
     Box(
         modifier = modifier
@@ -82,28 +70,16 @@ fun MiniPlayerIsland(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Mini Rotating Vinyl (42dp)
-            Box(
+            // Mini Rotating Cover (42dp)
+            AlbumCoverArt(
+                song = song,
+                size = 42.dp,
+                shape = CircleShape,
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color(0xFF2A2E3D), Color(0xFF10131B), Color(0xFF07090E))
-                        )
-                    )
-                    .border(1.dp, AuroraTheme.colors.borderGlass, CircleShape)
-                    .rotate(activeRotation),
-                contentAlignment = Alignment.Center
-            ) {
-                // Vinyl Center Dot
-                Box(
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .background(AuroraTheme.colors.accentPrimary)
-                )
-            }
+                    .rotate(rotation)
+                    .border(1.dp, AuroraTheme.colors.borderGlass, CircleShape),
+                fallback = { MiniVinylFallback() }
+            )
 
             Spacer(modifier = Modifier.width(10.dp))
 
@@ -190,5 +166,27 @@ fun MiniPlayerIsland(
 
             Spacer(modifier = Modifier.width(4.dp))
         }
+    }
+}
+
+/** 无封面时的底栏圆盘：原有的黑胶渐变盘面 + 强调色心点。 */
+@Composable
+private fun MiniVinylFallback() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(
+                    listOf(Color(0xFF2A2E3D), Color(0xFF10131B), Color(0xFF07090E))
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(AuroraTheme.colors.accentPrimary)
+        )
     }
 }

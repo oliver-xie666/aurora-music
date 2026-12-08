@@ -1,0 +1,33 @@
+package cn.toside.music.nativeapp.ui.player
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.isActive
+
+/**
+ * 唱片 / 底栏圆盘的旋转角度。
+ *
+ * 用 [Animatable] 逐圈递进而不是 `rememberInfiniteTransition`：暂停时协程被取消，
+ * 角度就停在当前值，恢复播放从该角度继续。`rememberInfiniteTransition` 在暂停时归零，
+ * 盘心换成真实封面后这个回弹会非常刺眼。
+ *
+ * @param periodMs 转一圈的时长，底栏（小圆盘）比唱片转得快一点。
+ */
+@Composable
+fun rememberRecordRotation(isPlaying: Boolean, periodMs: Int): Float {
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(isPlaying, periodMs) {
+        if (!isPlaying) return@LaunchedEffect
+        while (isActive) {
+            angle.animateTo(
+                targetValue = angle.value + 360f,
+                animationSpec = tween(durationMillis = periodMs, easing = LinearEasing)
+            )
+        }
+    }
+    return angle.value
+}

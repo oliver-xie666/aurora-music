@@ -283,7 +283,7 @@ private fun HeroArea(
     discSize: Dp,
     modifier: Modifier = Modifier
 ) {
-    val spinDegrees = rememberVinylSpinDegrees()
+    val spinDegrees = rememberVinylSpinDegrees(isPlaying = uiState.isPlaying)
 
     Box(
         modifier = modifier,
@@ -312,7 +312,7 @@ private fun HeroArea(
                 ) {
                     VinylHeroView(
                         isPlaying = uiState.isPlaying,
-                        coverTitle = uiState.currentSong?.name.orEmpty(),
+                        coverSong = uiState.currentSong,
                         onVinylClick = onEnterLyric,
                         spinDegrees = spinDegrees,
                         discSize = discSize

@@ -1,12 +1,9 @@
 package cn.toside.music.nativeapp.ui.player
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,35 +30,43 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
+import kotlinx.coroutines.isActive
 
 /** 唱片默认外框直径，也是内部等比缩放的基准值。 */
 private val DefaultVinylDiscSize = 310.dp
 
-/** 唱片转一整圈的时间。 */
+/**
+ * 唱片转一整圈的时间。盘面大、纹路多，比底栏小圆盘慢一半，否则旋起来晃眼。
+ */
 private const val VINYL_SPIN_PERIOD_MS = 20000
 
 /**
  * 持有唱片的自转角度，交由父级（封面 / 歌词切换区）保管。
  *
- * 把无限动画提到切换容器之外，是为了让「歌词 → 封面」重新进场时唱片接着当前角度转，
+ * 把旋转状态提到切换容器之外，是为了让「歌词 → 封面」重新进场时唱片接着当前角度转，
  * 而不是从 0° 重新开始，否则切回封面的瞬间会看到唱片闪一下。
+ *
+ * 内部用 [Animatable] 逐圈递进而不是 `rememberInfiniteTransition`：暂停时协程被取消，
+ * 角度停在当前值，恢复播放从该角度继续；`rememberInfiniteTransition` 会归零，
+ * 盘心换成真实封面后这个回弹非常刺眼。
  *
  * 返回的 lambda 需要在绘制阶段读取（例如 `graphicsLayer { rotationZ = spinDegrees() }`），
  * 这样每帧只重绘、不重组整个唱片子树。
  */
 @Composable
-fun rememberVinylSpinDegrees(): () -> Float {
-    val transition = rememberInfiniteTransition(label = "vinylSpin")
-    val angle = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(VINYL_SPIN_PERIOD_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spinAngle"
-    )
+fun rememberVinylSpinDegrees(isPlaying: Boolean): () -> Float {
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(isPlaying) {
+        if (!isPlaying) return@LaunchedEffect
+        while (isActive) {
+            angle.animateTo(
+                targetValue = angle.value + 360f,
+                animationSpec = tween(durationMillis = VINYL_SPIN_PERIOD_MS, easing = LinearEasing)
+            )
+        }
+    }
     return remember(angle) { { angle.value } }
 }
 
@@ -68,6 +74,9 @@ fun rememberVinylSpinDegrees(): () -> Float {
  * Realistic Micro-grooved Vinyl Record with Spring-Damped Mechanical Tonearm.
  * Aligned with Screen 03 (Vinyl Hero View) in UI Spec with reactive accent theming.
  *
+ * @param isPlaying 是否处于播放态；只影响唱臂起落，唱片角度由 [spinDegrees] 冻结 / 恢复。
+ * @param coverSong 当前曲目，盘心显示它的专辑封面；无封面或传 null 时回退到渐变盘心，
+ * 保证「有封面 / 没封面」两态都不出现空白。
  * @param discSize 唱片外框直径。车机矮屏（<= 480dp 高）需传小值，否则 310dp 定尺会溢出被裁切。
  * 内部所有子元素按 310dp 基准等比缩放，视觉比例不变。
  * @param spinDegrees 唱片自转角度来源，通常用 [rememberVinylSpinDegrees] 提供，在绘制阶段读取。
@@ -75,7 +84,7 @@ fun rememberVinylSpinDegrees(): () -> Float {
 @Composable
 fun VinylHeroView(
     isPlaying: Boolean,
-    coverTitle: String,
+    coverSong: SongItem?,
     onVinylClick: () -> Unit,
     spinDegrees: () -> Float,
     modifier: Modifier = Modifier,
@@ -83,6 +92,7 @@ fun VinylHeroView(
 ) {
     val scale = discSize.value / DefaultVinylDiscSize.value
     fun scaled(base: Float): Dp = (base * scale).dp
+
 
     // Spring Mechanical Tonearm Rotation: 0° on vinyl, -28° lifted up
     val tonearmAngle by animateFloatAsState(
@@ -112,7 +122,7 @@ fun VinylHeroView(
                     )
                 )
                 .border(2.dp, Color(0x33FFFFFF), CircleShape)
-                .graphicsLayer { rotationZ = if (isPlaying) spinDegrees() else 0f },
+                .graphicsLayer { rotationZ = spinDegrees() },
             contentAlignment = Alignment.Center
         ) {
             // Grooves Canvas
@@ -129,25 +139,30 @@ fun VinylHeroView(
                 }
             }
 
-            // Center Label (90dp)
+            // Center Label (90dp)：有封面就贴封面，没有就保留原来的渐变盘心。
             Box(
                 modifier = Modifier
                     .size(scaled(90f))
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(AuroraTheme.colors.accentPrimary, Color(0xFF00B0FF))
-                        )
-                    )
                     .border(2.dp, Color.White.copy(alpha = 0.4f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                // Spindle Hole
+                if (coverSong != null) {
+                    AlbumCoverArt(
+                        song = coverSong,
+                        size = scaled(90f),
+                        shape = CircleShape,
+                        fallback = { VinylLabelFallback() }
+                    )
+                } else {
+                    VinylLabelFallback()
+                }
+
+                // Spindle Hole：真实唱片盘心的小孔，按 90dp 盘心比例收敛，别盖住封面主体
                 Box(
                     modifier = Modifier
-                        .size(scaled(18f))
+                        .size(scaled(10f))
                         .clip(CircleShape)
-                        .background(Color(0xFF07090E))
+                        .background(Color(0x9907090E))
                 )
             }
         }
@@ -190,4 +205,18 @@ fun VinylHeroView(
             )
         }
     }
+}
+
+/** 无封面时的盘心：改造前的强调色渐变，观感与旧版连续。 */
+@Composable
+private fun VinylLabelFallback() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    listOf(AuroraTheme.colors.accentPrimary, Color(0xFF00B0FF))
+                )
+            )
+    )
 }
