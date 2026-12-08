@@ -39,6 +39,8 @@ sealed interface PlaybackIntent {
     // Real Data & Source Intents
     data object RefreshLeaderboard : PlaybackIntent
     data class PerformSearch(val query: String) : PlaybackIntent
+    data class PerformPlaylistSearch(val query: String) : PlaybackIntent
+    data class SwitchSearchCategory(val category: SearchCategory) : PlaybackIntent
     data class ImportSourceUrl(val url: String, val onSuccess: () -> Unit = {}) : PlaybackIntent
     data class ImportLocalScript(val script: String, val onSuccess: () -> Unit = {}) : PlaybackIntent
     data object ClearSource : PlaybackIntent

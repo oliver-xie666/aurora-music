@@ -52,6 +52,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     private val _uiState = MutableStateFlow(PlaybackUiState(isLoadingRecommendations = true))
     private var sleepTimerJob: Job? = null
     private var searchRequestId = 0L
+    private var playlistSearchRequestId = 0L
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
 
@@ -261,6 +262,8 @@ class PlaybackViewModel @JvmOverloads constructor(
                 )
             }
             is PlaybackIntent.PerformSearch -> performSearch(intent.query)
+            is PlaybackIntent.PerformPlaylistSearch -> performPlaylistSearch(intent.query)
+            is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category)
             is PlaybackIntent.ImportSourceUrl -> importSourceUrl(intent.url, intent.onSuccess)
             is PlaybackIntent.ImportLocalScript -> importLocalScript(intent.script, intent.onSuccess)
             is PlaybackIntent.ActivateSource -> activateSource(intent.id)
@@ -500,6 +503,58 @@ class PlaybackViewModel @JvmOverloads constructor(
                     _uiState.update { it.copy(searchResults = emptyList(), isSearching = false, searchError = error.message ?: "搜索失败") }
                 }
             )
+        }
+    }
+
+    /** 歌单搜索：与 [performSearch] 同构，独立请求号做竞态保护，互不干扰。 */
+    private fun performPlaylistSearch(query: String) {
+        val requestId = ++playlistSearchRequestId
+        viewModelScope.launch {
+            if (query.isBlank()) {
+                _uiState.update {
+                    it.copy(
+                        playlistSearchResults = emptyList(),
+                        isSearchingPlaylists = false,
+                        searchQuery = "",
+                        playlistSearchError = null
+                    )
+                }
+                return@launch
+            }
+            val source = _uiState.value.selectedSource
+            _uiState.update { it.copy(isSearchingPlaylists = true, searchQuery = query, playlistSearchError = null) }
+            val result = sourceRepository.searchPlaylistResult(query, source)
+            if (requestId != playlistSearchRequestId) return@launch
+            result.fold(
+                onSuccess = { playlists ->
+                    _uiState.update {
+                        it.copy(
+                            playlistSearchResults = playlists,
+                            isSearchingPlaylists = false,
+                            playlistSearchError = null
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            playlistSearchResults = emptyList(),
+                            isSearchingPlaylists = false,
+                            playlistSearchError = error.message ?: "歌单搜索失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    /** 切换搜索分类；已有查询词时按新分类立即重发，与切平台 tab 的口径一致。 */
+    private fun switchSearchCategory(category: SearchCategory) {
+        if (_uiState.value.searchCategory == category) return
+        _uiState.update { it.copy(searchCategory = category) }
+        val query = _uiState.value.searchQuery
+        if (query.isNotBlank()) {
+            if (category == SearchCategory.PLAYLIST) performPlaylistSearch(query) else performSearch(query)
         }
     }
 
