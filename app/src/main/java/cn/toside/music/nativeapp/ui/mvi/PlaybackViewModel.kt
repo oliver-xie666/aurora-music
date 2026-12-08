@@ -612,7 +612,8 @@ class PlaybackViewModel @JvmOverloads constructor(
     override fun onCleared() {
         super.onCleared()
         sleepTimerJob?.cancel()
-        sourceRepository.clearCache()
+        // 只释放内存副本；磁盘链接缓存保留，下次启动仍可命中。
+        sourceRepository.clearMemoryCache()
     }
 
     private companion object {

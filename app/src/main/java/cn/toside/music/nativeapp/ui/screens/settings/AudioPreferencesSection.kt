@@ -37,6 +37,7 @@ fun AudioPreferencesSection(
     sleepTimerMinutes: Int,
     onSleepTimerSelected: (Int) -> Unit,
     onClearCache: () -> Unit,
+    cachedEntryCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val qualities = AudioQuality.entries
@@ -133,7 +134,11 @@ fun AudioPreferencesSection(
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "释放内存 LRU 音乐 URL 缓存",
+                        text = if (cachedEntryCount > 0) {
+                            "已缓存 $cachedEntryCount 条播放链接 · 清理后重新取链"
+                        } else {
+                            "暂无缓存的播放链接"
+                        },
                         color = AuroraTheme.colors.textTertiary,
                         fontSize = 11.sp
                     )

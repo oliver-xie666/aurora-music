@@ -458,7 +458,7 @@ class SourceRepositoryTest {
             .isGreaterThan(repository.toggleMatchScore(target, loose))
     }
 
-    // ---- 歌单搜索（docs/features/09-playlist-search.md） ----
+    // ---- 歌单搜索（docs/features/11-playlist-search.md） ----
 
     @Test
     fun playlistSearchUrlsMatchProviders() {
@@ -578,5 +578,84 @@ class SourceRepositoryTest {
         val result = repository.searchPlaylistResult("  ", SourceType.WY)
         assertThat(result.isSuccess).isTrue()
         assertThat(result.getOrNull()).isEmpty()
+    }
+
+    // ---- 清理缓存：内存 LRU + 磁盘上的播放链接缓存 ----
+    /**
+     * 设置页「清理缓存」必须连磁盘上的播放链接缓存一起清掉：
+     * 只清内存时，再次播放仍会命中 SharedPreferences 里的 24 小时链接，
+     * 用户看到的就是「点了没反应」。
+     */
+    @Test
+    fun clearCacheForcesNextResolveToMissDiskCache() = runTest {
+        val (repo, stored) = repositoryWithPersistentPrefs()
+
+        repo.resolveAudioUrl("kw", "2001", "320k")
+        assertThat(mockEngine.resolveCount).isEqualTo(1)
+        assertThat(stored.keys.filter { it != "cache_version" }).isNotEmpty()
+
+        repo.clearCache()
+
+        assertThat(stored.keys.filter { it != "cache_version" }).isEmpty()
+        assertThat(repo.cacheSize()).isEqualTo(0)
+
+        repo.resolveAudioUrl("kw", "2001", "320k")
+        assertThat(mockEngine.resolveCount).isEqualTo(2)
+    }
+
+    /**
+     * 设置页展示的缓存条数要把磁盘缓存算进去，否则内存 LRU 淘汰后用户看到的数字偏小。
+     */
+    @Test
+    fun cacheSizeCountsEntriesThatOnlySurviveOnDisk() = runTest {
+        val (repo, _) = repositoryWithPersistentPrefs()
+
+        repeat(3) { index -> repo.resolveAudioUrl("kw", "300$index", "320k") }
+
+        assertThat(repo.cacheSize()).isEqualTo(3)
+    }
+
+    @Test
+    fun clearCacheOnEmptyCacheLeavesNothingBehind() = runTest {
+        val (repo, stored) = repositoryWithPersistentPrefs()
+
+        repo.clearCache()
+
+        assertThat(repo.cacheSize()).isEqualTo(0)
+        assertThat(stored.keys.filter { it != "cache_version" }).isEmpty()
+    }
+
+    /** 用 mockk 拼一个可用的 SharedPreferences，让持久化链接缓存路径能在 JVM 单测里跑。 */
+    private fun repositoryWithPersistentPrefs(): Pair<SourceRepository, MutableMap<String, Any>> {
+        val stored = mutableMapOf<String, Any>()
+        val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>(relaxed = true)
+        val prefs = io.mockk.mockk<android.content.SharedPreferences>(relaxed = true)
+        val context = io.mockk.mockk<android.content.Context>(relaxed = true)
+
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        every { context.filesDir } returns kotlin.io.path.createTempDirectory().toFile()
+        every { prefs.edit() } returns editor
+        every { prefs.all } answers { stored.toMap() }
+        every { prefs.getString(any(), any()) } answers {
+            stored[args[0] as String] as? String ?: (args[1] as? String)
+        }
+        every { editor.putString(any(), any()) } answers {
+            stored[args[0] as String] = args[1] as String
+            editor
+        }
+        every { editor.putInt(any(), any()) } answers {
+            stored[args[0] as String] = args[1] as Int
+            editor
+        }
+        every { editor.remove(any()) } answers {
+            stored.remove(args[0] as String)
+            editor
+        }
+        every { editor.clear() } answers {
+            stored.clear()
+            editor
+        }
+
+        return SourceRepository(mockEngine, LruMemoryCache(maxEntries = 2), context) to stored
     }
 }
