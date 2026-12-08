@@ -42,10 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SongSelection
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
@@ -69,6 +73,10 @@ import kotlinx.coroutines.withContext
  * 交互与 LX Music 一致（详情信息 + 歌曲列表 + 播放全部 / 收藏），
  * 视觉使用极光自有设计语言：固定返回栏、居中大封面、玻璃质感信息区、当前播放高亮。
  *
+ * 多选：长按任意歌曲进入多选并选中该行，或点列表右上角「多选」；
+ * 多选态下每行左侧显示 checkbox，顶栏显示「已选 N 首」与「全选/全不选」，
+ * 底部下载按钮由「下载全部」变为「下载选择」。
+ *
  * @author AI-Generated
  */
 @Composable
@@ -81,16 +89,28 @@ fun PlaylistDetailScreen(
     val likedKeys = state.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
     val currentKey = state.currentSong?.let { "${it.source}:${it.id}" }
     val allLiked = playlist.songs.isNotEmpty() && playlist.songs.all { "${it.source}:${it.id}" in likedKeys }
-    var downloadAllOpen by remember { mutableStateOf(false) }
     val defaultQuality = playbackViewModel.settingsRepository.settings.value.preferredQuality
 
-    BackHandler { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
+    // 多选状态跟歌单实例绑定：换一张歌单自动清空，不会把上一张的选择带过来。
+    var selection by remember(playlist) { mutableStateOf(SongSelection()) }
+    val allIndices = remember(playlist.songs) { playlist.songs.indices.toList() }
+    var downloadRequest by remember(playlist) { mutableStateOf<DownloadRequest?>(null) }
+
+    val closePlaylist = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
+    BackHandler {
+        if (selection.isActive) selection = selection.exit() else closePlaylist()
+    }
 
     Box(modifier.fillMaxSize().background(AuroraTheme.colors.bgBase)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             DetailTopBar(
                 sourceName = playlist.source.displayName,
-                onBack = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
+                selection = selection,
+                allIndices = allIndices,
+                onBack = {
+                    if (selection.isActive) selection = selection.exit() else closePlaylist()
+                },
+                onToggleAll = { selection = selection.toggleAll(allIndices) }
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize().weight(1f),
@@ -101,12 +121,27 @@ fun PlaylistDetailScreen(
                     ActionRow(
                         allLiked = allLiked,
                         downloadsUnlocked = state.downloadsUnlocked,
+                        isSelecting = selection.isActive,
+                        selectedCount = selection.count,
                         onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
-                        onDownloadAll = { downloadAllOpen = true },
+                        onDownload = {
+                            downloadRequest = if (selection.isActive) {
+                                DownloadRequest(selection.pick(playlist.songs), "下载选择")
+                            } else {
+                                DownloadRequest(playlist.songs, "下载全部")
+                            }
+                        },
                         onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
                     )
                 }
-                item(key = "section") { SectionHeader(playlist.songs.size) }
+                item(key = "section") {
+                    SectionHeader(
+                        count = playlist.songs.size,
+                        showSelectEntry = !selection.isActive,
+                        // 空歌单没有可选内容，不提供入口。
+                        onEnterSelection = { if (playlist.songs.isNotEmpty()) selection = SongSelection(isActive = true) }
+                    )
+                }
                 itemsIndexed(
                     items = playlist.songs,
                     key = { index, song -> "${song.source}:${song.id}:$index" }
@@ -116,8 +151,16 @@ fun PlaylistDetailScreen(
                         song = song,
                         isPlaying = currentKey == "${song.source}:${song.id}",
                         isLiked = "${song.source}:${song.id}" in likedKeys,
-                        onPlay = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, index)) },
-                        onLongPress = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
+                        isSelecting = selection.isActive,
+                        isSelected = selection.contains(index),
+                        onClick = {
+                            if (selection.isActive) {
+                                selection = selection.toggle(index)
+                            } else {
+                                playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, index))
+                            }
+                        },
+                        onLongClick = { selection = selection.toggle(index) },
                         onMore = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
                         onToggleLike = { playbackViewModel.onIntent(PlaybackIntent.ToggleFavoriteSong(song)) }
                     )
@@ -125,16 +168,20 @@ fun PlaylistDetailScreen(
             }
         }
 
-        if (downloadAllOpen) {
-            DownloadAllSheet(
-                songs = playlist.songs,
-                defaultQuality = defaultQuality,
-                onDismiss = { downloadAllOpen = false },
-                onConfirm = { quality ->
-                    playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(playlist.songs, quality))
-                    downloadAllOpen = false
-                }
-            )
+        downloadRequest?.let { request ->
+            if (request.songs.isNotEmpty()) {
+                DownloadAllSheet(
+                    songs = request.songs,
+                    title = request.title,
+                    defaultQuality = defaultQuality,
+                    onDismiss = { downloadRequest = null },
+                    onConfirm = { quality ->
+                        playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(request.songs, quality))
+                        downloadRequest = null
+                        if (selection.isActive) selection = selection.exit()
+                    }
+                )
+            }
         }
 
         if (state.currentSong != null) {
@@ -151,33 +198,56 @@ fun PlaylistDetailScreen(
     }
 }
 
+/** 下载面板的入参数：点按钮那一刻就把要下载的曲子定下来，避免多选态变化后面板内容漂移。 */
+private data class DownloadRequest(val songs: List<SongItem>, val title: String)
+
 @Composable
-private fun DetailTopBar(sourceName: String, onBack: () -> Unit) {
+private fun DetailTopBar(
+    sourceName: String,
+    selection: SongSelection,
+    allIndices: List<Int>,
+    onBack: () -> Unit,
+    onToggleAll: () -> Unit
+) {
+    val selecting = selection.isActive
     Row(
         modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) {
             Icon(
-                AppIcons.KeyboardArrowDown,
-                contentDescription = "返回",
+                if (selecting) AppIcons.Close else AppIcons.KeyboardArrowDown,
+                contentDescription = if (selecting) "退出多选" else "返回",
                 tint = AuroraTheme.colors.textPrimary,
                 modifier = Modifier.size(20.dp)
             )
         }
         Text(
-            "歌单详情",
+            if (selecting) "已选 ${selection.count} 首" else "歌单详情",
             color = AuroraTheme.colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f)
         )
-        Text(
-            sourceName,
-            color = AuroraTheme.colors.textTertiary,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(end = 16.dp)
-        )
+        if (selecting) {
+            Text(
+                if (selection.isAllSelected(allIndices)) "全不选" else "全选",
+                color = AuroraTheme.colors.accentPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onToggleAll)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        } else {
+            Text(
+                sourceName,
+                color = AuroraTheme.colors.textTertiary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(end = 16.dp)
+            )
+        }
     }
 }
 
@@ -275,8 +345,10 @@ private fun buildMeta(playlist: OpenedPlaylist): String {
 private fun ActionRow(
     allLiked: Boolean,
     downloadsUnlocked: Boolean,
+    isSelecting: Boolean,
+    selectedCount: Int,
     onPlayAll: () -> Unit,
-    onDownloadAll: () -> Unit,
+    onDownload: () -> Unit,
     onCollect: () -> Unit
 ) {
     Row(
@@ -300,11 +372,21 @@ private fun ActionRow(
         }
         if (downloadsUnlocked) {
             // 与播放全部并排：整张歌单最常用的两个动作，样式上区分主次。
+            // 多选态下同一个按钮只下载选中的曲子，一首没选时置灰不可点。
+            val downloadEnabled = !isSelecting || selectedCount > 0
+            val downloadLabel = if (isSelecting) "下载选择" else "下载全部"
             Box(
                 modifier = Modifier.weight(0.82f).height(46.dp).clip(RoundedCornerShape(23.dp))
+                    .alpha(if (downloadEnabled) 1f else 0.45f)
                     .background(AuroraTheme.colors.cardBackground)
-                    .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(23.dp))
-                    .clickable(onClick = onDownloadAll),
+                    .border(
+                        0.8.dp,
+                        if (isSelecting) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.borderGlass,
+                        RoundedCornerShape(23.dp)
+                    )
+                    .then(
+                        if (downloadEnabled) Modifier.clickable(onClick = onDownload) else Modifier
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +397,7 @@ private fun ActionRow(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("下载全部", color = AuroraTheme.colors.textPrimary, fontSize = 13.sp)
+                    Text(downloadLabel, color = AuroraTheme.colors.textPrimary, fontSize = 13.sp)
                 }
             }
         }
@@ -341,14 +423,26 @@ private fun ActionRow(
 }
 
 @Composable
-private fun SectionHeader(count: Int) {
+private fun SectionHeader(count: Int, showSelectEntry: Boolean, onEnterSelection: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("歌曲", color = AuroraTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(8.dp))
         Text("$count", color = AuroraTheme.colors.textTertiary, fontSize = 11.sp)
+        Spacer(Modifier.weight(1f))
+        if (showSelectEntry) {
+            Text(
+                "多选",
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onEnterSelection)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
     }
 }
 
@@ -359,28 +453,30 @@ private fun SongRow(
     song: SongItem,
     isPlaying: Boolean,
     isLiked: Boolean,
-    onPlay: () -> Unit,
-    onLongPress: () -> Unit,
+    isSelecting: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onMore: () -> Unit,
     onToggleLike: () -> Unit
 ) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().height(60.dp)
-                .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(start = 14.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
-                if (isPlaying) {
-                    Icon(
+                when {
+                    isSelecting -> SelectionCheckbox(checked = isSelected)
+                    isPlaying -> Icon(
                         AppIcons.GraphicEq,
                         contentDescription = "正在播放",
                         tint = AuroraTheme.colors.accentPrimary,
                         modifier = Modifier.size(14.dp)
                     )
-                } else {
-                    Text("${index + 1}", color = AuroraTheme.colors.textTertiary, fontSize = 11.sp)
+                    else -> Text("${index + 1}", color = AuroraTheme.colors.textTertiary, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -413,21 +509,24 @@ private fun SongRow(
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 6.dp)
             )
-            IconButton(onClick = onToggleLike, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    if (isLiked) AppIcons.Favorite else AppIcons.FavoriteBorder,
-                    contentDescription = if (isLiked) "取消收藏" else "收藏",
-                    tint = if (isLiked) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textTertiary,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            IconButton(onClick = onMore, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    AppIcons.MoreVert,
-                    contentDescription = "更多操作",
-                    tint = AuroraTheme.colors.textTertiary,
-                    modifier = Modifier.size(16.dp)
-                )
+            // 多选态下收藏与更多会让位给勾选，避免误触打断批量操作。
+            if (!isSelecting) {
+                IconButton(onClick = onToggleLike, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        if (isLiked) AppIcons.Favorite else AppIcons.FavoriteBorder,
+                        contentDescription = if (isLiked) "取消收藏" else "收藏",
+                        tint = if (isLiked) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textTertiary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                IconButton(onClick = onMore, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        AppIcons.MoreVert,
+                        contentDescription = "更多操作",
+                        tint = AuroraTheme.colors.textTertiary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
         HorizontalDivider(
@@ -435,6 +534,27 @@ private fun SongRow(
             thickness = 0.6.dp,
             modifier = Modifier.padding(start = 52.dp, end = 16.dp)
         )
+    }
+}
+
+@Composable
+private fun SelectionCheckbox(checked: Boolean) {
+    val accent = AuroraTheme.colors.accentPrimary
+    Box(
+        modifier = Modifier.size(18.dp).clip(CircleShape)
+            .background(if (checked) accent else Color.Transparent)
+            .border(1.2.dp, if (checked) accent else AuroraTheme.colors.borderGlass, CircleShape)
+            .semantics { contentDescription = if (checked) "已选中" else "未选中" },
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Icon(
+                AppIcons.Check,
+                contentDescription = null,
+                tint = Color.Black,
+                modifier = Modifier.size(12.dp)
+            )
+        }
     }
 }
 
