@@ -1127,6 +1127,54 @@ class SourceRepository(
         .replace(Regex("&#10;|&#xA;", RegexOption.IGNORE_CASE), "\n")
         .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
 
+    /** 平台文本可能同时包含 HTML 实体与字面 Unicode 转义，统一转成可展示的纯文本。 */
+    internal fun decodeDisplayText(text: String): String = decodeUnicodeEscapes(decodeEntities(text))
+
+    /**
+     * 解码字面量 \uXXXX / \UXXXXXXXX（反斜杠是文本的一部分，不是 JSON 转义）。
+     * 支持 \uD800-\uDFFF 代理对；非法或孤立代理保持原样，避免误伤正常文本。
+     */
+    internal fun decodeUnicodeEscapes(text: String): String {
+        if (!text.contains('\\')) return text
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            if (text[i] == '\\' && i + 1 < text.length && (text[i + 1] == 'u' || text[i + 1] == 'U')) {
+                val digits = if (text[i + 1] == 'u') 4 else 8
+                val hexStart = i + 2
+                if (hexStart + digits <= text.length) {
+                    val code = text.substring(hexStart, hexStart + digits).toIntOrNull(16)
+                    if (code != null && code <= 0x10FFFF) {
+                        // 小写 \u 后紧跟低位代理时，合并为一个 Unicode 码点。
+                        if (digits == 4 && code in 0xD800..0xDBFF) {
+                            val lowStart = hexStart + digits
+                            if (lowStart + 6 <= text.length &&
+                                text[lowStart] == '\\' && text[lowStart + 1] == 'u'
+                            ) {
+                                val low = text.substring(lowStart + 2, lowStart + 6).toIntOrNull(16)
+                                if (low != null && low in 0xDC00..0xDFFF) {
+                                    val cp = 0x10000 + ((code - 0xD800) shl 10) + (low - 0xDC00)
+                                    out.append(String(Character.toChars(cp)))
+                                    i = lowStart + 6
+                                    continue
+                                }
+                            }
+                        }
+                        // 孤立代理码点不解码，保持原始文本。
+                        if (code !in 0xD800..0xDFFF) {
+                            out.append(String(Character.toChars(code)))
+                            i = hexStart + digits
+                            continue
+                        }
+                    }
+                }
+            }
+            out.append(text[i])
+            i++
+        }
+        return out.toString()
+    }
+
     /**
      * 酷我歌单详情：web 端 playListInfo 需要 csrf 校验，改用 PC 端 pl.svc 公开接口，
      * 该接口同时返回歌单标题、简介、封面、播放量与歌曲列表。
@@ -1822,7 +1870,7 @@ class SourceRepository(
                         val s = songsArr.getJSONObject(i)
                         val id = s.optString("id")
                         val name = s.optString("name")
-                        val singer = firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar"))
+                        val singer = decodeDisplayText(firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar")))
                         val album = s.optJSONObject("album")?.optString("name", "") ?: ""
                         val cover = s.optJSONObject("al")?.optString("picUrl")
                             ?: s.optJSONObject("album")?.optString("picUrl")
@@ -1850,7 +1898,7 @@ class SourceRepository(
                         val item = abslist.getJSONObject(i)
                         val id = item.optString("DC_TARGETID", item.optString("MUSICRID", "").replace("MUSIC_", ""))
                         val name = item.optString("SONGNAME", "未知曲目").replace("&nbsp;", " ")
-                        val singer = item.optString("ARTIST", "未知歌手").replace("&nbsp;", " ")
+                        val singer = decodeDisplayText(item.optString("ARTIST", "未知歌手"))
                         val album = item.optString("ALBUM", "").replace("&nbsp;", " ")
                         val duration = normalizeDurationMs(item.optLong("DURATION", 240L))
                         if (id.isNotBlank() && name.isNotBlank()) {
@@ -1881,7 +1929,7 @@ class SourceRepository(
                         val suffix = item.optString("Suffix")
                         val name = listOf(item.optString("OriSongName", item.optString("SongName")), suffix)
                             .filter { it.isNotBlank() }.joinToString(" ")
-                        val singer = firstArrayName(item.optJSONArray("Singers"))
+                        val singer = decodeDisplayText(firstArrayName(item.optJSONArray("Singers")))
                         val album = item.optString("AlbumName")
                         val duration = normalizeDurationMs(item.optLong("Duration", 0L))
                         val hash = item.optString("Hash", item.optString("hash"))
@@ -1908,7 +1956,7 @@ class SourceRepository(
                         val item = list.getJSONObject(i)
                         val id = item.optString("id", item.optString("mid"))
                         val name = item.optString("title")
-                        val singer = firstArrayName(item.optJSONArray("singer"))
+                        val singer = decodeDisplayText(firstArrayName(item.optJSONArray("singer")))
                         val album = item.optJSONObject("album")?.optString("name", "") ?: ""
                         val duration = normalizeDurationMs(item.optLong("interval", 0L))
                         val mid = item.optString("mid", id)
@@ -1933,7 +1981,7 @@ class SourceRepository(
                             val copyrightId = item.optString("copyrightId")
                             if (id.isBlank() || !seen.add(copyrightId.ifBlank { id })) continue
                             val name = item.optString("name")
-                            val singer = firstArrayName(item.optJSONArray("singerList"))
+                            val singer = decodeDisplayText(firstArrayName(item.optJSONArray("singerList")))
                             val album = item.optString("album")
                             val duration = normalizeDurationMs(item.optLong("duration", 0L))
                             if (name.isNotBlank()) {
