@@ -39,11 +39,29 @@ Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 
 | `refactor/v1.0.0-<desc>` | 重构（行为不变） | `develop/v1` | `develop/v1` |
 | `hotfix/v1.0.1-<desc>` | 线上紧急修复 | `main` | `main` + `develop/v1` |
 
+当前远程映射：`origin` = GitHub，`gitee` = Gitee；两个远程保持全分支一致，PR 流程以 Gitee 为准。
+
 - 描述必须说清改动本身：`feature/v1.0.0-song-download-resume`、`bugfix/v1.0.0-lyric-empty-lines`；禁止 `update`、`fix-bug`、`test1`。
 - **分支名由 AI 起名**：AI 拿到需求后先给出分支名并说明含义，再动手。
 - 小版本号怎么定：`main` 上的补丁发布走 `v1.0.1`、`v1.0.2`；功能累积到 `develop/v2` 才进 `v2.0.0`。
 - 合入只走 Gitee PR，合并用 `--no-ff` 保留分支历史；禁止 `push --force` 到 `main` / `develop/v1`。
 - 一个分支只做一件事。需求变了先改文档再改代码。
+
+### 新建分支前必须先同步集成分支（硬）
+
+`git switch -c <分支名> develop/vX` 是从**本地** `develop/vX` 拉分支。本地落后时，新分支会缺失最近提交，后续 PR 必然产生冲突。因此每次新建对话、每次新建分支前，先执行：
+
+```bash
+git fetch --all --prune
+git switch develop/v1
+git merge --ff-only gitee/develop/v1       # PR 流程以 Gitee 为权威
+git merge --ff-only origin/develop/v1      # 两远程应一致；不一致会在此失败并提示
+git switch -c feature/v1.0.0-<desc>
+```
+
+- 若 `merge --ff-only` 失败，说明本地或另一远程存在独立提交：先处理分叉（rebase / 合并 / 同步远程），**禁止**在过期基线上建分支。
+- 工作区有未提交改动时先 `git stash`，同步完成后再 `git stash pop`。
+- 建完分支立刻核对起点：`git log -1 --oneline` 应与 `gitee/develop/v1` 的 tip 一致。
 
 ## 3. 提交规范（硬）
 
