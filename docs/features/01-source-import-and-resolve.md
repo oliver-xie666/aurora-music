@@ -4,6 +4,7 @@
 > **负责人**：项目作者
 > **关联**：ADR-0001（QuickJS 音源引擎）、ADR-0002（prefs + JSON 持久化）
 > **最后验证**：2026-12-04，OPPO PKJ110 / Android 16 —— 脚本加载、切源、取链、换源通过；**本地文件选择器完整路径未复验**（导入入口被系统中断），下次真机需补
+> **补充（2026-12-08，Issue #IL1F18）**：设置页「清理缓存」改为清内存 + 磁盘 + 换源候选 + 平台健康度并回显条数，单测与 `assembleDebug` 通过；**当前无连接设备，真机未复验**
 
 ## 1. 一句话说明
 
@@ -65,7 +66,7 @@
 ## 6. 实现要点
 
 - **一次只请求一个音质**：`pickQuality` 从 `song.meta.qualityHashes` 里挑，酷我 `hires`/`flac24bit` 强制降为 `flac`（返回 .mflac 加密容器）；无声明时按 `hires → flac → 320k → 192k → 128k` 取第一个可用。旧实现跑整条音质链，单曲能打出十几次上游请求，会烧穿音源日配额（代码注释已标注该原因）。
-- **三层 URL 缓存**：内存 LRU 200 条（`LruMemoryCache`）；磁盘 `SharedPreferences("aurora_url_cache")`，值为 `{url, ts}`，TTL 24 小时，结构版本 `cache_version=2`（版本不符直接清空）；切源 / 删除源 / 清空激活源 / ViewModel 销毁时失效。
+- **三层 URL 缓存**：内存 LRU 200 条（`LruMemoryCache`）；磁盘 `SharedPreferences("aurora_url_cache")`，值为 `{url, ts}`，TTL 24 小时，结构版本 `cache_version=2`（版本不符直接清空）。切源 / 删除源 / 清空激活源 / ViewModel 销毁只清内存（`clearMemoryCache`），磁盘链接留给下次启动命中；设置页「清理缓存」走 `clearCache`，内存 + 磁盘 + 换源候选（`toggleCache`）+ 平台健康度（`platformFailures`）一起清空，并在按钮下方回显条数、点击后 Toast 报出清理结果。
 - **并发合并**：同 `source:id:quality` 的在途请求共享一个 `CompletableDeferred`，防连点与预取重复打上游。
 - **降级**：非 hard reject（认证 / 配额 / 版权）才降一档到 `128k` 重试一次；hard reject 直接返回 null，避免二次烧额度。
 - **不可播放直链过滤**：`.mflac` / `.mgg` / `.mmp3`（含 URL decode 后判断）视为不可用。
@@ -80,6 +81,8 @@
 - [ ] 删除当前激活源后，播放会提示需要导入音源，不会崩溃。
 - [ ] 订阅 URL 填 `ftp://...` 被拒绝，提示「仅支持 HTTP/HTTPS URL」。
 - [ ] 同一首歌连续点两次播放，日志里只出现一次上游取链请求。
+- [ ] 设置页「清理缓存」下方显示当前已缓存条数；点击后 Toast 报出清理条数，再点一次提示「暂无可清理的缓存」。
+- [ ] 清理后再播同一首歌，日志出现新的上游取链请求（不再命中磁盘缓存）。
 
 ## 8. 怎么测
 
@@ -87,6 +90,8 @@
 
 - `importedScriptsAreKeptAsSeparatePackagesWhenContextIsAvailable`、`clearActiveSourceRemovesMetadataUrlAndCachedPlaybackUrls`
 - `testResolveUrlCaching`（二次取链命中缓存，`loadScript` 后缓存失效）
+- `clearCacheForcesNextResolveToMissDiskCache`（清理后二次取链必须重新打上游，覆盖 Issue #IL1F18）
+- `cacheSizeCountsEntriesThatOnlySurviveOnDisk`、`clearCacheOnEmptyCacheLeavesNothingBehind`
 - `importedUrlValidationAcceptsOnlyHttpAndHttps`、`testSubscriptionUrlEmptyByDefaultAndUpdatable`
 - `scriptRequestAndPromiseHandlerResolveMusicUrl`、`initializationMayBeDeferredBySetTimeout`、`invalidScriptIsRejected`、`closeResetsReadyState`
 

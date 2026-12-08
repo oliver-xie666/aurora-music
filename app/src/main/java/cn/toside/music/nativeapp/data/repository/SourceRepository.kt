@@ -1903,11 +1903,39 @@ class SourceRepository(
         }
     }
 
+    /**
+     * 设置页「清理缓存」：内存 LRU、磁盘链接缓存、换源候选与平台健康度一起清掉。
+     *
+     * 只清内存等于没清——磁盘里 24 小时的链接会被下次播放直接读回来，
+     * 用户看到的现象就是「点了清除缓存没有任何变化」。
+     */
     fun clearCache() {
+        val cleared = cacheSize()
+        urlCache.clear()
+        runCatching {
+            urlPrefs?.edit()?.clear()?.putInt(URL_CACHE_VERSION_KEY, URL_CACHE_VERSION)?.apply()
+        }.onFailure { Log.w("SourceRepository", "清空磁盘链接缓存失败", it) }
+        toggleCache.clear()
+        platformFailures.clear()
+        DebugLogStore.add("SOURCE", "已清理播放链接缓存 $cleared 条")
+    }
+
+    /**
+     * 仅释放内存中的链接缓存。切源、删源、ViewModel 销毁这些场景用这个，
+     * 磁盘缓存要留给下次启动继续命中，避免离线/限流时无法播放。
+     */
+    fun clearMemoryCache() {
         urlCache.clear()
     }
 
-    fun cacheSize(): Int = urlCache.size()
+    /** 设置页展示的缓存条数：内存与磁盘取并集，同一首歌两个位置都命中只算一条。 */
+    fun cacheSize(): Int {
+        val memoryKeys = urlCache.snapshot().keys
+        val persistedKeys = runCatching {
+            urlPrefs?.all?.keys.orEmpty().filter { it != URL_CACHE_VERSION_KEY }
+        }.getOrDefault(emptyList())
+        return memoryKeys.union(persistedKeys).size
+    }
 
     private companion object {
         /** QQ 歌单详情分页参数：单页 200 首，最多 25 页（5000 首）。 */
