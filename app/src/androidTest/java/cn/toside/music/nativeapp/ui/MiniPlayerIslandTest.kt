@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 迷你播放栏的交互契约：新增的“下一首”按钮只切歌，不应误触整个胶囊的“打开全屏”。
+ * 迷你播放栏的交互契约：上一首 / 下一首按钮只切歌，不应误触整个胶囊的「打开全屏」。
  */
 @RunWith(AndroidJUnit4::class)
 class MiniPlayerIslandTest {
@@ -23,11 +23,8 @@ class MiniPlayerIslandTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun nextButtonSkipsTrackWithoutOpeningFullPlayer() {
-        val intents = mutableListOf<PlaybackIntent>()
+    private fun render(intents: MutableList<PlaybackIntent>) {
         val song = SongItem(id = "1", name = "测试歌曲", singer = "测试歌手")
-
         composeRule.setContent {
             MiniPlayerIsland(
                 uiState = PlaybackUiState(
@@ -37,11 +34,42 @@ class MiniPlayerIslandTest {
                 onIntent = { intents += it }
             )
         }
+    }
+
+    @Test
+    fun nextButtonSkipsTrackWithoutOpeningFullPlayer() {
+        val intents = mutableListOf<PlaybackIntent>()
+        render(intents)
 
         composeRule.onNodeWithContentDescription("下一首").performClick()
 
         composeRule.runOnIdle {
             assertEquals(listOf(PlaybackIntent.Next), intents)
+        }
+    }
+
+    @Test
+    fun previousButtonGoesBackWithoutOpeningFullPlayer() {
+        val intents = mutableListOf<PlaybackIntent>()
+        render(intents)
+
+        composeRule.onNodeWithContentDescription("上一首").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(PlaybackIntent.Previous), intents)
+        }
+    }
+
+    @Test
+    fun transportButtonsDispatchOnlyTheirOwnIntent() {
+        val intents = mutableListOf<PlaybackIntent>()
+        render(intents)
+
+        composeRule.onNodeWithContentDescription("上一首").performClick()
+        composeRule.onNodeWithContentDescription("下一首").performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(PlaybackIntent.Previous, PlaybackIntent.Next), intents)
         }
     }
 }

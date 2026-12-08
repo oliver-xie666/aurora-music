@@ -133,6 +133,26 @@ fun MiniPlayerIsland(
                 )
             }
 
+            Spacer(modifier = Modifier.width(2.dp))
+
+            // Previous Track Button：与全屏播放器共用 PlaybackIntent.Previous，不重复实现切歌逻辑。
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable { onIntent(PlaybackIntent.Previous) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppIcons.SkipPrevious,
+                    contentDescription = "上一首",
+                    tint = AuroraTheme.colors.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
             // Play / Pause Circle Button
             Box(
                 modifier = Modifier
