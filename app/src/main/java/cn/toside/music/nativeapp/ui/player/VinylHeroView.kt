@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
@@ -35,35 +37,52 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 /** 唱片默认外框直径，也是内部等比缩放的基准值。 */
 private val DefaultVinylDiscSize = 310.dp
 
+/** 唱片转一整圈的时间。 */
+private const val VINYL_SPIN_PERIOD_MS = 20000
+
+/**
+ * 持有唱片的自转角度，交由父级（封面 / 歌词切换区）保管。
+ *
+ * 把无限动画提到切换容器之外，是为了让「歌词 → 封面」重新进场时唱片接着当前角度转，
+ * 而不是从 0° 重新开始，否则切回封面的瞬间会看到唱片闪一下。
+ *
+ * 返回的 lambda 需要在绘制阶段读取（例如 `graphicsLayer { rotationZ = spinDegrees() }`），
+ * 这样每帧只重绘、不重组整个唱片子树。
+ */
+@Composable
+fun rememberVinylSpinDegrees(): () -> Float {
+    val transition = rememberInfiniteTransition(label = "vinylSpin")
+    val angle = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(VINYL_SPIN_PERIOD_MS, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "spinAngle"
+    )
+    return remember(angle) { { angle.value } }
+}
+
 /**
  * Realistic Micro-grooved Vinyl Record with Spring-Damped Mechanical Tonearm.
  * Aligned with Screen 03 (Vinyl Hero View) in UI Spec with reactive accent theming.
  *
  * @param discSize 唱片外框直径。车机矮屏（<= 480dp 高）需传小值，否则 310dp 定尺会溢出被裁切。
  * 内部所有子元素按 310dp 基准等比缩放，视觉比例不变。
+ * @param spinDegrees 唱片自转角度来源，通常用 [rememberVinylSpinDegrees] 提供，在绘制阶段读取。
  */
 @Composable
 fun VinylHeroView(
     isPlaying: Boolean,
     coverTitle: String,
     onVinylClick: () -> Unit,
+    spinDegrees: () -> Float,
     modifier: Modifier = Modifier,
     discSize: Dp = DefaultVinylDiscSize
 ) {
     val scale = discSize.value / DefaultVinylDiscSize.value
     fun scaled(base: Float): Dp = (base * scale).dp
-    // Vinyl Continuous Rotation (20s per rotation)
-    val infiniteTransition = rememberInfiniteTransition(label = "vinylSpin")
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(20000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spinAngle"
-    )
-    val activeSpin = if (isPlaying) spinAngle else 0f
 
     // Spring Mechanical Tonearm Rotation: 0° on vinyl, -28° lifted up
     val tonearmAngle by animateFloatAsState(
@@ -93,7 +112,7 @@ fun VinylHeroView(
                     )
                 )
                 .border(2.dp, Color(0x33FFFFFF), CircleShape)
-                .rotate(activeSpin),
+                .graphicsLayer { rotationZ = if (isPlaying) spinDegrees() else 0f },
             contentAlignment = Alignment.Center
         ) {
             // Grooves Canvas

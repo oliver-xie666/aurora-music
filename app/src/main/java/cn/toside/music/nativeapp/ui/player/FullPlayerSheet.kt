@@ -5,9 +5,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -276,13 +283,17 @@ private fun HeroArea(
     discSize: Dp,
     modifier: Modifier = Modifier
 ) {
+    val spinDegrees = rememberVinylSpinDegrees()
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        Crossfade(
+        AnimatedContent(
             targetState = isLyricMode,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+            transitionSpec = { heroSwitchTransition(toLyric = targetState) },
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize(),
             label = "vinylLyricToggle"
         ) { showLyric ->
             if (showLyric) {
@@ -293,7 +304,9 @@ private fun HeroArea(
                     onSwitchToVinyl = onSwitchToVinyl
                 )
             } else {
+                // 两种状态统一铺满切换区：容器尺寸恒定，切换时不会先塌陷再弹出，这是「生硬」的主因。
                 Column(
+                    modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -301,6 +314,7 @@ private fun HeroArea(
                         isPlaying = uiState.isPlaying,
                         coverTitle = uiState.currentSong?.name.orEmpty(),
                         onVinylClick = onEnterLyric,
+                        spinDegrees = spinDegrees,
                         discSize = discSize
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -499,4 +513,29 @@ private fun PlayerControlsBlock(
             )
         }
     }
+}
+
+/** 进场时长：略长于出场，保证有重叠、中间不空拍。 */
+private const val HeroEnterDurationMs = 280
+
+/** 出场时长：短促退出，让用户立刻看到新内容。 */
+private const val HeroExitDurationMs = 160
+
+/**
+ * 封面 / 歌词切换的过渡：淡入淡出叠加小幅纵向位移（Material「共享轴」思路）。
+ *
+ * 进场内容从下方推上来后停稳，退场内容向上让位；回到封面时方向相反。
+ * 全程容器尺寸不变（两个分支都铺满），所以不会再出现原先那种「先塌陷再弹出」的硬切。
+ */
+private fun heroSwitchTransition(toLyric: Boolean): ContentTransform {
+    val incoming = fadeIn(tween(HeroEnterDurationMs, easing = FastOutSlowInEasing)) +
+        slideInVertically(tween(HeroEnterDurationMs, easing = FastOutSlowInEasing)) { height ->
+            if (toLyric) height / 10 else -height / 10
+        }
+    val outgoing = fadeOut(tween(HeroExitDurationMs, easing = FastOutLinearInEasing)) +
+        slideOutVertically(tween(HeroExitDurationMs, easing = FastOutLinearInEasing)) { height ->
+            if (toLyric) -height / 14 else height / 14
+        }
+
+    return incoming togetherWith outgoing
 }
