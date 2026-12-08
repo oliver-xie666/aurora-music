@@ -19,12 +19,14 @@ import cn.toside.music.nativeapp.domain.model.SongMeta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,28 +75,34 @@ class DownloadRepository(
 
     /**
      * 加入下载队列，返回真正新增的任务数（已在队列或已完成的同音质任务会被忽略）。
+     *
+     * 去重与追加必须在同一次 CAS 里完成：读快照再写回会让并发的 enqueue 互相覆盖。
      */
     fun enqueue(songs: List<SongItem>, quality: AudioQuality): Int {
         if (songs.isEmpty()) return 0
-        val existing = _tasks.value.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}" }
         val now = System.currentTimeMillis()
-        val added = songs.mapNotNull { song ->
-            val key = "${song.source}:${song.id}|$quality"
-            if (!existing.add(key)) return@mapNotNull null
-            DownloadTask(
-                id = "${song.source}_${song.id}_${quality.name}_$now",
-                song = song,
-                quality = quality,
-                status = DownloadStatus.WAITING,
-                createdAt = now
-            )
+        var addedCount = 0
+        _tasks.update { current ->
+            val existing = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}" }
+            val added = songs.mapNotNull { song ->
+                val key = "${song.source}:${song.id}|$quality"
+                if (!existing.add(key)) return@mapNotNull null
+                DownloadTask(
+                    id = "${song.source}_${song.id}_${quality.name}_$now",
+                    song = song,
+                    quality = quality,
+                    status = DownloadStatus.WAITING,
+                    createdAt = now
+                )
+            }
+            addedCount = added.size
+            if (added.isEmpty()) current else current + added
         }
-        if (added.isEmpty()) return 0
-        _tasks.value = _tasks.value + added
+        if (addedCount == 0) return 0
         persist()
-        DebugLogStore.add("DOWNLOAD", "加入下载队列 ${added.size} 首（${quality.label}）")
+        DebugLogStore.add("DOWNLOAD", "加入下载队列 $addedCount 首（${quality.label}）")
         schedule()
-        return added.size
+        return addedCount
     }
 
     fun pause(id: String) {
@@ -141,7 +149,7 @@ class DownloadRepository(
         }
         if (duplicate != null) {
             // 目标音质已有记录，这条让位，避免同一首歌出现两条等价下载项。
-            _tasks.value = _tasks.value.filterNot { it.id == id }
+            _tasks.update { list -> list.filterNot { it.id == id } }
             persist()
             DebugLogStore.add("DOWNLOAD", "已在队列中：${task.song.name}（${quality.label}）")
             schedule()
@@ -178,7 +186,7 @@ class DownloadRepository(
         val task = _tasks.value.firstOrNull { it.id == id } ?: return
         activeJobs.remove(id)?.cancel()
         deleteLocalFile(task)
-        _tasks.value = _tasks.value.filterNot { it.id == id }
+        _tasks.update { list -> list.filterNot { it.id == id } }
         persist()
         schedule()
     }
@@ -230,7 +238,7 @@ class DownloadRepository(
     fun clearCompleted() {
         val completed = _tasks.value.filter { it.status == DownloadStatus.COMPLETED }
         completed.forEach { deleteLocalFile(it) }
-        _tasks.value = _tasks.value.filterNot { it.status == DownloadStatus.COMPLETED }
+        _tasks.update { list -> list.filterNot { it.status == DownloadStatus.COMPLETED } }
         persist()
     }
 
@@ -270,7 +278,9 @@ class DownloadRepository(
     }
 
     private fun startTask(task: DownloadTask) {
-        val job = scope.launch(workerDispatcher) {
+        // 先注册名额再启动：协程体有可能在 launch 返回前就跑完（Unconfined，或取链失败等快速路径），
+        // 那样 finally 里的 remove 会扑空，随后的 put 留下一条已结束的僵尸条目占住并发名额。
+        val job = scope.launch(workerDispatcher, start = CoroutineStart.LAZY) {
             updateTask(task.id) { it.copy(status = DownloadStatus.RUNNING, error = null) }
             try {
                 runTask(task)
@@ -285,6 +295,7 @@ class DownloadRepository(
             }
         }
         activeJobs[task.id] = job
+        job.start()
     }
 
     private suspend fun runTask(task: DownloadTask) {
@@ -427,12 +438,19 @@ class DownloadRepository(
 
     // endregion
 
+    /**
+     * 任务状态的唯一写入口。
+     *
+     * `MutableStateFlow.value` 的 setter 是线程安全的，但「读 → map → 写」不是：
+     * 两个下载线程各自读到同一份快照再分别写回，后写的会把先写的状态覆盖回旧值，
+     * 表现为任务在下载、界面却停在「等待中」，且这份回退结果会被 persist 落库。
+     * 因此一律走 [update] 的 CAS 重试，保证并发转移互不丢失。
+     */
     private fun updateTask(id: String, persist: Boolean = true, block: (DownloadTask) -> DownloadTask) {
         var changed = false
-        _tasks.value = _tasks.value.map { task ->
-            if (task.id != id) return@map task
-            val updated = block(task)
-            if (updated != task) changed = true
+        _tasks.update { tasks ->
+            val updated = tasks.map { task -> if (task.id == id) block(task) else task }
+            changed = updated != tasks
             updated
         }
         if (changed && persist) persist()
