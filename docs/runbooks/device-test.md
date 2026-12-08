@@ -47,6 +47,8 @@ adb -s <serial> shell dumpsys media_session | grep -E "state=PlaybackState|metad
 
 截图归档到 `test-results/adb/YYYY-MM-DD/`，并在同目录写一份 `REPORT.md`（模板见该目录历史文件）。
 
+**清理取证目录时别漏掉被 ignore 的文件**：根 `.gitignore` 有 `*.apk`（第 15 行，Generated packages 分组），现场装包留下的 `installed.apk` 十几 MB 不会出现在 `git status` 和 `git clean -fdn` 的输出里，只看这两个命令会以为目录已经瘦下来了。清理前用 `du -sh <目录>` 对账，枚举候选一律用 `git clean -fdxn <目录>`（含 ignored），或 `git status --ignored --short <目录>`。
+
 ## 4. 仪器测试：**不要用 `connectedDebugAndroidTest`**
 
 **坑（已实测）**：`./gradlew connectedDebugAndroidTest` 会走 UTP，先卸载主包再装 androidTest 包。在 ColorOS 上卡在 `pm install-commit`（`ShellCommandUnresponsiveException`），任务失败；更严重的是**卸载会清空应用私有数据**——收藏、下载记录、已导入音源脚本、设置全丢。
