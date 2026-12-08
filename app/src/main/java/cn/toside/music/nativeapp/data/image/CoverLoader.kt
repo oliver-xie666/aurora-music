@@ -1,4 +1,4 @@
-package cn.toside.music.nativeapp.ui.screens.download
+package cn.toside.music.nativeapp.data.image
 
 import android.content.Context
 import android.graphics.Bitmap
