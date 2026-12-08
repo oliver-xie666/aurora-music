@@ -48,7 +48,8 @@ fun DownloadAllSheet(
     defaultQuality: AudioQuality,
     onDismiss: () -> Unit,
     onConfirm: (AudioQuality) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    title: String = "下载全部"
 ) {
     val qualities = remember(songs) { DownloadQualityPolicy.forSongs(songs) }
     var selected by remember(songs, qualities) {
@@ -93,7 +94,7 @@ fun DownloadAllSheet(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "下载全部",
+                        title,
                         color = AuroraTheme.colors.textPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
