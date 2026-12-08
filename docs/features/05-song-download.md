@@ -64,6 +64,8 @@
 - **文件名**：`DownloadNaming.buildFileName` = `歌手 - 歌名.ext`，非法字符 `\/:*?"<>|` 与控制字符替换为空格、压空格、去首尾点、截断 80 字；扩展名优先取直链真实后缀（mp3/flac/m4a/aac/wav/ogg/ape），取不到时无损档 fallback `flac`、其余 `mp3`。
 - **目录校验**：`DownloadFolder.normalize` 统一反斜杠、去首尾斜杠、拒绝 `.`/`..` 段与空值。**已知宽松点**：前导 `/` 被裁掉后仍接受 `"/Music/Aurora"`，且不拦截 `"C:/Music"` 这类带盘符写法，界面层需要拦。
 - **发布**：Android 10+ 走 MediaStore + `IS_PENDING`，写完清 pending 并删除 `.part`；10 以下走 `DIRECTORY_MUSIC` 冲突改名 `(1)`、`(2)`。目录不可用时逐级回退到 `Music/Aurora` → `Music`。
+- **状态并发安全**：`_tasks` 的所有写入走 `MutableStateFlow.update {}`（CAS 重试）。`value` 的 setter 虽线程安全，但「读 → map → 写」不是：两个 IO 线程读到同一份快照分别写回会丢失更新，表现为任务在下载、界面停在「等待中」，且回退结果会被 persist 落库。仅 `init` 的 `restoreTasks()` 直接赋值（构造期单线程）。回归用例见 `DownloadRepositoryConcurrencyTest`，排障见 `docs/runbooks/download-queue-troubleshoot.md`。
+- **并发名额注册**：`startTask` 用 `CoroutineStart.LAZY`，先把 job 放进 `activeJobs` 再 `start()`。若在 `launch` 之后注册，协程体同步跑完时 `finally` 的 `remove` 会扑空，留下占住名额的僵尸条目，队列会永久堵死。
 - **删除**：`removeTasks` 先删 `content://` 文件（同时 `MediaStore.delete`），再删文件系统中的 `sourcePath`；失败不影响记录移除。
 
 ## 7. 验收条件
