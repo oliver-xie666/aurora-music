@@ -307,7 +307,7 @@ class SourceRepository(
         val success = sourceEngine.loadScript(scriptContent)
         if (!success) {
             lastSourceError = (sourceEngine as? cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine)?.lastLoadError
-                ?: "脚本执行失败或未完成 LX 音源初始化"
+                ?: "脚本执行失败或未完成音源初始化"
             DebugLogStore.add("SOURCE", "音源脚本加载失败：$lastSourceError")
         }
         if (success) {
@@ -363,7 +363,7 @@ class SourceRepository(
             var scriptToLoad = body
             var metaJson: String? = null
 
-            // Only interpret an explicit manifest as metadata. LX Mobile subscriptions commonly
+            // Only interpret an explicit manifest as metadata. Aurora Music subscriptions commonly
             // return JavaScript directly, whose first character may also be `{` (e.g. an IIFE).
             if (body.trimStart().startsWith("{")) {
                 val manifest = runCatching { JSONObject(body) }.getOrNull()
@@ -404,7 +404,7 @@ class SourceRepository(
                 )
                 Result.success(meta)
             } else {
-                Result.failure(IllegalStateException(lastSourceError ?: "脚本执行失败或未完成 LX 音源初始化"))
+                Result.failure(IllegalStateException(lastSourceError ?: "脚本执行失败或未完成音源初始化"))
             }
         } catch (e: Throwable) {
             DebugLogStore.add("SOURCE", "在线音源下载/解析失败：${e::class.java.simpleName}: ${e.message}")
@@ -416,10 +416,10 @@ class SourceRepository(
         resolveAudioUrl(source, SongItem(id = songId, name = songId, singer = "", source = source), quality)
 
     suspend fun resolveAudioUrl(source: String, song: SongItem, quality: String): String? {
-        // 与 LX 一致：一次播放只请求一个音质。
+        // 与音源脚本一致：一次播放只请求一个音质。
         // 音源后端（星海 / vkeys / 安妮）都按 IP 计日额度。旧实现把整条音质链全跑一遍，
         // 再叠加脚本内部 4 个接口回退和 3 层 Java 兜底，单曲最多发出十几次上游请求；
-        // 一个 500 首的歌单足以把当天 1 万次配额烧穿，随即连 LX 一起不可用。
+        // 一个 500 首的歌单足以把当天 1 万次配额烧穿，随即连音源脚本一起不可用。
         val primary = pickQuality(song, quality)
 
         // 同一首歌 + 同一音质的并发请求合并，避免连点/预取把同一请求打多遍。
@@ -430,7 +430,7 @@ class SourceRepository(
         inFlight[inFlightKey] = deferred
         try {
             var result = resolveSingleQuality(source, song, primary)
-            // 与 LX 的 allowToggleSource 一致：当前平台取不到链接时，用同一首歌在其它平台的
+            // 与音源脚本的 allowToggleSource 一致：当前平台取不到链接时，用同一首歌在其它平台的
             // 同名版本继续播（酷狗/QQ/咪咕的第三方通道失效时，靠这一步落到能取链的平台）。
             if (result.isNullOrBlank()) {
                 result = toggleToOtherSource(song, primary)
@@ -446,7 +446,7 @@ class SourceRepository(
     }
 
     /**
-     * LX 的换源逻辑（`src/core/music/utils.ts` 里的 handleGetOnlineMusicUrl → getOtherSource）：
+     * 音源脚本的换源逻辑（`src/core/music/utils.ts` 里的 handleGetOnlineMusicUrl → getOtherSource）：
      * 用「歌名 + 歌手 + 专辑 + 时长」在其余平台搜索同一首歌，每个平台只保留最匹配的一条，
      * 按匹配程度排序后逐个尝试取链。
      */
@@ -551,7 +551,7 @@ class SourceRepository(
     }
 
     /**
-     * 单平台候选挑选，移植 LX findMusic 的三段匹配：
+     * 单平台候选挑选，移植音源脚本 findMusic 的三段匹配：
      * 歌名全等 + 歌手相符 → 歌手全等 + 歌名互含 → 专辑/歌手/歌名同时相符。
      */
     internal fun pickToggleCandidate(song: SongItem, list: List<SongItem>): SongItem? {
@@ -560,7 +560,7 @@ class SourceRepository(
         val singer = matchKey(sortedSinger(song.singer))
         val album = matchKey(song.album)
         val duration = song.durationMs / 1000
-        // LX 用 ±5 秒判定是否同一版本，超出范围的多半是 live/加长版，直接排除。
+        // 音源脚本用 ±5 秒判定是否同一版本，超出范围的多半是 live/加长版，直接排除。
         val sameLength = list.filter { item ->
             duration <= 0 || item.durationMs <= 0 || kotlin.math.abs(duration - item.durationMs / 1000) <= 5
         }
@@ -663,7 +663,7 @@ class SourceRepository(
     private fun pickQuality(song: SongItem, requested: String): String {
         val available = song.meta.qualityHashes.keys.filter { it.isNotBlank() }
         val requestedValue = requested.lowercase()
-        // 酷我 hires/flac24bit 返回加密容器 .mflac，与 LX 一样最高只取无损 flac 档。
+        // 酷我 hires/flac24bit 返回加密容器 .mflac，与 音源脚本一样最高只取无损 flac 档。
         val capped = if (song.source.equals("kw", ignoreCase = true) && requestedValue in setOf("hires", "flac24bit")) {
             "flac"
         } else requestedValue
@@ -671,7 +671,7 @@ class SourceRepository(
         return QUALITY_PREFERENCE.firstOrNull { it in available } ?: capped
     }
 
-    /** 对齐 LX saveMusicUrl/getMusicUrl：成功解析的链接持久化，接口限流时仍可播放。 */
+    /** 对齐 音源脚本 saveMusicUrl/getMusicUrl：成功解析的链接持久化，接口限流时仍可播放。 */
     private fun readCachedUrl(key: String): String? {
         val raw = urlPrefs?.getString(key, null) ?: return null
         return runCatching {
@@ -694,7 +694,7 @@ class SourceRepository(
     }
 
     /**
-     * LX getPlayQuality：按用户设置从高到低依次尝试，只保留歌曲与平台实际具备的音质，
+     * 音源脚本 getPlayQuality：按用户设置从高到低依次尝试，只保留歌曲与平台实际具备的音质，
      * 避免高音质接口要求授权时整首歌放不出来。
      */
     /**
@@ -939,7 +939,7 @@ class SourceRepository(
     /** QQ 音乐歌单详情：fcg_ucc_getcdinfo_byids_cp 返回 cdlist[0] 的歌单信息与 songlist。 */
     /**
      * QQ 歌单详情。广场推荐的歌单在老接口上常返回 subcode 4000（check privacy error），
-     * 与 LX 一致地回退到 musicu.fcg 的 uniform_get_Dissinfo，公开歌单都能取到。
+     * 与音源脚本一致地回退到 musicu.fcg 的 uniform_get_Dissinfo，公开歌单都能取到。
      */
     private fun fetchQqPlaylist(id: String): OpenedPlaylist =
         runCatching { fetchQqPlaylistLegacy(id) }.getOrNull()
@@ -987,7 +987,7 @@ class SourceRepository(
         )
     }
 
-    /** uniform_get_Dissinfo 分页拉取，字段结构与 LX filterListDetail 对齐。 */
+    /** uniform_get_Dissinfo 分页拉取，字段结构与 音源脚本 filterListDetail 对齐。 */
     private fun fetchQqPlaylistUniform(id: String): OpenedPlaylist {
         val songs = mutableListOf<SongItem>()
         var title = ""
@@ -1146,7 +1146,7 @@ class SourceRepository(
     private fun getJson(url: String, vararg headers: Pair<String, String>): JSONObject = JSONObject(getText(url, *headers))
 
     /**
-     * 网易歌单详情：优先使用与 LX Music 相同的 eapi 请求；失败时回退到公开 API。
+     * 网易歌单详情：优先使用与 Aurora Music 相同的 eapi 请求；失败时回退到公开 API。
      * 两个接口返回字段名不同（playlist / result），统一由 parseNeteasePlaylist 处理。
      */
     private fun fetchNeteasePlaylist(id: String): OpenedPlaylist {
@@ -1155,7 +1155,7 @@ class SourceRepository(
             put("n", 100000)
             put("s", 8)
         }.toString()
-        val params = LxCrypto.eapi("/api/v3/playlist/detail", data)
+        val params = AuroraCrypto.eapi("/api/v3/playlist/detail", data)
         val eapiRequest = Request.Builder()
             .url("http://interface.music.163.com/eapi/batch")
             .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/60.0.3112.90 Safari/537.36")
@@ -1264,7 +1264,7 @@ class SourceRepository(
     }
 
     /**
-     * 与 LX Music Mobile 歌单页的默认（第一项）排序一致的公开歌单接口：
+     * 与 Aurora Music 歌单页的默认（第一项）排序一致的公开歌单接口：
      * 酷我=最新、酷狗=推荐、QQ=推荐、网易=最热、咪咕=推荐。
      * `page` 采用 1 起始，翻页即可换一批歌单。
      */
@@ -1272,7 +1272,7 @@ class SourceRepository(
         val p = page.coerceAtLeast(1)
         return when (source) {
             SourceType.KW -> "http://wapi.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?loginUid=0&loginSid=0&appUid=76039576&pn=$p&rn=36&order=new"
-            // 酷狗 sortList 第一项“推荐”对应 t=5，LX 同款 yueku 接口。
+            // 酷狗 sortList 第一项“推荐”对应 t=5，音源脚本 同款 yueku 接口。
             SourceType.KG -> "http://www2.kugou.kugou.com/yueku/v9/special/getSpecial?is_ajax=1&cdn=cdn&t=5&c=&p=$p"
             // QQ sortList 第一项“推荐”：PlaylistSquare/GetRecommendWhole。
             SourceType.TX -> {
@@ -1300,7 +1300,7 @@ class SourceRepository(
     }
 
 
-    /** 解析各平台推荐歌单响应，规则对齐 LX Music Mobile 内置音源脚本。 */
+    /** 解析各平台推荐歌单响应，规则对齐 Aurora Music 内置音源脚本。 */
     fun parseRecommendedPlaylists(source: SourceType, jsonStr: String): List<PlaylistRecommendation> {
         val json = JSONObject(jsonStr)
         val result = mutableListOf<PlaylistRecommendation>()
@@ -1319,7 +1319,7 @@ class SourceRepository(
             }
             SourceType.KG -> {
                 // 酷狗 yueku/getSpecial 返回 special_db；「推荐」另有一份 guess_special_recommend，
-                // 这里用主列表即可，字段与 LX filterList 对齐。
+                // 这里用主列表即可，字段与 音源脚本 filterList 对齐。
                 val list = json.optJSONArray("special_db") ?: JSONArray()
                 for (i in 0 until list.length()) {
                     val item = list.getJSONObject(i)
@@ -1489,7 +1489,7 @@ class SourceRepository(
                         })
                     })
                 }.toString()
-                val sign = LxCrypto.zzcSign(body)
+                val sign = AuroraCrypto.zzcSign(body)
                 val url = baseUrl.newBuilder().addQueryParameter("sign", sign).build()
                 Request.Builder().url(url)
                     .header("User-Agent", "QQMusic 14090508(android 12)")
@@ -1683,7 +1683,7 @@ class SourceRepository(
 
     /**
      * 酷我歌词：antiserver 的 anti.s 接口已失效（恒返回 failed），
-     * 改用与 LX Music 一致的移动端接口，返回 lrclist（time 为秒浮点），需自行拼成 LRC。
+     * 改用与 Aurora Music 一致的移动端接口，返回 lrclist（time 为秒浮点），需自行拼成 LRC。
      * 歌单接口给出的 rid 与歌词接口偶有不同 id 空间，按 id 查询失败时再用歌名+歌手反查。
      */
     private fun fetchKuwoLyric(id: String, name: String, singer: String): cn.toside.music.nativeapp.data.engine.LyricResult? {
@@ -1862,8 +1862,8 @@ class SourceRepository(
     }
 
     /**
-     * 解析 LX 音源脚本头部块注释中的 @name/@version/@author/@description，
-     * 与 LX Music 的 matchInfo 行为保持一致：只读取首个块注释。
+     * 解析 音源脚本 音源脚本头部块注释中的 @name/@version/@author/@description，
+     * 与 Aurora Music 的 matchInfo 行为保持一致：只读取首个块注释。
      */
     fun parseScriptHeader(script: String): ScriptHeaderInfo {
         val header = Regex("""^\s*/\*([\s\S]*?)\*/""").find(script)?.groupValues?.getOrNull(1) ?: return ScriptHeaderInfo()
@@ -1922,7 +1922,7 @@ class SourceRepository(
         /** 换源比对时剔除的空白与标点。 */
         val MATCH_STRIP_REGEX = Regex("[\\s'\".,，&、()（）`~\\-<>|/\\[\\]!！]")
 
-        /** 多歌手分隔符，与 LX 的 singersRxp 保持一致。 */
+        /** 多歌手分隔符，与 音源脚本的 singersRxp 保持一致。 */
         val SINGER_SPLIT_REGEX = Regex("[、&;；/,，|]")
 
         /** 版本标记：两边必须同时出现或同时缺席，避免把伴奏/live 版当成原版换过去。 */
@@ -1931,7 +1931,7 @@ class SourceRepository(
         const val MOBILE_UA =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
-        /** 发现页公开接口用的桌面浏览器 UA，与 LX request 默认头一致，避免被平台按客户端拒绝。 */
+        /** 发现页公开接口用的桌面浏览器 UA，与 音源脚本 request 默认头一致，避免被平台按客户端拒绝。 */
         const val DISCOVERY_UA =
             "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
 
@@ -1952,7 +1952,7 @@ class SourceRepository(
         /** 无歌曲音质元数据时的本地音质优先级，用于挑一个最接近的可播档位。 */
         val QUALITY_PREFERENCE = listOf("hires", "flac", "320k", "192k", "128k")
 
-        /** 咪咕接口对 UA/Referer 有校验，与 LX Music Mobile 保持一致。 */
+        /** 咪咕接口对 UA/Referer 有校验，与 Aurora Music 保持一致。 */
         val MIGU_HEADERS = arrayOf(
             "User-Agent" to
                 "Mozilla/5.0 (iPhone; CPU iPhone OS 13_2_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0.3 Mobile/15E148 Safari/604.1",
@@ -1961,8 +1961,8 @@ class SourceRepository(
     }
 }
 
-/** 与 LX Music Mobile 对齐的签名/加密工具，供网易歌单详情和 QQ 音乐搜索使用。 */
-internal object LxCrypto {
+/** 与 Aurora Music 对齐的签名/加密工具，供网易歌单详情和 QQ 音乐搜索使用。 */
+internal object AuroraCrypto {
     private const val EAPI_KEY = "e82ckenh8dichen8"
     private val TX_PART_1 = intArrayOf(23, 14, 6, 36, 16, 40, 7, 19)
     private val TX_PART_2 = intArrayOf(16, 1, 32, 12, 19, 27, 8, 5)

@@ -10,7 +10,7 @@
 3. 旧文档归位（`git mv`，保留历史）：
    - `plan.md` → `docs/archive/plan-v1.md`（加归档说明，修掉 `file:///C:/Users/...` 绝对链接）
    - `ui.md` → `docs/design/ui.md`
-   - `LX_MUSIC_MOBILE_UI_SPEC.md` → `docs/design/LX_MUSIC_MOBILE_UI_SPEC.md`
+   - `AURORA_MUSIC_UI_SPEC.md` → `docs/design/AURORA_MUSIC_UI_SPEC.md`
    - `ui_design_preview.html` → `docs/design/ui_design_preview.html`
 
 ## 关键决策

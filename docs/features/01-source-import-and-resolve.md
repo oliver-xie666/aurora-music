@@ -7,7 +7,7 @@
 
 ## 1. 一句话说明
 
-用户可以导入一份 LX Music 格式的 JavaScript 音源，让 App 通过它去解析歌曲的真实播放地址。
+用户可以导入一份 Aurora Music 格式的 JavaScript 音源，让 App 通过它去解析歌曲的真实播放地址。
 
 ## 2. 目标
 
@@ -34,7 +34,7 @@
 
 异常与边界：
 - 空文件 → Toast「脚本文件为空」；读取失败 → 「无法读取所选文件：<原因>」。
-- 脚本没 emit `lx.EVENT_NAMES.inited` → 「脚本执行失败或未完成 LX 音源初始化」。
+- 脚本没 emit `lx.EVENT_NAMES.inited` → 「脚本执行失败或未完成音源初始化」。
 - 脚本执行成功但落盘失败 → 「音源已加载，但无法保存到本地管理列表」（本次仍可播，重启后丢失）。
 - 订阅 URL 非 http/https → 「仅支持 HTTP/HTTPS URL」；非 2xx → 「HTTP 请求失败: 状态码 <code>」；空响应 → 「订阅返回内容为空」。
 - 删除当前激活源后**不会自动激活**列表中的其它音源，需要用户手动启用。
@@ -54,8 +54,8 @@
 
 `lx.version`、`lx.env`（固定 `mobile`）、`lx.currentScriptInfo`、`lx.utils`（占位）、`lx.EVENT_NAMES`（`request` / `inited` / `updateAlert`）、`lx.on(event, handler)`、`lx.send(event, data)`、`lx.request(url, options, callback)`（返回取消函数）。
 
-`lx.request` 支持的 options：`headers`、`method`（默认 GET）、`form`（对象 → x-www-form-urlencoded）、`body`（Content-Type 含 json 时按 LX 语义二次 stringify）、`timeout`（钳制 1000–20000ms）。
-响应对象在 LX 基础上补：`statusCode`、`statusMessage`、`headers`、`body`（能被 JSONTokener 解析则给对象，否则给原文）、`url`（最终 URL）、`ok`。
+`lx.request` 支持的 options：`headers`、`method`（默认 GET）、`form`（对象 → x-www-form-urlencoded）、`body`（Content-Type 含 json 时按音源脚本语义二次 stringify）、`timeout`（钳制 1000–20000ms）。
+响应对象在 音源脚本 基础上补：`statusCode`、`statusMessage`、`headers`、`body`（能被 JSONTokener 解析则给对象，否则给原文）、`url`（最终 URL）、`ok`。
 全局还注入了 `window`/`globalThis`、`console.*`、`setTimeout/setInterval`（延时钳制 0–60s）。
 
 **取链接口**
@@ -88,7 +88,7 @@
 - `importedScriptsAreKeptAsSeparatePackagesWhenContextIsAvailable`、`clearActiveSourceRemovesMetadataUrlAndCachedPlaybackUrls`
 - `testResolveUrlCaching`（二次取链命中缓存，`loadScript` 后缓存失效）
 - `importedUrlValidationAcceptsOnlyHttpAndHttps`、`testSubscriptionUrlEmptyByDefaultAndUpdatable`
-- `lxRequestAndPromiseHandlerResolveMusicUrl`、`initializationMayBeDeferredBySetTimeout`、`invalidScriptIsRejected`、`closeResetsReadyState`
+- `scriptRequestAndPromiseHandlerResolveMusicUrl`、`initializationMayBeDeferredBySetTimeout`、`invalidScriptIsRejected`、`closeResetsReadyState`
 
 **真机步骤**
 

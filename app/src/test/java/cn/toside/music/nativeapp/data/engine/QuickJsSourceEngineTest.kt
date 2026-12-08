@@ -44,9 +44,9 @@ class QuickJsSourceEngineTest {
     }
 
     @Test
-    fun lxRequestAndPromiseHandlerResolveMusicUrl() = runTest(testDispatcher) {
+    fun scriptRequestAndPromiseHandlerResolveMusicUrl() = runTest(testDispatcher) {
         val script = """
-            lx.send(lx.EVENT_NAMES.inited, { name: 'LX test', sources: ['kw'] });
+            lx.send(lx.EVENT_NAMES.inited, { name: 'Aurora test', sources: ['kw'] });
             lx.on(lx.EVENT_NAMES.request, async ({ source, action, info }) => {
                 if (source === 'kw' && action === 'musicUrl' && info.songId === '12345' && info.quality === '320k') {
                     return 'https://cdn.example/song.mp3';
@@ -58,7 +58,7 @@ class QuickJsSourceEngineTest {
         if (engine.isRuntimeAvailable) {
             assertThat(loaded).isTrue()
             assertThat(engine.isReady).isTrue()
-            assertThat(engine.currentSourceName).isEqualTo("LX test")
+            assertThat(engine.currentSourceName).isEqualTo("音源脚本 test")
             assertThat(engine.supportedSources).containsExactly("kw")
             assertThat(engine.resolveUrl("kw", "12345", "320k")).isEqualTo("https://cdn.example/song.mp3")
         } else {

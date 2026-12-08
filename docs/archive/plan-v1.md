@@ -2,7 +2,7 @@
 
 > **归档说明（2026-12-04）**：本文是 v1 开发期的历史实施记录，已移入 `docs/archive/`，不再随代码更新。打勾与旧测试数字不代表当前代码已通过验证。当前状态以源码审查、最近一次 `testDebugUnitTest` / `assembleDebug` 与真机验证为准；未在真机验证过的能力不得宣称完成。协作规范见根目录 `AGENTS.md`。
 
-> **前置规范依据**：本计划严格基于 V1 版 UI 视觉规范与双端工程架构规格书 [LX_MUSIC_MOBILE_UI_SPEC.md](../design/LX_MUSIC_MOBILE_UI_SPEC.md) 及交互原型 [ui_design_preview.html](../design/ui_design_preview.html) 制定。
+> **前置规范依据**：本计划严格基于 V1 版 UI 视觉规范与双端工程架构规格书 [AURORA_MUSIC_UI_SPEC.md](../design/AURORA_MUSIC_UI_SPEC.md) 及交互原型 [ui_design_preview.html](../design/ui_design_preview.html) 制定。
 >
 > **核心开发准则**：
 > 1. **严格按 TDD (测试驱动开发) 推进**：每个大/小模块严格遵循 `红 (Red) -> 绿 (Green) -> 重构 (Refactor)` 流程，小模块编写后立即执行 JVM 单元测试验证逻辑闭环。
@@ -117,7 +117,7 @@ app/src/main/java/cn/toside/music/nativeapp/
   * 零假数据清除，移除所有硬编码歌曲。
   * 移除 `material-icons-extended` 臃肿依赖，手绘 26 个轻量纯矢量图标，体积从 28.8MB 锐减至 18.7MB。
   * 全面屏手势联动，支持 `BackHandler` 拦截与向下滑动收起。
-  * 彻底重构去除全部 `lx`/`lxmusic` 命名为 `Aurora` 品牌。
+  * 彻底重构去除旧品牌标识，统一为 `Aurora` 品牌。
 
 ---
 
@@ -168,7 +168,7 @@ app/src/main/java/cn/toside/music/nativeapp/
   * `app/src/main/res/values/themes.xml`
   * `app/src/main/AndroidManifest.xml`
 * **实现规范**：
-  * 将 XML 主题名称由 `Theme.LxMusicNative` 重命名为 `Theme.AuroraMusicNative`，确保工程内外全量剔除 `lx` 遗留标识。
+  * XML 主题名称统一为 `Theme.AuroraMusicNative`，确保工程内外不再保留旧品牌标识。
   * 运行 `.\gradlew.bat test assembleDebug`，全量 51 项单元测试 100% 绿色通过，构建交付最终 APK。
 
 ---
@@ -384,7 +384,7 @@ app/src/main/java/cn/toside/music/nativeapp/
 ## 🧪 当前可验证状态
 
 - 历史文档曾记录 APK 约 19.6 MB、51 个单元测试通过；这些数字未在本轮修改前重新验证，不应作为当前交付证据。
-- v1 仍需完成 QuickJS 原生运行时及真实 LX Music Mobile 音源的真机端到端验证。
+- v1 仍需完成 QuickJS 原生运行时及真实 Aurora Music 音源的真机端到端验证。
 - 已实现本机持久收藏、睡眠定时停止、仅显示已实现 KW/WY 搜索适配，且不再显示假歌词或假歌单控件。
 - 高刷新率交由 Android 和用户系统设置，不在应用内强制或额外设置。
 - 后台播放/通知栏控制尚未实现。当前播放器由 ViewModel 持有；需迁移到 Media3 `MediaSessionService` 后，才能可靠支持 Activity 退出后的播放与通知控制。当前阶段暂不宣称支持后台播放。

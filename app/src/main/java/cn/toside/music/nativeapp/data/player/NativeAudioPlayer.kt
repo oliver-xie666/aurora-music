@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  *
  * 与旧版 MediaPlayer 实现的关键差别：播放器实例全程复用，切歌只替换 MediaItem，
  * 不再 release/新建实例、重建解码器与网络连接。这是「切歌一顿、播放暂停迟滞」的根因修复，
- * 也与 LX Music 使用的 track-player（同为 ExoPlayer 内核）行为一致。
+ * 也与 Aurora Music 使用的 track-player（同为 ExoPlayer 内核）行为一致。
  */
 class NativeAudioPlayer(
     private val context: Context,
@@ -297,7 +297,7 @@ class NativeAudioPlayer(
     private companion object {
         const val PREPARE_TIMEOUT_MS = 25_000L
 
-        /** 与 LX 一致的桌面浏览器 UA，平台 CDN 按客户端分流时不会拒绝。 */
+        /** 与音源脚本一致的桌面浏览器 UA，平台 CDN 按客户端分流时不会拒绝。 */
         const val DESKTOP_UA =
             "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
     }

@@ -1,4 +1,4 @@
-# ADR-0001：用 QuickJS 执行 LX 音源脚本
+# ADR-0001：用 QuickJS 执行 音源脚本 音源脚本
 
 - **状态**：已采纳（2026-12-04 真机验证：脚本加载、`lx inited`、切源、取链均通）
 - **日期**：2026-11-30（初始提交即引入，本 ADR 为事后补记）
@@ -6,7 +6,7 @@
 
 ## 背景
 
-LX Music 生态的音源能力以 **JavaScript 脚本**分发：脚本声明 provider、实现搜索/歌单/取链，通过 `lx.request` 发网络请求，初始化时 emit `lx.EVENT_NAMES.inited`。若只为五个平台各写一套原生解析，一旦平台改接口就要发版；而社区脚本可以单独更新。
+Aurora Music 生态的音源能力以 **JavaScript 脚本**分发：脚本声明 provider、实现搜索/歌单/取链，通过 `lx.request` 发网络请求，初始化时 emit `lx.EVENT_NAMES.inited`。若只为五个平台各写一套原生解析，一旦平台改接口就要发版；而社区脚本可以单独更新。
 
 ## 决策
 

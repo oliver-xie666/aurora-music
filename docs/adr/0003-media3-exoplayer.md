@@ -18,7 +18,7 @@
 | --- | --- |
 | `android.media.MediaPlayer` | 自定义请求头困难（需要反射或代理）；实例状态脆弱，历史上出现过非法调用导致的崩溃；与 MediaSession 集成要自己补一大截 |
 | 自研解码管线（AudioTrack + 解码库） | 工期与维护成本远超收益，格式兼容性还不如 ExoPlayer |
-| 直接依赖 LX 的 track-player（RN 侧） | 本项目是原生 Compose，跨端封装反而增加一层不稳定性 |
+| 直接依赖 音源脚本的 track-player（RN 侧） | 本项目是原生 Compose，跨端封装反而增加一层不稳定性 |
 
 ## 后果
 

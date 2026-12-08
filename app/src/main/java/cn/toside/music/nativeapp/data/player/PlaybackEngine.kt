@@ -308,7 +308,7 @@ class PlaybackEngine(
     private fun onPlayerError(message: String) {
         val song = _state.value.currentSong
         // 直链拿到手却播不了（CDN 拒绝 403、链接过期）时，换一个源再试一次，
-        // 与 LX 在播放失败后换源的行为一致；只重试一次，避免死循环。
+        // 与 音源脚本 在播放失败后换源的行为一致；只重试一次，避免死循环。
         if (!playErrorRetried && song != null && appContext != null) {
             playErrorRetried = true
             DebugLogStore.add("PLAYER", "播放失败，尝试换源重试：${song.name}（$message）")
