@@ -38,6 +38,12 @@
 | 06 | [playlist-multi-select.md](features/06-playlist-multi-select.md) | 歌单详情多选、全选/全不选、按选中批量下载 |
 | 07 | [tvcar-product-flavor.md](features/07-tvcar-product-flavor.md) | tvcar 构建变体：独立包名、32 位 ABI、电视/车机可安装 |
 | 08 | [tvcar-widescreen-ui.md](features/08-tvcar-widescreen-ui.md) | 响应式 UI：宽度档位 × 屏幕形状双轴判定，适配手机/平板/车机/电视 |
+| 09 | [playback-state-config-change.md](features/09-playback-state-config-change.md) | 深色模式 / 字体缩放 / 语言等配置变更重建后，队列、当前曲目与播放状态延续；ViewModel 所有权红线 |
+| 10 | [player-hero-transition.md](features/10-player-hero-transition.md) | 播放页封面 ↔ 歌词推拉过渡、容器高度恒定、歌词首帧定位、唱片角度接续 |
+| 11 | [playlist-search.md](features/11-playlist-search.md) | 搜索页「单曲 / 歌单」分类切换、五平台歌单搜索、歌单卡片进详情 |
+| 12 | [liked-songs-download-all.md](features/12-liked-songs-download-all.md) | 收藏曲目「下载全部」入队，音质交集与去重规则跟歌单页一致 |
+| 13 | [mini-player-prev-next.md](features/13-mini-player-prev-next.md) | 底部胶囊栏常驻上一首 / 下一首，按播放模式切队列，不误触打开全屏 |
+| 14 | [player-album-cover.md](features/14-player-album-cover.md) | 黑胶盘心与 42dp 胶囊圆盘显示专辑封面，统一取图、无图回落渐变占位 |
 
 ## 命名规则
 
