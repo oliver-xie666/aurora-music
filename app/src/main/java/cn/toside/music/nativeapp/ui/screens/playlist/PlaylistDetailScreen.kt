@@ -69,6 +69,7 @@ import cn.toside.music.nativeapp.domain.ui.ResponsiveLayoutResolver
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
+import cn.toside.music.nativeapp.ui.screens.download.DownloadBatch
 import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
@@ -107,7 +108,7 @@ fun PlaylistDetailScreen(
     // 多选状态跟歌单实例绑定：换一张歌单自动清空，不会把上一张的选择带过来。
     var selection by remember(playlist) { mutableStateOf(SongSelection()) }
     val allIndices = remember(playlist.songs) { playlist.songs.indices.toList() }
-    var downloadRequest by remember(playlist) { mutableStateOf<DownloadRequest?>(null) }
+    var downloadRequest by remember(playlist) { mutableStateOf<DownloadBatch?>(null) }
 
     val closePlaylist = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }
     BackHandler {
@@ -131,10 +132,11 @@ fun PlaylistDetailScreen(
         if (playlist.songs.isNotEmpty()) selection = SongSelection(isActive = true)
     }
     val onDownload: () -> Unit = {
+        // 空歌单 / 一首没勾时 DownloadBatch.of 返回 null，面板不会弹出来。
         downloadRequest = if (selection.isActive) {
-            DownloadRequest(selection.pick(playlist.songs), "下载选择")
+            DownloadBatch.of(selection.pick(playlist.songs), title = "下载选择")
         } else {
-            DownloadRequest(playlist.songs, "下载全部")
+            DownloadBatch.of(playlist.songs)
         }
     }
 
@@ -273,19 +275,17 @@ fun PlaylistDetailScreen(
         }
 
         downloadRequest?.let { request ->
-            if (request.songs.isNotEmpty()) {
-                DownloadAllSheet(
-                    songs = request.songs,
-                    title = request.title,
-                    defaultQuality = defaultQuality,
-                    onDismiss = { downloadRequest = null },
-                    onConfirm = { quality ->
-                        playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(request.songs, quality))
-                        downloadRequest = null
-                        if (selection.isActive) selection = selection.exit()
-                    }
-                )
-            }
+            DownloadAllSheet(
+                songs = request.songs,
+                title = request.title,
+                defaultQuality = defaultQuality,
+                onDismiss = { downloadRequest = null },
+                onConfirm = { quality ->
+                    playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(request.songs, quality))
+                    downloadRequest = null
+                    if (selection.isActive) selection = selection.exit()
+                }
+            )
         }
     }
 }
@@ -319,9 +319,6 @@ private fun LazyListScope.songListItems(
         )
     }
 }
-
-/** 下载面板的入参数：点按钮那一刻就把要下载的曲子定下来，避免多选态变化后面板内容漂移。 */
-private data class DownloadRequest(val songs: List<SongItem>, val title: String)
 
 @Composable
 private fun DetailTopBar(
