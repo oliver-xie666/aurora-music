@@ -1134,8 +1134,12 @@ class SourceRepository(
      * 解码字面量 \uXXXX / \UXXXXXXXX（反斜杠是文本的一部分，不是 JSON 转义）。
      * 支持 \uD800-\uDFFF 代理对；非法或孤立代理保持原样，避免误伤正常文本。
      */
-    internal fun decodeUnicodeEscapes(text: String): String {
-        if (!text.contains('\\')) return text
+    internal fun decodeUnicodeEscapes(input: String): String {
+        if (!input.contains('\\')) return input
+        // 平台偶发重复 JSON 转义，解析后留下 \\uXXXX（连续反斜杠）。折叠为单个反斜杠，
+        // 仅在后续确为合法 \u / \U 序列时进行；普通反斜杠文本因前瞻不匹配而原样保留，
+        // 折叠后仍复用下方的码点合法性、孤立代理与 8 位转义校验。
+        val text = DOUBLE_ESCAPED_UNICODE_LEAD.replace(input) { "\\" }
         val out = StringBuilder(text.length)
         var i = 0
         while (i < text.length) {
@@ -2282,6 +2286,12 @@ class SourceRepository(
 
         /** 多歌手分隔符，与 音源脚本的 singersRxp 保持一致。 */
         val SINGER_SPLIT_REGEX = Regex("[、&;；/,，|]")
+
+        /**
+         * 重复 JSON 转义遗留的连续反斜杠，仅当紧跟合法 \u / \U 序列首字符时折叠。
+         * 例：酷我返回 \\\\u0026，解析后为 \\u0026，折叠成 \u0026 才能解码为 &。
+         */
+        val DOUBLE_ESCAPED_UNICODE_LEAD = Regex("""\\{2,}(?=[uU][0-9a-fA-F])""")
 
         /** 版本标记：两边必须同时出现或同时缺席，避免把伴奏/live 版当成原版换过去。 */
         val VERSION_TAGS = listOf("伴奏", "纯音乐", "remix", "live", "dj", "cover", "翻唱", "片段", "铃声")
