@@ -136,3 +136,14 @@ adb -s <serial> shell run-as cn.toside.music.nativeapp tar -xf /data/local/tmp/a
 **A/B 对照做法**
 
 修复类改动要能证明「没有修复就会失败」：用 `git worktree add --detach ../baseline develop/v1` 构建基线包，同一脚本跑两遍，记录音频与 UI 的差异，写入功能文档第 8 节。
+
+## 10. 2026-12-08 新增排障记录（播放栏真机验证）
+
+| 现象 | 结论 | 做法 |
+| --- | --- | --- |
+| `uiautomator dump` 报 `ERROR: could not get idle state`，控件树为空 | 迷你播放栏的唱片是 `rememberInfiniteTransition` 无限旋转，窗口永不 idle（播放态必现） | 先暂停播放再 dump；或改看截图 + `dumpsys media_session` |
+| dump 失败时仍读到上一次的控件树 | `uiautomator dump <file>` 失败不会清空旧文件 | dump 前先 `rm -f <file>`，失败即判样本无效 |
+| `wm size 720x1600` 后控件边界看起来被压窄 | 覆盖尺寸后 uiautomator 报告的坐标落在 1440 宽空间（屏幕 720），与输入坐标系不一致，是工具错位不是布局缺陷 | 不要用 `wm size` 做窄屏结论；换真机小屏或调 density 再验 |
+| `wm size reset` 后变成 1440×3168 @640dpi | 该机原生为 1440×3168@640，此前 1080×2376@480 本身是覆盖值，reset 会同时清掉 size 和 density 覆盖 | 恢复现场用 `wm size 1080x2376` + `wm density 480`，再核对 `screencap` 尺寸 |
+| 验证中途 APK 被换掉、播放在一半消失 | 多会话共用同一工作目录与同一台设备，别的会话会 `install` 覆盖并 `force-stop` | 每次操作后校验 `dumpsys package <pkg> | grep lastUpdateTime` 与 `base.apk` 的 md5；构建用 `git worktree` 独立目录，避免共享 `app/build/outputs` |
+
