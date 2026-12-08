@@ -299,7 +299,7 @@ private fun HeroArea(
                 ) {
                     VinylHeroView(
                         isPlaying = uiState.isPlaying,
-                        coverTitle = uiState.currentSong?.name.orEmpty(),
+                        coverSong = uiState.currentSong,
                         onVinylClick = onEnterLyric,
                         discSize = discSize
                     )

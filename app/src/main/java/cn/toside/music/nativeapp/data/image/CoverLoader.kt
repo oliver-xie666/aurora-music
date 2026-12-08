@@ -8,6 +8,8 @@ import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import cn.toside.music.nativeapp.data.network.AudioRequestHeaders
+import cn.toside.music.nativeapp.domain.media.CoverSource
+import cn.toside.music.nativeapp.domain.media.CoverUrlScaler
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.DownloadTask
 import kotlinx.coroutines.Dispatchers
@@ -17,11 +19,12 @@ import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
- * 下载列表封面。
+ * 专辑封面取图。播放页、底栏、下载列表共用同一份缓存与降采样策略，
+ * 避免三处各写一套取图逻辑，导致「有的页面有封面、有的页面是色块」。
  *
- * 取图顺序：已完成任务先读文件内嵌封面（离线可用、与音频一致），
- * 读不到再回退到平台的专辑图地址。列表滚动会反复组合同一行，
- * 因此结果按 key 缓存，避免每次重组合都打一次网络。
+ * 取图顺序由 [CoverSource] 决定：本地播放先读文件内嵌封面（离线可用、与正在响的文件一致），
+ * 读不到再回退平台专辑图地址。界面滚动与重组会反复请求同一张图，
+ * 因此结果按「来源 + 尺寸档位」缓存，命中后不再发起任何 IO。
  */
 internal object CoverLoader {
 
@@ -41,43 +44,57 @@ internal object CoverLoader {
 
     private fun remember(key: String, bitmap: Bitmap): Bitmap = bitmap.also { cache.put(key, it) }
 
-    suspend fun load(context: Context, task: DownloadTask, size: Int): Bitmap? {
-        if (task.status == DownloadStatus.COMPLETED) {
-            val uri = task.contentUri.takeIf(String::isNotBlank)
-            if (uri != null) {
-                val key = "art:$uri@$size"
-                remembered(key)?.let { return it }
-                val artwork = withContext(Dispatchers.IO) { embeddedArtwork(context, uri, size) }
-                if (artwork != null) return remember(key, artwork)
-            }
+    /**
+     * @param sizePx 期望的最长边像素。会先吸附到平台支持的尺寸档位再请求：
+     * 既不会拿 120px 缩略图铺满整块唱片，也不会请求平台没有的尺寸。
+     */
+    suspend fun load(context: Context?, source: CoverSource, sizePx: Int): Bitmap? {
+        if (source.isMissing) return null
+        val tier = CoverUrlScaler.tierFor(sizePx)
+        // 键带档位：同一首歌在底栏（42dp）与播放页（310dp）各缓存一份，互不顶掉。
+        val key = "${source.localUri ?: source.remoteUrl}@$tier"
+        remembered(key)?.let { return it }
+
+        val localUri = source.localUri
+        if (localUri != null && context != null) {
+            val artwork = withContext(Dispatchers.IO) { embeddedArtwork(context, localUri, tier) }
+            if (artwork != null) return remember(key, artwork)
         }
-        val url = task.song.picUrl ?: return null
-        return load(url, size)
+
+        val remote = source.remoteUrl ?: return null
+        val scaled = CoverUrlScaler.scale(remote, tier) ?: return null
+        val bitmap = withContext(Dispatchers.IO) {
+            // 升清只是「尽量更好」：平台改版导致大图地址失效时，回退原地址再试一次。
+            fetch(scaled, tier) ?: if (scaled != remote) fetch(remote, tier) else null
+        } ?: return null
+        return remember(key, bitmap)
     }
 
-    /** 只有专辑图地址的场景（单曲操作面板尚未产生任务记录）。 */
-    suspend fun load(url: String?, size: Int): Bitmap? {
-        val candidate = url?.takeIf(String::isNotBlank) ?: return null
-        val key = "${candidate.replace("{size}", size.toString())}@$size"
-        remembered(key)?.let { return it }
-        val remote = withContext(Dispatchers.IO) { fetch(candidate, size) } ?: return null
-        return remember(key, remote)
-    }
+    /** 下载列表：已完成任务优先读内嵌封面，其余走平台地址。 */
+    suspend fun load(context: Context, task: DownloadTask, sizePx: Int): Bitmap? = load(
+        context = context,
+        source = CoverSource(
+            localUri = task.contentUri.takeIf { task.status == DownloadStatus.COMPLETED && it.isNotBlank() },
+            remoteUrl = task.song.picUrl
+        ),
+        sizePx = sizePx
+    )
+
+    /** 只有专辑图地址的场景（单曲操作面板尚未产生下载任务记录）。 */
+    suspend fun load(url: String?, sizePx: Int): Bitmap? =
+        load(context = null, source = CoverSource(remoteUrl = url), sizePx = sizePx)
 
     /** 平台图片域名同样校验 Referer，直接开流会被拒成空图。 */
-    private fun fetch(url: String, size: Int): Bitmap? {
-        val target = url.replace("{size}", size.toString())
-        return runCatching {
-            val request = AudioRequestHeaders.apply(Request.Builder().url(target).build())
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    Log.w(TAG, "封面请求失败 ${response.code}：$target")
-                    return@use null
-                }
-                response.body?.byteStream()?.use { decode(it.readBytes(), size) }
+    private fun fetch(url: String, size: Int): Bitmap? = runCatching {
+        val request = AudioRequestHeaders.apply(Request.Builder().url(url).build())
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                Log.w(TAG, "封面请求失败 ${response.code}：$url")
+                return@use null
             }
-        }.onFailure { Log.w(TAG, "封面加载异常：$target", it) }.getOrNull()
-    }
+            response.body?.byteStream()?.use { decode(it.readBytes(), size) }
+        }
+    }.onFailure { Log.w(TAG, "封面加载异常：$url", it) }.getOrNull()
 
     /** 内嵌封面常常是 1000px 以上，按需降采样，别把内存留给用不上的像素。 */
     private fun embeddedArtwork(context: Context, uri: String, size: Int): Bitmap? {
