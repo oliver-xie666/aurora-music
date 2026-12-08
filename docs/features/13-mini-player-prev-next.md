@@ -1,4 +1,4 @@
-# 10 底部播放栏新增「上一首 / 下一首」
+# 13 底部播放栏新增「上一首 / 下一首」
 
 > **状态**：已实现，真机已验证
 > **负责人**：项目作者
@@ -112,5 +112,5 @@ adb shell am instrument -w -e class cn.toside.music.nativeapp.ui.MiniPlayerIslan
 
 - **窄屏未验证**：`adb shell wm size 720x1600` 覆盖后，ColorOS 上 uiautomator 报告的边界落在 1440 宽坐标系（屏幕 720），与输入坐标不一致，取得的「控件被压窄」是工具坐标系错位所致，不能作为布局结论。360dp（1080×2376 @480dpi 与 1440×3168 @640dpi 两种设置）下实测三控件均匀、无重叠。240dp 需另找可信手段（真机小屏或调整 density）再验。
 - **布局空间**：新增按钮共占约 68dp，标题列 `weight(1f)` 相应变窄，长标题更早省略；不影响点击与播放。
-- **既有问题（非本功能引入）**：`PlaybackViewModel` 在 `MainActivity` 以 `remember { PlaybackViewModel() }` 创建（`MainActivity.kt:77`），配置变更（如修改显示尺寸）会重建 Activity 并清空队列与播放状态。真机已观察到，属既有架构问题，未在本次修改。
+- **既有问题（非本功能引入，已由 `features/09-playback-state-config-change.md` 修复）**：`PlaybackViewModel` 在 `MainActivity` 以 `remember { PlaybackViewModel() }` 创建（`MainActivity.kt:77`），配置变更（如修改显示尺寸）会重建 Activity 并清空队列与播放状态。真机验证期间观察到，修复方式为改用 `viewModel()` 并把引擎与下载仓库的作用域上移到进程级，见 `features/09`。
 - **回滚**：`git revert` 本功能提交即可；或删除 `MiniPlayerIsland.kt` 中新增的两个 `Box` 块，其余模块无依赖。

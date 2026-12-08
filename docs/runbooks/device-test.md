@@ -115,7 +115,7 @@ adb -s <serial> shell run-as cn.toside.music.nativeapp tar -xf /data/local/tmp/a
 | 通知已发布但通知栏不可见 | 系统 appop `ignore`（用户拒绝过通知权限） | 用户侧授权 |
 | 在线曲目封面为渐变占位 | 该曲 `picUrl` 为空，非渲染 bug | 数据依赖 |
 
-## 9. 2026-12-08 新增排障记录（播放栏真机验证）
+## 10. 2026-12-08 新增排障记录（播放栏真机验证）
 
 | 现象 | 结论 | 做法 |
 | --- | --- | --- |
