@@ -1,24 +1,29 @@
 package cn.toside.music.nativeapp.ui.mvi
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.toside.music.nativeapp.AuroraApplication
+import cn.toside.music.nativeapp.data.download.DownloadRepository
+import cn.toside.music.nativeapp.data.download.DownloadRepositoryHolder
+import cn.toside.music.nativeapp.data.download.DownloadService
 import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
-import cn.toside.music.nativeapp.data.player.NativeAudioPlayer
+import cn.toside.music.nativeapp.data.player.PlaybackEngine
+import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
 import cn.toside.music.nativeapp.data.repository.DebugLogStore
+import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
-import cn.toside.music.nativeapp.domain.lyric.LyricParser
+import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
-import cn.toside.music.nativeapp.domain.model.LyricLine
+import cn.toside.music.nativeapp.domain.model.DownloadStatus
+import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.PlayMode
-import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
-import cn.toside.music.nativeapp.domain.player.AudioPlayerStateMachine
 import cn.toside.music.nativeapp.domain.player.PlaybackQueueManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,12 +32,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 
 /**
- * Global MVI Playback ViewModel: Single Source of Truth for Aurora Music.
- * Orchestrates native audio hardware player, QuickJS source engine, and dynamic reactive UI states.
+ * Global MVI Playback ViewModel: UI state and non-playback data orchestration.
  */
 class PlaybackViewModel @JvmOverloads constructor(
     private val queueManager: PlaybackQueueManager = PlaybackQueueManager(),
@@ -42,77 +44,60 @@ class PlaybackViewModel @JvmOverloads constructor(
     ),
     val settingsRepository: SettingsRepository = SettingsRepository(
         context = runCatching { AuroraApplication.instance }.getOrNull()
-    )
+    ),
+    engine: PlaybackEngine? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlaybackUiState(isLoadingRecommendations = true))
-    private var playbackRequestId = 0L
     private var sleepTimerJob: Job? = null
     private var searchRequestId = 0L
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
+
+    /** 发现页当前取到第几页推荐歌单：下拉刷新即往后翻一页。 */
+    private var discoveryPage = 1
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
     private val _uiEffect = MutableSharedFlow<PlaybackEffect>(extraBufferCapacity = 16)
     val uiEffect: SharedFlow<PlaybackEffect> = _uiEffect.asSharedFlow()
 
-    private val audioPlayer: NativeAudioPlayer? = runCatching {
-        val ctx = AuroraApplication.instance
-        NativeAudioPlayer(
-            context = ctx,
-            onStateChanged = { state ->
-                val status = when (state) {
-                    NativeAudioPlayer.PlayerState.PLAYING -> PlayerStatus.PLAYING
-                    NativeAudioPlayer.PlayerState.PAUSED -> PlayerStatus.PAUSED
-                    NativeAudioPlayer.PlayerState.PREPARING, NativeAudioPlayer.PlayerState.BUFFERING -> PlayerStatus.PREPARING
-                    NativeAudioPlayer.PlayerState.STOPPED, NativeAudioPlayer.PlayerState.IDLE -> PlayerStatus.STOPPED
-                    NativeAudioPlayer.PlayerState.ERROR -> PlayerStatus.ERROR
-                }
-                when (state) {
-                    NativeAudioPlayer.PlayerState.PLAYING -> stateMachine.transitionTo(AudioPlayerStateMachine.State.PLAYING)
-                    NativeAudioPlayer.PlayerState.PAUSED -> stateMachine.transitionTo(AudioPlayerStateMachine.State.PAUSED)
-                    NativeAudioPlayer.PlayerState.PREPARING, NativeAudioPlayer.PlayerState.BUFFERING -> stateMachine.transitionTo(AudioPlayerStateMachine.State.PREPARING)
-                    NativeAudioPlayer.PlayerState.STOPPED, NativeAudioPlayer.PlayerState.IDLE -> stateMachine.transitionTo(AudioPlayerStateMachine.State.STOPPED)
-                    NativeAudioPlayer.PlayerState.ERROR -> stateMachine.transitionTo(AudioPlayerStateMachine.State.ERROR)
-                }
-                _uiState.update { it.copy(playerStatus = status) }
-            },
-            onProgress = { current, duration ->
-                onPlaybackTick(current, duration)
-            },
-            onCompleted = {
-                playNext()
-            },
-            onError = { msg ->
-                _uiState.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = msg) }
-                viewModelScope.launch {
-                    _uiEffect.emit(PlaybackEffect.ShowToast(msg))
-                }
-            }
-        )
-    }.getOrNull()
+    private val playbackEngine: PlaybackEngine
 
-    val stateMachine = AudioPlayerStateMachine(
-        onExecutePlay = {
-            if (audioPlayer != null && !audioPlayer.isPlaying()) {
-                audioPlayer.resume()
-            }
-        },
-        onExecutePause = {
-            audioPlayer?.pause()
-        },
-        onExecuteSeek = { pos ->
-            audioPlayer?.seekTo(pos)
-            seekInternal(pos)
-        },
-        onExecuteStop = {
-            audioPlayer?.stop()
-            _uiState.update { it.copy(playerStatus = PlayerStatus.STOPPED) }
-        }
-    )
+    /** 下载队列。状态由仓库持有，界面只读取 [PlaybackUiState.downloadTasks]。 */
+    val downloadRepository: DownloadRepository
 
     init {
-        // Collect sound source package info updates
+        val appContext = runCatching { AuroraApplication.instance }.getOrNull()
+        downloadRepository = DownloadRepository(
+            context = appContext,
+            sourceRepository = sourceRepository,
+            scope = viewModelScope,
+            concurrencyProvider = { settingsRepository.settings.value.downloadConcurrency },
+            folderProvider = { settingsRepository.settings.value.downloadFolder }
+        )
+        if (appContext != null) DownloadRepositoryHolder.set(downloadRepository)
+        playbackEngine = engine ?: PlaybackEngine(
+            context = appContext,
+            sourceRepository = sourceRepository,
+            queueManager = queueManager,
+            scope = viewModelScope,
+            preferredQuality = { qualityString() }
+        ).also { created ->
+            if (appContext != null) {
+                PlaybackEngineHolder.set(created)
+            }
+        }
+
+        viewModelScope.launch {
+            playbackEngine.state.collect { state ->
+                _uiState.update { ui -> mergeEngineState(ui, state) }
+            }
+        }
+        viewModelScope.launch {
+            playbackEngine.effects.collect { message ->
+                _uiEffect.emit(PlaybackEffect.ShowToast(message))
+            }
+        }
         viewModelScope.launch {
             sourceRepository.currentPackageInfo.collect { packageInfo ->
                 _uiState.update { it.copy(activeSourcePackage = packageInfo) }
@@ -127,18 +112,72 @@ class PlaybackViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(favoriteSongs = settingsRepository.favoriteSongs.value) }
         viewModelScope.launch {
             settingsRepository.favoriteSongs.collect { favorites ->
-                _uiState.update { state ->
-                    val favoriteKeys = favorites.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
-                    val queue = state.queue.map { it.copy(isLiked = "${it.source}:${it.id}" in favoriteKeys) }
-                    val current = state.currentSong?.let { it.copy(isLiked = "${it.source}:${it.id}" in favoriteKeys) }
-                    state.copy(favoriteSongs = favorites, queue = queue, currentSong = current)
-                }
+                val keys = favorites.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
+                playbackEngine.updateLikes(keys)
+                _uiState.update { it.copy(favoriteSongs = favorites) }
             }
         }
         viewModelScope.launch {
-            settingsRepository.settings.collect { settings -> scheduleSleepTimer(settings.sleepTimerMinutes) }
+            settingsRepository.settings.collect { settings ->
+                scheduleSleepTimer(settings.sleepTimerMinutes)
+                _uiState.update {
+                    it.copy(
+                        downloadsUnlocked = settings.downloadsUnlocked,
+                        downloadConcurrency = settings.downloadConcurrency,
+                        downloadFolder = settings.downloadFolder
+                    )
+                }
+                // 并发数与目录都可能被改动，仓库需要立刻知道。
+                downloadRepository.refreshSettings()
+            }
+        }
+        viewModelScope.launch {
+            downloadRepository.tasks.collect { tasks ->
+                _uiState.update { it.copy(downloadTasks = tasks) }
+                syncDownloadService(tasks)
+            }
         }
     }
+
+    private fun qualityString(): String = when (settingsRepository.settings.value.preferredQuality) {
+        AudioQuality.LOSSLESS -> "flac"
+        AudioQuality.HI_RES -> "hires"
+        AudioQuality.HIGH -> "320k"
+        AudioQuality.STANDARD -> "128k"
+    }
+
+    private fun mergeEngineState(ui: PlaybackUiState, state: cn.toside.music.nativeapp.data.player.EngineState): PlaybackUiState {
+        val likedKeys = ui.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
+        val position = state.currentPositionMs
+        val songKey = state.currentSong?.let { key(it) }.orEmpty()
+        val lyrics = when {
+            songKey != ui.lyricSongKey -> emptyList()
+            state.lyrics.isNotEmpty() -> state.lyrics
+            else -> ui.lyrics
+        }
+        val activeIdx = LyricSyncEngine.findActiveLyricIndex(lyrics, position)
+        val lineProg = LyricSyncEngine.calculateLineProgress(lyrics, activeIdx, position)
+        return ui.copy(
+            currentSong = state.currentSong?.copy(isLiked = key(state.currentSong) in likedKeys),
+            queue = state.queue.map { it.copy(isLiked = key(it) in likedKeys) },
+            currentIndex = state.currentIndex,
+            playerStatus = state.playerStatus,
+            playMode = state.playMode,
+            currentPositionMs = position,
+            durationMs = state.durationMs,
+            lyrics = lyrics,
+            lyricSongKey = songKey,
+            errorMessage = state.errorMessage,
+            activeLyricIndex = activeIdx,
+            lineProgress = lineProg
+        )
+    }
+
+    private fun syncFromEngine() {
+        _uiState.update { ui -> mergeEngineState(ui, playbackEngine.state.value) }
+    }
+
+    private fun key(song: SongItem): String = "${song.source}:${song.id}"
 
     private fun scheduleSleepTimer(minutes: Int) {
         sleepTimerJob?.cancel()
@@ -152,32 +191,72 @@ class PlaybackViewModel @JvmOverloads constructor(
 
     fun onIntent(intent: PlaybackIntent) {
         when (intent) {
-            is PlaybackIntent.Play -> playSong(intent.song)
-            is PlaybackIntent.PlayAt -> playAt(intent.index)
-            is PlaybackIntent.TogglePlayPause -> togglePlayPause()
-            is PlaybackIntent.Next -> playNext()
-            is PlaybackIntent.Previous -> playPrevious()
-            is PlaybackIntent.SeekTo -> {
-                audioPlayer?.seekTo(intent.positionMs)
-                stateMachine.requestSeek(intent.positionMs)
-                seekInternal(intent.positionMs)
+            is PlaybackIntent.Play -> {
+                playbackEngine.playSong(intent.song)
+                syncFromEngine()
             }
-            is PlaybackIntent.SetPlayMode -> setPlayMode(intent.mode)
-            is PlaybackIntent.TogglePlayMode -> togglePlayMode()
-            is PlaybackIntent.SetQueue -> setQueue(intent.songs, intent.startIndex)
-            is PlaybackIntent.InsertNext -> insertNext(intent.song)
-            is PlaybackIntent.RemoveFromQueue -> removeFromQueue(intent.index)
-            is PlaybackIntent.ReorderQueue -> reorderQueue(intent.fromIndex, intent.toIndex)
+            is PlaybackIntent.PlayAt -> {
+                playbackEngine.playAt(intent.index)
+                syncFromEngine()
+            }
+            is PlaybackIntent.TogglePlayPause -> {
+                playbackEngine.togglePlayPause()
+                syncFromEngine()
+            }
+            is PlaybackIntent.Next -> {
+                playbackEngine.next()
+                syncFromEngine()
+            }
+            is PlaybackIntent.Previous -> {
+                playbackEngine.previous()
+                syncFromEngine()
+            }
+            is PlaybackIntent.SeekTo -> {
+                playbackEngine.seekTo(intent.positionMs)
+                onPlaybackTick(intent.positionMs)
+            }
+            is PlaybackIntent.SetPlayMode -> {
+                playbackEngine.setPlayMode(intent.mode)
+                syncFromEngine()
+            }
+            is PlaybackIntent.TogglePlayMode -> {
+                val mode = playbackEngine.togglePlayMode()
+                syncFromEngine()
+                viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast(mode.label)) }
+            }
+            is PlaybackIntent.SetQueue -> {
+                playbackEngine.setQueue(intent.songs, intent.startIndex)
+                syncFromEngine()
+            }
+            is PlaybackIntent.InsertNext -> {
+                playbackEngine.insertNext(intent.song)
+                syncFromEngine()
+                viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("已添加到下一首播放")) }
+            }
+            is PlaybackIntent.RemoveFromQueue -> {
+                playbackEngine.removeAt(intent.index)
+                syncFromEngine()
+            }
+            is PlaybackIntent.ReorderQueue -> {
+                playbackEngine.reorder(intent.fromIndex, intent.toIndex)
+                syncFromEngine()
+            }
             is PlaybackIntent.ClearQueue -> clearQueue()
             is PlaybackIntent.ToggleLike -> toggleLike(intent.songId)
+            is PlaybackIntent.ToggleFavoriteSong -> settingsRepository.toggleFavorite(intent.song)
+            is PlaybackIntent.CollectPlaylist -> collectPlaylist(intent.songs)
             is PlaybackIntent.SetFullPlayerOpen -> _uiState.update { it.copy(isFullPlayerOpen = intent.open) }
             is PlaybackIntent.SetQueueSheetOpen -> _uiState.update { it.copy(isQueueSheetOpen = intent.open) }
-            is PlaybackIntent.SwitchSource -> {
-                _uiState.update { it.copy(selectedSource = intent.source) }
-            }
+            is PlaybackIntent.SwitchSource -> _uiState.update { it.copy(selectedSource = intent.source) }
             is PlaybackIntent.RefreshLeaderboard -> refreshLeaderboard()
-            is PlaybackIntent.OpenPlaylist -> openPlaylist(intent.source, intent.linkOrId)
-            PlaybackIntent.CloseOpenedPlaylist -> _uiState.update { it.copy(openedPlaylistTitle = null, openedPlaylistSongs = emptyList(), openedPlaylistSource = null, openingPlaylistError = null, openingPlaylistSource = null) }
+            is PlaybackIntent.OpenPlaylist -> openPlaylist(intent.source, intent.linkOrId, intent.seed)
+            PlaybackIntent.CloseOpenedPlaylist -> _uiState.update {
+                it.copy(
+                    openedPlaylist = null,
+                    openingPlaylistError = null,
+                    openingPlaylistSource = null
+                )
+            }
             is PlaybackIntent.PerformSearch -> performSearch(intent.query)
             is PlaybackIntent.ImportSourceUrl -> importSourceUrl(intent.url, intent.onSuccess)
             is PlaybackIntent.ImportLocalScript -> importLocalScript(intent.script, intent.onSuccess)
@@ -187,202 +266,126 @@ class PlaybackViewModel @JvmOverloads constructor(
                 sourceRepository.clearActiveSource()
                 _uiState.update { it.copy(activeSourcePackage = null, isImportingSource = false, sourceImportError = null) }
             }
+            is PlaybackIntent.OpenSongActions -> _uiState.update { it.copy(songActionTarget = intent.song) }
+            is PlaybackIntent.EnqueueDownload -> enqueueDownload(intent.songs, intent.quality)
+            is PlaybackIntent.PauseDownload -> downloadRepository.pause(intent.id)
+            is PlaybackIntent.ResumeDownload -> downloadRepository.resume(intent.id)
+            is PlaybackIntent.RetryDownload -> downloadRepository.retry(intent.id)
+            is PlaybackIntent.RetryDownloadWithQuality -> downloadRepository.retryWithQuality(intent.id, intent.quality)
+            is PlaybackIntent.RemoveDownload -> downloadRepository.remove(intent.id)
+            PlaybackIntent.PauseAllDownloads -> downloadRepository.pauseAll()
+            PlaybackIntent.ResumeAllDownloads -> downloadRepository.resumeAll()
+            PlaybackIntent.ClearCompletedDownloads -> downloadRepository.clearCompleted()
+            is PlaybackIntent.SetDownloadFilter -> _uiState.update { it.copy(downloadFilter = intent.filter) }
+            is PlaybackIntent.SetDownloadManagerOpen -> {
+                _uiState.update { it.copy(isDownloadManagerOpen = intent.open) }
+                // 打开列表时顺手补齐历史记录缺的封面，补到一次就落库。
+                if (intent.open) downloadRepository.backfillMissingCovers()
+            }
+            is PlaybackIntent.UnlockDownloads -> unlockDownloads(intent.code)
+            is PlaybackIntent.PlayLocalDownload -> playLocalDownload(intent.taskId)
+            is PlaybackIntent.SetDownloadConcurrency ->
+                settingsRepository.setDownloadConcurrency(intent.count)
+            is PlaybackIntent.SetDownloadFolder -> {
+                if (DownloadFolder.normalize(intent.folder) == null) {
+                    viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("目录不可用：请填写相对路径")) }
+                } else {
+                    settingsRepository.setDownloadFolder(intent.folder)
+                }
+            }
         }
     }
 
-    private fun playSong(song: SongItem) {
-        if (!queueManager.queue.any { it.id == song.id }) {
-            queueManager.insertNext(song)
-        }
-        val idx = queueManager.queue.indexOfFirst { it.id == song.id }
-        playAt(if (idx >= 0) idx else 0)
-    }
-
-    private fun playAt(index: Int) {
-        val selectedSong = queueManager.selectIndex(index) ?: return
-        val song = selectedSong.copy(isLiked = settingsRepository.favoriteSongs.value.any { it.id == selectedSong.id && it.source == selectedSong.source })
-        val requestId = ++playbackRequestId
-        Log.i("AURORA_PLAYBACK", "▶ playAt: index=$index, song='${song.name}' (${song.id}), source='${song.source}'")
-        stateMachine.transitionTo(AudioPlayerStateMachine.State.PREPARING)
-        // Lyrics are not fetched from a provider yet. Never show fabricated lines or seek to fake timestamps.
-        val initialLyrics = emptyList<LyricLine>()
-        _uiState.update {
-            it.copy(
-                currentSong = song,
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex,
-                currentPositionMs = 0L,
-                durationMs = song.durationMs,
-                playerStatus = PlayerStatus.PREPARING,
-                errorMessage = null,
-                lyrics = initialLyrics,
-                activeLyricIndex = 0,
-                lineProgress = 0f
-            )
-        }
-
-        if (audioPlayer == null) {
-            stateMachine.transitionTo(AudioPlayerStateMachine.State.ERROR)
-            _uiState.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = "音频播放器初始化失败") }
+    /**
+     * 播放已下载的曲目：直接把落盘文件交给播放器，不取链、不换源、不查在线歌词。
+     */
+    private fun playLocalDownload(taskId: String) {
+        val task = downloadRepository.tasks.value.firstOrNull { it.id == taskId } ?: return
+        if (task.status != DownloadStatus.COMPLETED) return
+        val context = runCatching { AuroraApplication.instance }.getOrNull()
+        val uri = resolveLocalUri(context, task)
+        if (uri == null) {
+            downloadRepository.markMissing(taskId)
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("文件已不存在，已标记为需要重新下载")) }
             return
         }
+        val local = task.song.copy(
+            source = SourceType.LOCAL_ID,
+            playUrl = uri,
+            picUrl = task.song.picUrl,
+            quality = task.quality
+        )
+        playbackEngine.setQueue(listOf(local), 0)
+        DebugLogStore.add("DOWNLOAD", "本地播放：${task.song.name}")
+    }
 
+    /** 文件可能被用户在文件管理器里删掉，播放前先确认可读。 */
+    private fun resolveLocalUri(context: android.content.Context?, task: DownloadTask): String? {
+        val raw = task.contentUri.ifBlank { task.tempPath }
+        if (raw.isBlank()) return null
+        if (raw.startsWith("content://")) {
+            val readable = runCatching {
+                context?.contentResolver?.openFileDescriptor(android.net.Uri.parse(raw), "r")?.use { true }
+            }.getOrNull() == true
+            return raw.takeIf { readable }
+        }
+        val path = if (raw.startsWith("file://")) android.net.Uri.parse(raw).path.orEmpty() else raw
+        val file = java.io.File(path)
+        return if (file.isFile && file.length() > 0L) android.net.Uri.fromFile(file).toString() else null
+    }
+
+    private fun enqueueDownload(songs: List<SongItem>, quality: AudioQuality) {
+        if (!_uiState.value.downloadsUnlocked) {
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("下载功能尚未解锁")) }
+            return
+        }
+        val added = downloadRepository.enqueue(songs, quality)
         viewModelScope.launch {
-            val qualityStr = when (settingsRepository.settings.value.preferredQuality) {
-                AudioQuality.LOSSLESS -> "flac"
-                AudioQuality.HI_RES -> "hires"
-                AudioQuality.HIGH -> "320k"
-                AudioQuality.STANDARD -> "128k"
-            }
-
-            // Real audio stream resolving through QuickJS sound source or native fallback
-            val realUrl = song.playUrl ?: try {
-                sourceRepository.resolveAudioUrl(song.source, song.id, qualityStr)
-            } catch (e: Throwable) {
-                Log.e("AURORA_PLAYBACK", "Exception resolving audio URL", e)
-                DebugLogStore.add("PLAYER", "音频链接解析异常：${e::class.java.simpleName}: ${e.message}")
-                null
-            }
-
-            if (requestId != playbackRequestId) return@launch
-
-            if (!realUrl.isNullOrBlank()) {
-                Log.i("AURORA_PLAYBACK", "✔ Stream URL resolved: $realUrl")
-                DebugLogStore.add("PLAYER", "已解析播放链接，song=${song.name} source=${song.source} quality=$qualityStr；链接已脱敏")
-                audioPlayer.play(realUrl)
+            val message = if (added > 0) {
+                "已加入下载队列：$added 首 · ${quality.tag}"
             } else {
-                Log.e("AURORA_PLAYBACK", "✖ Failed to resolve stream for ${song.name} (${song.id}, ${song.source})")
-                DebugLogStore.add("PLAYER", "音源未返回播放链接，song=${song.name} id=${song.id} source=${song.source} quality=$qualityStr")
-                stateMachine.transitionTo(AudioPlayerStateMachine.State.ERROR)
-                _uiState.update {
-                    it.copy(
-                        playerStatus = PlayerStatus.ERROR,
-                        errorMessage = "音源未能解析播放链接，请检查音源配置"
-                    )
+                "这些歌曲已在下载列表中"
+            }
+            _uiEffect.emit(PlaybackEffect.ShowToast(message))
+        }
+    }
+
+    /**
+     * 口令码校验：必须已导入音源，且口令匹配，才写入解锁标记并重建界面。
+     */
+    private fun unlockDownloads(code: String) {
+        viewModelScope.launch {
+            val hasSource = sourceRepository.activeSourceId.value != null ||
+                sourceRepository.installedSources.value.isNotEmpty()
+            when {
+                !hasSource -> _uiEffect.emit(PlaybackEffect.ShowToast("请先导入音源后再输入口令码"))
+                code.trim() != DOWNLOAD_UNLOCK_CODE ->
+                    _uiEffect.emit(PlaybackEffect.ShowToast("口令码不正确"))
+                else -> {
+                    settingsRepository.setDownloadsUnlocked(true)
+                    DebugLogStore.add("DOWNLOAD", "下载功能已解锁")
+                    _uiEffect.emit(PlaybackEffect.RelaunchApp)
                 }
-                _uiEffect.emit(PlaybackEffect.ShowToast("播放失败：音源未返回可用音频链接（${song.name}，${SourceType.fromId(song.source).displayName}）。请先加载有效音源，或切换平台后重试。"))
             }
         }
     }
 
-    private fun togglePlayPause() {
-        if (_uiState.value.isPlaying) {
-            stateMachine.requestPause()
-        } else {
-            if (_uiState.value.currentSong != null) {
-                stateMachine.requestPlay()
-            } else if (queueManager.queue.isNotEmpty()) {
-                playAt(0)
-            }
-        }
-    }
-
-    private fun playNext() {
-        val nextSong = queueManager.next()
-        if (nextSong != null) {
-            playAt(queueManager.currentIndex)
-        }
-    }
-
-    private fun playPrevious() {
-        val prevSong = queueManager.previous()
-        if (prevSong != null) {
-            playAt(queueManager.currentIndex)
-        }
-    }
-
-    private fun seekInternal(posMs: Long) {
-        val duration = _uiState.value.durationMs
-        val clamped = if (duration > 0) posMs.coerceIn(0L, duration) else posMs.coerceAtLeast(0L)
-        val activeIdx = LyricSyncEngine.findActiveLyricIndex(_uiState.value.lyrics, clamped)
-        val lineProg = LyricSyncEngine.calculateLineProgress(_uiState.value.lyrics, activeIdx, clamped)
-
-        _uiState.update {
-            it.copy(
-                currentPositionMs = clamped,
-                activeLyricIndex = activeIdx,
-                lineProgress = lineProg
+    /** 有排队或下载中的任务时保活前台服务，全部结束后由服务自行退出。 */
+    private fun syncDownloadService(tasks: List<DownloadTask>) {
+        val context = runCatching { AuroraApplication.instance }.getOrNull() ?: return
+        val hasActive = tasks.any { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
+        if (!hasActive) return
+        runCatching {
+            androidx.core.content.ContextCompat.startForegroundService(
+                context,
+                android.content.Intent(context, DownloadService::class.java)
             )
-        }
-    }
-
-    private fun setPlayMode(mode: PlayMode) {
-        queueManager.setPlayMode(mode)
-        _uiState.update { it.copy(playMode = mode) }
-    }
-
-    private fun togglePlayMode() {
-        val nextMode = _uiState.value.playMode.next()
-        setPlayMode(nextMode)
-        viewModelScope.launch {
-            _uiEffect.emit(PlaybackEffect.ShowToast(nextMode.label))
-        }
-    }
-
-    private fun setQueue(songs: List<SongItem>, startIndex: Int) {
-        queueManager.setQueue(songs, startIndex)
-        _uiState.update {
-            it.copy(
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex
-            )
-        }
-        if (songs.isNotEmpty()) {
-            playAt(startIndex)
-        }
-    }
-
-    private fun insertNext(song: SongItem) {
-        queueManager.insertNext(song)
-        _uiState.update {
-            it.copy(
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex
-            )
-        }
-        viewModelScope.launch {
-            _uiEffect.emit(PlaybackEffect.ShowToast("已添加到下一首播放"))
-        }
-    }
-
-    private fun removeFromQueue(index: Int) {
-        queueManager.removeAt(index)
-        _uiState.update {
-            it.copy(
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex,
-                currentSong = queueManager.currentSong
-            )
-        }
-    }
-
-    private fun reorderQueue(from: Int, to: Int) {
-        queueManager.move(from, to)
-        _uiState.update {
-            it.copy(
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex
-            )
-        }
+        }.onFailure { DebugLogStore.add("DOWNLOAD", "下载服务启动失败：${it.message}") }
     }
 
     private fun clearQueue() {
-        queueManager.clear()
-        playbackRequestId++
-        audioPlayer?.stop()
-        stateMachine.requestStop()
-        _uiState.update {
-            it.copy(
-                queue = emptyList(),
-                currentSong = null,
-                currentIndex = -1,
-                currentPositionMs = 0L,
-                durationMs = 0L,
-                playerStatus = PlayerStatus.STOPPED,
-                lyrics = emptyList(),
-                activeLyricIndex = -1
-            )
-        }
+        playbackEngine.stop()
+        syncFromEngine()
     }
 
     private fun toggleLike(songId: String) {
@@ -392,6 +395,14 @@ class PlaybackViewModel @JvmOverloads constructor(
             ?: state.favoriteSongs.firstOrNull { it.id == songId }
             ?: return
         settingsRepository.toggleFavorite(song)
+    }
+
+    private fun collectPlaylist(songs: List<SongItem>) {
+        val existing = _uiState.value.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
+        songs.filterNot { "${it.source}:${it.id}" in existing }.forEach(settingsRepository::toggleFavorite)
+        viewModelScope.launch {
+            _uiEffect.emit(PlaybackEffect.ShowToast("已收藏 ${songs.size} 首歌曲到我喜欢"))
+        }
     }
 
     fun onPlaybackTick(currentMs: Long, durationMs: Long = _uiState.value.durationMs) {
@@ -407,24 +418,44 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun openPlaylist(source: SourceType, linkOrId: String) {
+    private fun openPlaylist(
+        source: SourceType,
+        linkOrId: String,
+        seed: PlaylistRecommendation? = null
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isOpeningPlaylist = true, openingPlaylistSource = source, openingPlaylistError = null) }
-            sourceRepository.openPlaylist(source, linkOrId).fold(
-                onSuccess = { (title, songs) -> _uiState.update { it.copy(isOpeningPlaylist = false, openedPlaylistTitle = title, openedPlaylistSongs = songs, openedPlaylistSource = source, openingPlaylistError = null) } },
+            sourceRepository.openPlaylist(source, linkOrId, seed).fold(
+                onSuccess = { detail ->
+                    _uiState.update {
+                        it.copy(
+                            isOpeningPlaylist = false,
+                            openedPlaylist = detail,
+                            openingPlaylistError = null
+                        )
+                    }
+                },
                 onFailure = { error ->
                     val message = error.message ?: "歌单打开失败"
                     DebugLogStore.add("DISCOVERY", "打开${source.displayName}歌单失败：$message")
-                    _uiState.update { it.copy(isOpeningPlaylist = false, openingPlaylistSource = source, openingPlaylistError = message) }
+                    _uiState.update {
+                        it.copy(
+                            isOpeningPlaylist = false,
+                            openingPlaylistSource = source,
+                            openingPlaylistError = message
+                        )
+                    }
+                    // 非弹窗入口（发现页卡片）没有错误展示位，用 Toast 保证失败可见
+                    _uiEffect.emit(PlaybackEffect.ShowToast(message))
                 }
             )
         }
     }
 
-    private suspend fun refreshRecommendedPlaylists() {
+    private suspend fun refreshRecommendedPlaylists(page: Int = discoveryPage) {
         val requestId = ++playlistRequestId
         _uiState.update { it.copy(isLoadingRecommendations = true, playlistError = null) }
-        val platforms = sourceRepository.fetchAllPlatformPlaylists()
+        val platforms = sourceRepository.fetchAllPlatformPlaylists(page)
         if (requestId != playlistRequestId) return
         platforms.filter { it.error != null }.forEach { DebugLogStore.add("DISCOVERY", "${it.source.displayName}：${it.error}") }
         _uiState.update {
@@ -441,7 +472,10 @@ class PlaybackViewModel @JvmOverloads constructor(
         val requestId = ++leaderboardRequestId
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingLeaderboard = true, playlistError = null) }
-            refreshRecommendedPlaylists()
+            // 各平台的「推荐位」是固定列表，同一页重复请求只会得到同样歌单；
+            // 下拉刷新按页往后取，翻到头再回到第一页，用户才能看到「换了一批」。
+            discoveryPage = if (discoveryPage >= DISCOVERY_PAGE_LIMIT) 1 else discoveryPage + 1
+            refreshRecommendedPlaylists(discoveryPage)
             if (requestId == leaderboardRequestId) _uiState.update { it.copy(isRefreshingLeaderboard = false) }
         }
     }
@@ -459,7 +493,9 @@ class PlaybackViewModel @JvmOverloads constructor(
             if (requestId != searchRequestId) return@launch
             result.fold(
                 onSuccess = { songs -> _uiState.update { it.copy(searchResults = songs, isSearching = false, searchError = null) } },
-                onFailure = { error -> _uiState.update { it.copy(searchResults = emptyList(), isSearching = false, searchError = error.message ?: "搜索失败") } }
+                onFailure = { error ->
+                    _uiState.update { it.copy(searchResults = emptyList(), isSearching = false, searchError = error.message ?: "搜索失败") }
+                }
             )
         }
     }
@@ -467,8 +503,11 @@ class PlaybackViewModel @JvmOverloads constructor(
     private fun activateSource(id: String) {
         viewModelScope.launch {
             val activated = sourceRepository.activateSource(id)
-            if (activated) _uiEffect.emit(PlaybackEffect.ShowToast("已切换音源：${sourceRepository.currentPackageInfo.value?.name.orEmpty()}"))
-            else _uiEffect.emit(PlaybackEffect.ShowToast("音源切换失败：${sourceRepository.lastSourceError ?: "无法加载脚本文件"}"))
+            if (activated) {
+                _uiEffect.emit(PlaybackEffect.ShowToast("已切换音源：${sourceRepository.currentPackageInfo.value?.name.orEmpty()}"))
+            } else {
+                _uiEffect.emit(PlaybackEffect.ShowToast("音源切换失败：${sourceRepository.lastSourceError ?: "无法加载脚本文件"}"))
+            }
         }
     }
 
@@ -480,14 +519,14 @@ class PlaybackViewModel @JvmOverloads constructor(
                 _uiState.update { it.copy(isImportingSource = false, sourceImportError = null) }
                 DebugLogStore.add("SOURCE", "在线音源导入成功：${meta.name}，平台=${meta.sources.joinToString()}")
                 _uiState.update { it.copy(activeSourcePackage = meta) }
-                _uiEffect.emit(PlaybackEffect.ShowToast("✅ 音源加载成功: ${meta.name}"))
+                _uiEffect.emit(PlaybackEffect.ShowToast("音源加载成功: ${meta.name}"))
                 onSuccess()
                 refreshLeaderboard()
             }.onFailure { err ->
                 val details = "${err::class.java.simpleName}: ${err.message ?: "未知错误"}"
                 _uiState.update { it.copy(isImportingSource = false, sourceImportError = details) }
                 DebugLogStore.add("SOURCE", "在线音源导入失败：$details")
-                _uiEffect.emit(PlaybackEffect.ShowToast("❌ 音源导入失败: ${err.message}"))
+                _uiEffect.emit(PlaybackEffect.ShowToast("音源导入失败: ${err.message}"))
             }
         }
     }
@@ -500,22 +539,29 @@ class PlaybackViewModel @JvmOverloads constructor(
                 _uiState.update { it.copy(isImportingSource = false, sourceImportError = null) }
                 DebugLogStore.add("SOURCE", "本地音源导入成功：${sourceRepository.currentPackageInfo.value?.name}")
                 _uiState.update { it.copy(activeSourcePackage = sourceRepository.currentPackageInfo.value) }
-                _uiEffect.emit(PlaybackEffect.ShowToast("✅ 本地脚本导入成功"))
+                _uiEffect.emit(PlaybackEffect.ShowToast("本地脚本导入成功"))
                 onSuccess()
                 refreshLeaderboard()
             } else {
                 val details = sourceRepository.lastSourceError ?: "脚本执行或初始化失败"
                 _uiState.update { it.copy(isImportingSource = false, sourceImportError = details) }
                 DebugLogStore.add("SOURCE", "本地音源导入失败：$details")
-                _uiEffect.emit(PlaybackEffect.ShowToast("❌ 音源加载失败：${sourceRepository.lastSourceError ?: "脚本执行或初始化失败"}"))
+                _uiEffect.emit(PlaybackEffect.ShowToast("音源加载失败：$details"))
             }
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        audioPlayer?.stop()
         sleepTimerJob?.cancel()
         sourceRepository.clearCache()
+    }
+
+    private companion object {
+        /** 发现页最多翻到第几页，超出后回到第一页循环。 */
+        const val DISCOVERY_PAGE_LIMIT = 5
+
+        /** 下载功能的解锁口令。 */
+        const val DOWNLOAD_UNLOCK_CODE = "666"
     }
 }

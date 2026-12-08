@@ -134,6 +134,31 @@ fun SettingsScreen(
                 )
             }
 
+            // 口令码（下载能力开关）
+            item(contentType = "download_code") {
+                DownloadCodeSection(
+                    unlocked = settings.downloadsUnlocked,
+                    hasSource = uiState.installedSources.isNotEmpty() || uiState.activeSourceId != null,
+                    onSubmit = { code -> playbackViewModel.onIntent(PlaybackIntent.UnlockDownloads(code)) }
+                )
+            }
+
+            // 下载设置：并发数与落盘目录，仅在下载可用时展示
+            if (settings.downloadsUnlocked) {
+                item(contentType = "download_settings") {
+                    DownloadSettingsSection(
+                        concurrency = settings.downloadConcurrency,
+                        folder = settings.downloadFolder,
+                        onConcurrencyChange = {
+                            playbackViewModel.onIntent(PlaybackIntent.SetDownloadConcurrency(it))
+                        },
+                        onFolderChange = {
+                            playbackViewModel.onIntent(PlaybackIntent.SetDownloadFolder(it))
+                        }
+                    )
+                }
+            }
+
             // Audio & Playback Preferences
             item(contentType = "audio_preferences") {
                 AudioPreferencesSection(

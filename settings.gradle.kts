@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "lx-music-native-app"
+rootProject.name = "aurora-music-native-app"
 include(":app")

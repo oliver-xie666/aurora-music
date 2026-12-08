@@ -1,7 +1,11 @@
 package cn.toside.music.nativeapp.ui.screens.leaderboard
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,8 +13,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,12 +24,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedButton
@@ -31,22 +37,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -54,13 +56,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import cn.toside.music.nativeapp.data.repository.DebugLogStore
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+/**
+ * 发现页：顶部平台切换 + 三列歌单网格。
+ *
+ * @author AI-Generated
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeaderboardScreen(
@@ -72,104 +83,105 @@ fun LeaderboardScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     var showOpenDialog by remember { mutableStateOf(false) }
     var linkOrId by remember { mutableStateOf("") }
-    val openedTitle = state.openedPlaylistTitle
+    LaunchedEffect(state.openedPlaylist) {
+        if (state.openedPlaylist != null) showOpenDialog = false
+    }
+    val selectedSource = state.selectedSource
+    val currentPlatform = state.platformPlaylists.firstOrNull { it.source == selectedSource }
+    val currentPlaylists = currentPlatform?.playlists.orEmpty()
 
-    Column(modifier.fillMaxSize().statusBarsPadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text("AURORA 极光音乐", color = AuroraTheme.colors.accentPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                Text("发现歌单", color = AuroraTheme.colors.textSecondary, fontSize = 11.sp)
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("AURORA 极光音乐", color = AuroraTheme.colors.accentPrimary, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Text("发现歌单", color = AuroraTheme.colors.textSecondary, fontSize = 11.sp)
+                }
+                OutlinedButton(onClick = { linkOrId = ""; showOpenDialog = true }) { Text("打开歌单") }
             }
-            OutlinedButton(onClick = { showOpenDialog = true }) { Text("打开歌单") }
+
+            SourceTabBar(
+                selectedSource = selectedSource,
+                onSourceSelected = { playbackViewModel.onIntent(PlaybackIntent.SwitchSource(it)) }
+            )
+
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshingLeaderboard,
+                onRefresh = { playbackViewModel.onIntent(PlaybackIntent.RefreshLeaderboard) },
+                modifier = Modifier.fillMaxSize().weight(1f)
+            ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (state.isLoadingRecommendations && currentPlaylists.isEmpty()) {
+                        item(span = { GridItemSpan(3) }, contentType = "loading") {
+                            Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else if (currentPlaylists.isEmpty()) {
+                        item(span = { GridItemSpan(3) }, contentType = "empty") {
+                            Column(
+                                Modifier.fillMaxWidth().padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    currentPlatform?.error ?: "${selectedSource.displayName}暂无推荐歌单",
+                                    color = AuroraTheme.colors.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                                TextButton(onClick = { playbackViewModel.onIntent(PlaybackIntent.RefreshLeaderboard) }) { Text("重试") }
+                                TextButton(onClick = { copyDiscoveryLog(context) }) { Text("复制发现页日志") }
+                            }
+                        }
+                    } else {
+                        gridItems(currentPlaylists, key = { "${selectedSource.id}:${it.id}" }) { playlist ->
+                            PlaylistCard(playlist) {
+                                playbackViewModel.onIntent(PlaybackIntent.OpenPlaylist(selectedSource, playlist.id, playlist))
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshingLeaderboard,
-            onRefresh = { playbackViewModel.onIntent(PlaybackIntent.RefreshLeaderboard) },
-            modifier = Modifier.fillMaxSize()
-        ) {
-            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (state.isLoadingRecommendations && state.platformPlaylists.isEmpty()) {
-                    item(contentType = "loading") {
-                        Box(Modifier.fillMaxWidth().padding(36.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    }
-                } else {
-                    items(state.platformPlaylists, key = { "platform-${it.source.id}" }) { platform ->
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(platform.source.displayName, color = AuroraTheme.colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { linkOrId = ""; playbackViewModel.onIntent(PlaybackIntent.SwitchSource(platform.source)); showOpenDialog = true }) {
-                                    Text("打开歌单", color = AuroraTheme.colors.accentPrimary, fontSize = 12.sp)
-                                }
-                            }
-                            if (platform.playlists.isEmpty()) {
-                                Text(
-                                    platform.error ?: "暂无推荐歌单",
-                                    color = AuroraTheme.colors.textTertiary,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 16.dp)
-                                )
-                            } else {
-                                LazyRow(
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(platform.playlists, key = { "${platform.source.id}:${it.id}" }) { playlist ->
-                                        PlaylistCard(playlist) {
-                                            playbackViewModel.onIntent(PlaybackIntent.OpenPlaylist(platform.source, playlist.id))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (!state.isLoadingRecommendations && state.platformPlaylists.isEmpty()) {
-                    item(contentType = "recommendation_failure") {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("暂无推荐歌单数据", color = AuroraTheme.colors.textSecondary, fontSize = 12.sp)
-                            TextButton(onClick = { playbackViewModel.onIntent(PlaybackIntent.RefreshLeaderboard) }) { Text("重试") }
-                            TextButton(onClick = { copyDiscoveryLog(context) }) { Text("复制发现页日志") }
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(72.dp)) }
-            }
+        if (state.isOpeningPlaylist) {
+            OpeningPlaylistDialog(state.openingPlaylistSource ?: selectedSource)
         }
     }
 
     if (showOpenDialog) {
         AlertDialog(
             onDismissRequest = { showOpenDialog = false },
-            title = { Text("打开在线歌单") },
+            title = { Text("打开歌单") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("选择歌单所属平台，然后粘贴分享链接或输入歌单 ID。暂不支持跨平台解析。", fontSize = 12.sp)
-                    Text("歌单所属平台", color = AuroraTheme.colors.textSecondary, fontSize = 12.sp)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(SourceType.entries.filter { it != SourceType.CUSTOM }) { source ->
-                            Text(
-                                text = source.displayName,
-                                color = if (state.selectedSource == source) Color.Black else AuroraTheme.colors.textSecondary,
-                                fontSize = 11.sp,
-                                modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                    .background(if (state.selectedSource == source) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.cardBackground)
-                                    .clickable { playbackViewModel.onIntent(PlaybackIntent.SwitchSource(source)) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
-                        }
-                    }
-                    OutlinedTextField(value = linkOrId, onValueChange = { linkOrId = it }, singleLine = true, label = { Text("歌单链接或 ID") }, placeholder = { Text("粘贴链接，或直接输入 ID") })
+                    OutlinedTextField(
+                        value = linkOrId,
+                        onValueChange = { linkOrId = it },
+                        singleLine = true,
+                        label = { Text("歌单链接或 ID") },
+                        placeholder = { Text("输入歌单链接或歌单 ID") }
+                    )
+                    Text(
+                        "1. 不支持跨源打开歌单，请确认要打开的歌单与当前选择的歌单来源是否对应\n" +
+                            "2. 若遇到无法打开的歌单链接，欢迎反馈\n" +
+                            "3. 酷狗源歌单不支持用歌单 ID 或概念版链接打开，但支持用普通版链接或酷狗码打开\n" +
+                            "4. 网易源「私人雷达」歌单需要 Token 才能打开，企鹅源个人歌单需要将个人主页公开才能打开，请参阅软件文档的「常见问题」",
+                        fontSize = 12.sp,
+                        color = AuroraTheme.colors.textSecondary,
+                        lineHeight = 18.sp
+                    )
+                    Text("歌单来源：${selectedSource.displayName}", color = AuroraTheme.colors.textSecondary, fontSize = 12.sp)
                     state.openingPlaylistError?.let {
                         Text(it, color = Color(0xFFFF8A80), fontSize = 12.sp)
                         TextButton(onClick = { copyDiscoveryLog(context) }) { Text("复制歌单解析日志") }
@@ -178,34 +190,12 @@ fun LeaderboardScreen(
                 }
             },
             confirmButton = {
-                TextButton(enabled = linkOrId.isNotBlank() && !state.isOpeningPlaylist, onClick = { playbackViewModel.onIntent(PlaybackIntent.OpenPlaylist(state.selectedSource, linkOrId)) }) { Text("解析歌单") }
+                TextButton(
+                    enabled = linkOrId.isNotBlank() && !state.isOpeningPlaylist,
+                    onClick = { playbackViewModel.onIntent(PlaybackIntent.OpenPlaylist(selectedSource, linkOrId)) }
+                ) { Text("确认") }
             },
             dismissButton = { TextButton(onClick = { showOpenDialog = false }) { Text("取消") } }
-        )
-    }
-
-    if (openedTitle != null) {
-        AlertDialog(
-            onDismissRequest = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) },
-            title = { Text(openedTitle) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${state.openedPlaylistSongs.size} 首歌曲 · ${state.openedPlaylistSource?.displayName ?: "未知平台"}", color = AuroraTheme.colors.textSecondary, fontSize = 12.sp)
-                    LazyColumn(modifier = Modifier.height(320.dp)) {
-                        items(state.openedPlaylistSongs, key = { "${it.source}:${it.id}" }) { song ->
-                            Row(modifier = Modifier.fillMaxWidth().clickable { playbackViewModel.onIntent(PlaybackIntent.Play(song)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(song.name, color = AuroraTheme.colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(song.singer, color = AuroraTheme.colors.textSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Text("▶", color = AuroraTheme.colors.accentPrimary)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(state.openedPlaylistSongs)) }) { Text("播放全部") } },
-            dismissButton = { TextButton(onClick = { playbackViewModel.onIntent(PlaybackIntent.CloseOpenedPlaylist) }) { Text("关闭") } }
         )
     }
 }
@@ -216,6 +206,10 @@ private fun copyDiscoveryLog(context: Context) {
     Toast.makeText(context, "发现页调试日志已复制", Toast.LENGTH_SHORT).show()
 }
 
+/**
+ * 发现页歌单卡片：封面固定正方形，标题固定两行高度，播放量固定一行，
+ * 保证同一行卡片等高。
+ */
 @Composable
 private fun PlaylistCard(playlist: PlaylistRecommendation, onClick: () -> Unit) {
     val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl) {
@@ -226,20 +220,90 @@ private fun PlaylistCard(playlist: PlaylistRecommendation, onClick: () -> Unit) 
         }
     }
     Column(
-        modifier = Modifier.width(154.dp).clip(RoundedCornerShape(16.dp))
-            .background(AuroraTheme.colors.cardBackground)
-            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
     ) {
-        if (bitmap != null) {
-            Image(bitmap!!.asImageBitmap(), null, Modifier.fillMaxWidth().height(154.dp), contentScale = ContentScale.Crop)
-        } else {
-            Box(Modifier.fillMaxWidth().height(154.dp).background(AuroraTheme.colors.accentPrimary.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                Text("♫", color = AuroraTheme.colors.accentPrimary, fontSize = 40.sp)
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                .background(AuroraTheme.colors.cardBackground)
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap!!.asImageBitmap(),
+                    null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("♫", color = AuroraTheme.colors.accentPrimary, fontSize = 28.sp)
+                }
+            }
+            if (playlist.playCount > 0) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("▶", color = Color.White.copy(alpha = 0.9f), fontSize = 8.sp)
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        formatPlayCount(playlist.playCount),
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 10.sp
+                    )
+                }
             }
         }
-        Text(playlist.name, color = AuroraTheme.colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 9.dp))
-        Text(playlist.description.ifBlank { "播放 ${playlist.playCount}" }, color = AuroraTheme.colors.textSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 9.dp, end = 9.dp, bottom = 9.dp))
+        Text(
+            playlist.name,
+            modifier = Modifier.fillMaxWidth().height(32.dp).padding(top = 6.dp),
+            color = AuroraTheme.colors.textPrimary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            playlist.description,
+            modifier = Modifier.fillMaxWidth().height(16.dp).padding(top = 1.dp),
+            color = AuroraTheme.colors.textTertiary,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
+}
+
+/** 打开歌单期间的阻塞式加载提示，避免用户点击后无反馈。 */
+@Composable
+private fun OpeningPlaylistDialog(source: SourceType) {
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
+    ) {
+        Row(
+            modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                .background(AuroraTheme.colors.cardBackground)
+                .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(16.dp))
+                .padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                color = AuroraTheme.colors.accentPrimary,
+                strokeWidth = 2.dp
+            )
+            Spacer(Modifier.width(12.dp))
+            Text("正在打开${source.displayName}歌单…", color = AuroraTheme.colors.textPrimary, fontSize = 13.sp)
+        }
+    }
+}
+
+private fun formatPlayCount(count: Long): String = when {
+    count >= 100_000_000 -> "${count / 100_000_000}亿"
+    count >= 10_000 -> "${count / 10_000}万"
+    else -> count.toString()
 }

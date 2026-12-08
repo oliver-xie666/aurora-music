@@ -22,6 +22,22 @@ android {
         }
     }
 
+    // 设备形态维度：mobile 保持现有产物不变；tvcar 面向电视与车机，独立包名 + 32 位 ABI。
+    flavorDimensions += "device"
+    productFlavors {
+        create("mobile") {
+            dimension = "device"
+        }
+        create("tvcar") {
+            dimension = "device"
+            applicationId = "cn.toside.music.nativeapp.tvcar"
+            versionNameSuffix = "-tvcar"
+            ndk {
+                abiFilters += "armeabi-v7a"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -55,10 +71,21 @@ tasks.matching { it.name.contains("AarMetadata") }.configureEach {
     enabled = false
 }
 
+// AGENTS.md 闸门①使用 ./gradlew testDebugUnitTest；引入 flavor 后 Gradle 不再生成该任务，
+// 这里注册聚合任务保持闸门命令可用，并自动覆盖后续新增的 flavor。
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    description = "Runs all flavored debug unit tests (AGENTS.md gate 1)."
+    dependsOn(tasks.matching {
+        it.name != "testDebugUnitTest" && it.name.endsWith("DebugUnitTest")
+    })
+}
+
 dependencies {
     implementation("androidx.multidex:multidex:2.0.1")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.media:media:1.7.1")
 
     // Compose Material 3 基础运行库 (只保留核心库)
     val composeBom = platform("androidx.compose:compose-bom:2024.09.00")
@@ -68,9 +95,13 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
 
-    // 网络请求 (用于桥接 lx.request)
+    // 网络请求 (用于桥接音源脚本 request)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.github.dokar3:quickjs-kt:1.0.0-alpha13")
+
+    // 播放内核：ExoPlayer（与 音源脚本的 track-player 同源），支持切歌不重建实例、快速起播
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
 
     // JVM unit tests
     testImplementation("junit:junit:4.13.2")

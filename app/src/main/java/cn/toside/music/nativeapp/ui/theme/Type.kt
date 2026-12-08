@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Aurora Music Mobile Design System - Typography Tokens
- * Aligned with LX_MUSIC_MOBILE_UI_SPEC.md
+ * Aligned with docs/design/AURORA_MUSIC_UI_SPEC.md
  */
 val AuroraTypography = Typography(
     headlineMedium = TextStyle(

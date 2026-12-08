@@ -1,8 +1,11 @@
 package cn.toside.music.nativeapp.ui.mvi
 
 import cn.toside.music.nativeapp.data.repository.InstalledSource
+import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
+import cn.toside.music.nativeapp.domain.model.DownloadFilter
+import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.LyricLine
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
@@ -22,6 +25,7 @@ data class PlaybackUiState(
     val currentPositionMs: Long = 0L,
     val durationMs: Long = 0L,
     val lyrics: List<LyricLine> = emptyList(),
+    val lyricSongKey: String = "",
     val activeLyricIndex: Int = -1,
     val lineProgress: Float = 0f,
     val isFullPlayerOpen: Boolean = false,
@@ -39,9 +43,7 @@ data class PlaybackUiState(
     val openingPlaylistError: String? = null,
     val openingPlaylistSource: SourceType? = null,
     val platformPlaylistErrors: Map<SourceType, String> = emptyMap(),
-    val openedPlaylistTitle: String? = null,
-    val openedPlaylistSource: SourceType? = null,
-    val openedPlaylistSongs: List<SongItem> = emptyList(),
+    val openedPlaylist: OpenedPlaylist? = null,
     val searchResults: List<SongItem> = emptyList(),
     val isSearching: Boolean = false,
     val searchError: String? = null,
@@ -51,7 +53,18 @@ data class PlaybackUiState(
     val activeSourceId: String? = null,
     val isImportingSource: Boolean = false,
     val sourceImportError: String? = null,
-    val favoriteSongs: List<SongItem> = emptyList()
+    val favoriteSongs: List<SongItem> = emptyList(),
+    // 下载
+    val downloadsUnlocked: Boolean = false,
+    val downloadTasks: List<DownloadTask> = emptyList(),
+    val downloadFilter: DownloadFilter = DownloadFilter.ALL,
+    val isDownloadManagerOpen: Boolean = false,
+    /** 同时下载数量上限，来自设置。 */
+    val downloadConcurrency: Int = 1,
+    /** 下载目录（相对外部存储），来自设置。 */
+    val downloadFolder: String = "Music/Aurora",
+    /** 长按歌曲后弹出的操作面板所针对的歌曲。 */
+    val songActionTarget: SongItem? = null
 ) {
     val isPlaying: Boolean
         get() = playerStatus == PlayerStatus.PLAYING

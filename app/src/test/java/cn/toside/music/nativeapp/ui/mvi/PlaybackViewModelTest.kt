@@ -200,7 +200,7 @@ class PlaybackViewModelTest {
         every { sourceRepository.currentPackageInfo } returns MutableStateFlow<SourcePackageInfo?>(null)
         every { sourceRepository.installedSources } returns MutableStateFlow(emptyList())
         every { sourceRepository.activeSourceId } returns MutableStateFlow<String?>(null)
-        coEvery { sourceRepository.fetchAllPlatformPlaylists() } returns listOf(
+        coEvery { sourceRepository.fetchAllPlatformPlaylists(any()) } returns listOf(
             cn.toside.music.nativeapp.data.repository.PlatformPlaylists(
                 cn.toside.music.nativeapp.domain.model.SourceType.KW,
                 emptyList(),

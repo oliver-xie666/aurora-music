@@ -22,6 +22,7 @@ class SourceRepositoryTest {
         override var currentSourceName: String = "Mock Engine"
         override val supportedSources: List<String> = listOf("kw", "kg", "tx")
         var resolveCount = 0
+        var lastSong: cn.toside.music.nativeapp.domain.model.SongItem? = null
 
         override suspend fun loadScript(scriptContent: String): Boolean {
             isReady = true
@@ -31,6 +32,15 @@ class SourceRepositoryTest {
         override suspend fun resolveUrl(source: String, songId: String, quality: String): String? {
             resolveCount++
             return "https://mock.cdn/$source/$songId/$quality.flac"
+        }
+
+        override suspend fun resolveUrl(
+            source: String,
+            song: cn.toside.music.nativeapp.domain.model.SongItem,
+            quality: String
+        ): String? {
+            lastSong = song
+            return resolveUrl(source, song.id, quality)
         }
 
         override fun close() {
@@ -167,12 +177,85 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun searchOnlyAdvertisesImplementedProviders() {
+    fun searchAdvertisesSameProvidersAsDiscovery() {
         assertThat(repository.buildSearchUrl("song", SourceType.WY)?.queryParameter("s")).isEqualTo("song")
-        assertThat(repository.buildSearchUrl("song", SourceType.KG)).isNull()
-        assertThat(repository.buildSearchUrl("song", SourceType.TX)).isNull()
-        assertThat(repository.buildSearchUrl("song", SourceType.MG)).isNull()
+        assertThat(repository.buildSearchUrl("song", SourceType.KG)?.queryParameter("keyword")).isEqualTo("song")
+        assertThat(repository.buildSearchUrl("song", SourceType.TX)?.toString()).contains("musics.fcg")
+        assertThat(repository.buildSearchUrl("song", SourceType.MG)?.queryParameter("text")).isEqualTo("song")
         assertThat(repository.buildSearchUrl("song", SourceType.CUSTOM)).isNull()
+    }
+
+    @Test
+    fun searchRequestsMatchProviders() {
+        val kgRequest = repository.buildSearchRequest("晴天", SourceType.KG)!!
+        assertThat(kgRequest.url.queryParameter("platform")).isEqualTo("WebFilter")
+
+        val txRequest = repository.buildSearchRequest("晴天", SourceType.TX)!!
+        assertThat(txRequest.method).isEqualTo("POST")
+        assertThat(txRequest.url.queryParameter("sign")).startsWith("zzc")
+
+        val mgRequest = repository.buildSearchRequest("晴天", SourceType.MG)!!
+        assertThat(mgRequest.header("sign")).isNotEmpty()
+        assertThat(mgRequest.header("deviceId")).isEqualTo("963B7AA0D21511ED807EE5846EC87D20")
+    }
+
+    @Test
+    fun searchResponseParsersMatchProviderFields() {
+        val kg = repository.parseSearchResponse(
+            """{"error_code":0,"data":{"lists":[{"Audioid":"123","OriSongName":"晴天","Suffix":"Live","Singers":[{"name":"周杰伦"}],"AlbumName":"叶惠美","Duration":269}]}}""",
+            SourceType.KG
+        )
+        assertThat(kg).hasSize(1)
+        assertThat(kg[0].id).isEqualTo("123")
+        assertThat(kg[0].name).isEqualTo("晴天 Live")
+        assertThat(kg[0].singer).isEqualTo("周杰伦")
+
+        val tx = repository.parseSearchResponse(
+            """{"code":0,"music.search.SearchCgiService":{"code":0,"data":{"body":{"song":{"list":[{"id":456,"title":"夜曲","singer":[{"name":"周杰伦"}],"album":{"name":"十一月的萧邦"},"interval":263}]}}}}}}""",
+            SourceType.TX
+        )
+        assertThat(tx).hasSize(1)
+        assertThat(tx[0].id).isEqualTo("456")
+        assertThat(tx[0].album).isEqualTo("十一月的萧邦")
+
+        val mg = repository.parseSearchResponse(
+            """{"code":"000000","songResultData":{"resultList":[[{"songId":"789","copyrightId":"c1","name":"红豆","singerList":[{"name":"王菲"}],"album":"寓言","duration":240}]]}}""",
+            SourceType.MG
+        )
+        assertThat(mg).hasSize(1)
+        assertThat(mg[0].id).isEqualTo("789")
+        assertThat(mg[0].singer).isEqualTo("王菲")
+    }
+
+    @Test
+    fun neteasePlaylistParserAcceptsLegacyResultField() {
+        val json = org.json.JSONObject(
+            """{"code":200,"result":{"name":"摇滚是生命的特效药","tracks":[{"id":17811079424,"name":"测试歌曲","ar":[{"name":"测试歌手"}],"al":{"name":"测试专辑"},"dt":123000}]}}"""
+        )
+        val result = repository.parseNeteasePlaylist(json, "17811079424")
+        assertThat(result.title).isEqualTo("摇滚是生命的特效药")
+        assertThat(result.songs).hasSize(1)
+        assertThat(result.songs[0].source).isEqualTo("wy")
+    }
+
+    @Test
+    fun neteasePlaylistParserExtractsCoverAndDescription() {
+        val json = org.json.JSONObject(
+            """{"playlist":{"name":"测试歌单","coverImgUrl":"https://p.example.com/c.jpg","description":"歌单简介","playCount":250000,"tracks":[{"id":"1","name":"歌曲","ar":[{"name":"歌手"}],"dt":1000}]}}"""
+        )
+        val result = repository.parseNeteasePlaylist(json, "1")
+        assertThat(result.title).isEqualTo("测试歌单")
+        assertThat(result.coverUrl).isEqualTo("https://p.example.com/c.jpg")
+        assertThat(result.description).isEqualTo("歌单简介")
+        assertThat(result.playCount).isEqualTo(250000L)
+    }
+
+    @Test
+    fun auroraCryptoMatchesKnownEapiShape() {
+        val params = AuroraCrypto.eapi("/api/v3/playlist/detail", """{"id":"17811079424","n":100000,"s":8}""")
+        assertThat(params).startsWith("8DC1BDC42724718D65298B7ED2FDA170E14D621EB896C63E8E0FBC1DFA867E56D80D0846CF6ECFC9")
+        assertThat(params).doesNotContain("=")
+        assertThat(AuroraCrypto.zzcSign("test")).startsWith("zzc")
     }
 
     @Test
@@ -181,6 +264,23 @@ class SourceRepositoryTest {
         assertThat(repository.requireHttpUrl("http://example.com/script.js").scheme).isEqualTo("http")
         assertThat(runCatching { repository.requireHttpUrl("file:///etc/passwd") }.isFailure).isTrue()
         assertThat(runCatching { repository.requireHttpUrl("javascript:alert(1)") }.isFailure).isTrue()
+    }
+
+    @Test
+    fun searchParsersCarryAlbumCoverForBackfill() {
+        val kw = repository.parseSearchResponse(
+            """{'abslist':[{'DC_TARGETID':'72742818','SONGNAME':'需要人陪','ARTIST':'王力宏','ALBUM':'十八般武艺','DURATION':'252','web_albumpic_short':'120/s4s15/47/939624580.jpg'}]}""",
+            SourceType.KW
+        )
+        assertThat(kw).hasSize(1)
+        // 相对路径要补成可用地址，否则请求会落到无效域名。
+        assertThat(kw[0].picUrl).isEqualTo("https://img1.kuwo.cn/star/albumcover/120/s4s15/47/939624580.jpg")
+
+        val wy = repository.parseSearchResponse(
+            """{"result":{"songs":[{"id":1,"name":"红豆","artists":[{"name":"王菲"}],"al":{"name":"寓言","picUrl":"https://p1.music.126.net/cover.jpg"},"duration":240000}]}}""",
+            SourceType.WY
+        )
+        assertThat(wy[0].picUrl).isEqualTo("https://p1.music.126.net/cover.jpg")
     }
 
     @Test
@@ -194,5 +294,167 @@ class SourceRepositoryTest {
         assertThat(repository.subscriptionUrl.value).isEmpty()
         repository.updateSubscriptionUrl("https://custom.source/feed.json")
         assertThat(repository.subscriptionUrl.value).isEqualTo("https://custom.source/feed.json")
+    }
+
+    @Test
+    fun scriptHeaderNameIsParsedFromScript() {
+        val script = """
+            /*
+             * @name 小秋音乐
+             * @description 全网音乐音源
+             * @author 小秋
+             * @version 2.3.1
+             */
+            function getMusicUrl() { return '' }
+        """.trimIndent()
+
+        val info = repository.parseScriptHeader(script)
+        assertThat(info.name).isEqualTo("小秋音乐")
+        assertThat(info.description).isEqualTo("全网音乐音源")
+        assertThat(info.author).isEqualTo("小秋")
+        assertThat(info.version).isEqualTo("2.3.1")
+    }
+
+    @Test
+    fun scriptHeaderNameFallsBackWhenMissing() {
+        val info = repository.parseScriptHeader("function getMusicUrl() { return '' }")
+        assertThat(info.name).isEmpty()
+    }
+
+    @Test
+    fun parseKuwoRecommendationsFromProviderApi() {
+        val json = """
+            {"code":200,"data":{"total":9090,"data":[{"id":"3678442295","name":"测试歌单","info":"简介","img":"http://img/cover.jpg","listencnt":"2466755"}]}}
+        """.trimIndent()
+        val list = repository.parseRecommendedPlaylists(SourceType.KW, json)
+        assertThat(list).hasSize(1)
+        assertThat(list[0].id).isEqualTo("3678442295")
+        assertThat(list[0].name).isEqualTo("测试歌单")
+        assertThat(list[0].source).isEqualTo(SourceType.KW)
+    }
+
+    @Test
+    fun parseMiguRecommendationsFromProviderApi() {
+        val json = """
+            {"code":"000000","data":{"contents":[{"contents":[{"resType":"2021","resId":"232781909","txt":"场景歌单","txt2":"描述","img":"https://img/cover.jpg"}]}]}}
+        """.trimIndent()
+        val list = repository.parseRecommendedPlaylists(SourceType.MG, json)
+        assertThat(list).hasSize(1)
+        assertThat(list[0].id).isEqualTo("232781909")
+        assertThat(list[0].source).isEqualTo(SourceType.MG)
+    }
+
+    @Test
+    fun parseKugouRecommendationsUseHttpCover() {
+        val json = """
+            {"status":1,"special_db":[{"specialid":9960225,"specialname":"老歌","intro":"介绍","img":"http://c1.kgimg.com/custom/{size}/cover.jpg","total_play_count":"1723.1万"}]}
+        """.trimIndent()
+        val list = repository.parseRecommendedPlaylists(SourceType.KG, json)
+        assertThat(list).hasSize(1)
+        assertThat(list[0].coverUrl).isEqualTo("http://c1.kgimg.com/custom/400/cover.jpg")
+        assertThat(list[0].playCount).isEqualTo(17_231_000L)
+    }
+
+    @Test
+    fun playlistDescriptionEntitiesAreDecoded() {
+        assertThat(repository.decodeEntities("R&amp;B&#10;第二行&nbsp;结束")).isEqualTo("R&B\n第二行 结束")
+    }
+
+    @Test
+    fun playlistIdExtractionSupportsFivePlatformLinks() {
+        assertThat(
+            repository.extractPlaylistId(
+                SourceType.WY,
+                "https://music.163.com/m/playlist?id=17811079424&creatorId=14113836900&uiPlaylistType=UGC"
+            )
+        ).isEqualTo("17811079424")
+        assertThat(
+            repository.extractPlaylistId(SourceType.KW, "https://www.kuwo.cn/playlist_detail/3678442295")
+        ).isEqualTo("3678442295")
+        assertThat(
+            repository.extractPlaylistId(SourceType.KG, "https://www.kugou.com/yy/special/single/9961792.html")
+        ).isEqualTo("9961792")
+        assertThat(
+            repository.extractPlaylistId(SourceType.TX, "https://y.qq.com/n/ryqq/playlist/8075336924")
+        ).isEqualTo("8075336924")
+        assertThat(
+            repository.extractPlaylistId(
+                SourceType.MG,
+                "https://h5.nf.migu.cn/app/v4/p/share/playlist/index.html?id=233213741&channel=0146921"
+            )
+        ).isEqualTo("233213741")
+    }
+
+    @Test
+    fun durationIsNormalizedFromSecondsAndMilliseconds() {
+        assertThat(repository.normalizeDurationMs(263L)).isEqualTo(263_000L)
+        assertThat(repository.normalizeDurationMs(263_000L)).isEqualTo(263_000L)
+        assertThat(repository.normalizeDurationMs(0L)).isEqualTo(0L)
+    }
+
+    @Test
+    fun resolveAudioUrlPassesFullSongToSourceEngine() = runTest {
+        val song = cn.toside.music.nativeapp.domain.model.SongItem(
+            id = "123",
+            name = "测试歌曲",
+            singer = "测试歌手",
+            source = "tx",
+            meta = cn.toside.music.nativeapp.domain.model.SongMeta(songmid = "mid123")
+        )
+        val url = repository.resolveAudioUrl("tx", song, "320k")
+        assertThat(url).isEqualTo("https://mock.cdn/tx/123/320k.flac")
+        assertThat(mockEngine.lastSong?.meta?.songmid).isEqualTo("mid123")
+    }
+
+    private fun song(
+        id: String,
+        name: String,
+        singer: String,
+        album: String = "",
+        durationMs: Long = 0L,
+        source: String = "kg"
+    ) = cn.toside.music.nativeapp.domain.model.SongItem(
+        id = id, name = name, singer = singer, album = album, durationMs = durationMs, source = source
+    )
+
+    @Test
+    fun toggleCandidatePicksSameSongFromOtherPlatform() {
+        val target = song("kg1", "晴天", "周杰伦", "叶惠美", 269_000L)
+        val candidates = listOf(
+            song("wy1", "晴天", "周杰伦", "叶惠美", 269_000L, "wy"),
+            song("wy2", "晴天", "某翻唱歌手", "翻唱合集", 210_000L, "wy")
+        )
+        val picked = repository.pickToggleCandidate(target, candidates)
+        assertThat(picked?.id).isEqualTo("wy1")
+    }
+
+    @Test
+    fun toggleCandidateRejectsDifferentSingerAndWrongLength() {
+        val target = song("kg1", "晴天", "周杰伦", "", 269_000L)
+        val candidates = listOf(song("wy9", "晴天", "别人", "", 180_000L, "wy"))
+        assertThat(repository.pickToggleCandidate(target, candidates)).isNull()
+    }
+
+    @Test
+    fun toggleCandidateRejectsInstrumentalVersion() {
+        val target = song("kg1", "晴天", "周杰伦", "", 269_000L)
+        val candidates = listOf(song("wy9", "晴天 伴奏", "周杰伦", "", 269_000L, "wy"))
+        assertThat(repository.pickToggleCandidate(target, candidates)).isNull()
+    }
+
+    @Test
+    fun toggleCandidateAcceptsReorderedSingerList() {
+        val target = song("kg1", "只要平凡", "张杰、张碧晨", "", 240_000L)
+        val candidates = listOf(song("wy9", "只要平凡", "张碧晨/张杰", "", 241_000L, "wy"))
+        assertThat(repository.pickToggleCandidate(target, candidates)?.id).isEqualTo("wy9")
+    }
+
+    @Test
+    fun toggleScorePrefersExactMatch() {
+        val target = song("kg1", "晴天", "周杰伦", "叶惠美", 269_000L)
+        val exact = song("wy1", "晴天", "周杰伦", "叶惠美", 269_000L, "wy")
+        val loose = song("wy2", "晴天", "周杰伦", "", 300_000L, "wy")
+        assertThat(repository.toggleMatchScore(target, exact))
+            .isGreaterThan(repository.toggleMatchScore(target, loose))
     }
 }

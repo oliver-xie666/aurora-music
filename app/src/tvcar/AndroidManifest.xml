@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 电视与车机可能无触摸屏；不声明为必需，否则应用会被系统 / 应用商店过滤。 -->
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
+    <!-- tvcar 同时覆盖车机（非 Leanback 设备），故不强制要求 Leanback。 -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+
+    <application>
+        <!-- 与 main 清单的同名 activity 合并，叠加电视桌面入口，保留原有 LAUNCHER。 -->
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
