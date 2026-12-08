@@ -23,6 +23,8 @@ Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 
 - `domain/`：纯 Kotlin 领域层。**禁止** `import android.*`，保证能在 JVM 单测里直接跑。
 - `data/`：唯一接触外部世界的地方（网络、SharedPreferences、MediaStore、QuickJS、ExoPlayer）。Repository / Engine / Player 都在这层。
 - `ui/`：只放 Compose 与 MVI 状态。**禁止**在 Composable 里 new Repository、直接发网络请求、直接读写文件。
+- **对象所有权（硬）**：Composable 内**禁止**用 `remember` 持有带协程作用域或 Android 上下文的长生命周期对象（`XxxViewModel()` / `XxxRepository()` / `XxxEngine()` / `XxxQueueManager()`）。`remember` 的寿命等同 Composition，配置变更（显示大小、字体缩放、语言、深浅色——注意 `MainActivity` 已声明 `configChanges`，转屏与分屏**不**会重建）就丢弃实例，且该实例从未注册进 `ViewModelStore`，`onCleared()` 永不执行。跨配置变更的状态一律用 `viewModel()`；寿命等于进程的对象（播放引擎、下载仓库）与其 `CoroutineScope` 交给 `data/ProcessScope` 或 Service 持有。
+- 现有判定：`app/src/test/.../architecture/UiOwnershipGuardTest` 会扫描 UI 层并令闸门①失败。确需豁免时在违规行写 `// ownership-ok: <理由>`。
 - 新文件先想清归位再命名：领域模型 → `domain/model/`；循环策略 → `domain/player/strategy/`；页面 → `ui/screens/<feature>/`；播放器组件 → `ui/player/`。
 - 单元测试镜像主源包名放 `app/src/test/java/...`；仪器测试放 `app/src/androidTest/java/...`。
 

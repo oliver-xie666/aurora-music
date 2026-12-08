@@ -114,3 +114,25 @@ adb -s <serial> shell run-as cn.toside.music.nativeapp tar -xf /data/local/tmp/a
 | `兰亭序` 歌词只解析出 2 行，全屏歌词区空 | 待定性：音源数据 or 解析截断 | 待查 |
 | 通知已发布但通知栏不可见 | 系统 appop `ignore`（用户拒绝过通知权限） | 用户侧授权 |
 | 在线曲目封面为渐变占位 | 该曲 `picUrl` 为空，非渲染 bug | 数据依赖 |
+
+## 9. 2026-12-08 补充：配置变更回归与取树陷阱
+
+**必跑项（凡改动播放相关，加入固定回归）**
+
+| 步骤 | 命令 | 判据 |
+| --- | --- | --- |
+| 记录基线 | `adb shell dumpsys media_session \| grep -E "description=\|state=PlaybackState"` | 有曲目且 `PLAYING` |
+| 触发重建 | `adb shell cmd uimode night yes` | logcat 出现 `Config changes=...night...` |
+| 复测 | 同上命令 + 截图 | 曲目不变、仍 `PLAYING`、底部胶囊栏仍显示当前曲目 |
+
+- `MainActivity` 声明了 `configChanges="orientation|screenSize|screenLayout|keyboardHidden"`，**转屏与分屏不会重建 Activity**，用它们测不出配置变更类缺陷。真正会重建的是 `density`（显示大小/字体缩放）、`uiMode`（深浅色）、`locale`（语言）。
+- `ActivityRecord` 的 hash 在 relaunch 时会变，但它不是可靠信号（同一记录可复用）；以「UI 是否仍呈现原状态」为唯一判据。
+
+**取树陷阱**
+
+- 播放中存在无限动画时 `uiautomator dump` 会返回 `ERROR: could not get idle state`，此时**不会生成新文件**；若直接 `cat` 旧路径会读到上一轮的树，得出错误结论。务必先 `rm -f` 目标文件再 dump，并校验输出含 `dumped` 字样。
+- 这类场景优先用截图 + `dumpsys media_session` 取证，不要反复重试 dump。
+
+**A/B 对照做法**
+
+修复类改动要能证明「没有修复就会失败」：用 `git worktree add --detach ../baseline develop/v1` 构建基线包，同一脚本跑两遍，记录音频与 UI 的差异，写入功能文档第 8 节。
