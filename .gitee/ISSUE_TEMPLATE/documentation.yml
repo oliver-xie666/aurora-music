@@ -1,0 +1,48 @@
+name: 文档反馈
+description: 报告文档错误、缺失、过时或表述不清
+title: "[Docs]: "
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请指出具体文件与段落，便于直接定位修改。
+
+  - type: input
+    id: location
+    attributes:
+      label: 文档位置
+      description: 文件路径或页面链接。
+      placeholder: "例如：docs/README.md 第 3 节"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 问题类型
+      options:
+        - 内容错误
+        - 内容过时
+        - 描述缺失
+        - 表述不清
+        - 链接失效
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: 具体问题
+      description: 写出原文与问题所在。
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: 建议改法
+      description: 建议改成什么；没有想法可留空。
+    validations:
+      required: false

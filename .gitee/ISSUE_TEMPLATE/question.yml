@@ -1,0 +1,49 @@
+name: 使用咨询
+description: 咨询使用方法、功能是否支持、接入与配置问题
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这类 Issue 用于提问，不等于缺陷。提问前建议先查 README 与 docs/ 下的功能文档。
+
+  - type: textarea
+    id: question
+    attributes:
+      label: 问题
+      description: 一句话说清你想知道什么。
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: 已尝试的方式
+      description: 你查过哪些文档、试过哪些操作，结果如何。
+    validations:
+      required: false
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: 咨询主题
+      options:
+        - 安装与构建
+        - 音源脚本导入与配置
+        - 播放与音质
+        - 下载与文件管理
+        - 车机/电视适配
+        - 项目约定与开发流程
+        - 其他
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 环境信息
+      description: 设备、系统版本、App 版本/提交号、所在分支。
+      placeholder: "例如：车机 Android 10 / 1.0.0 / develop/v1"
+    validations:
+      required: false
