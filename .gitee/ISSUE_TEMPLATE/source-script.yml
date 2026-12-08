@@ -1,0 +1,64 @@
+name: 音源脚本适配
+description: 反馈音源脚本导入失败、平台字段解析异常或接口适配问题
+title: "[Source]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        音源脚本相关问题（导入、初始化、字段解析、搜索/歌单接口、播放地址）请使用本类型。
+        贴日志时请隐去 Cookie、Token 等凭证信息。
+
+  - type: input
+    id: script
+    attributes:
+      label: 脚本来源与版本
+      description: 脚本名称、来源链接或 commit；不便公开可写「私有脚本」。
+    validations:
+      required: false
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 涉及平台
+      description: 选择最接近的平台。
+      options:
+        - 酷狗
+        - 酷我
+        - 咪咕
+        - 网易云
+        - QQ 音乐
+        - 多平台通用
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 发生环节
+      options:
+        - 脚本导入/初始化
+        - 搜索
+        - 歌单解析
+        - 播放地址解析
+        - 歌词解析
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: 现象与期望
+      description: 具体报错、返回字段、期望行为；附最小可复现脚本片段更佳。
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与截图
+      description: logcat 关键字或相关日志；注意隐去隐私与凭证。
+    validations:
+      required: false

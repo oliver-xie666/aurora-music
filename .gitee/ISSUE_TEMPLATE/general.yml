@@ -1,0 +1,51 @@
+name: 通用 Issue
+description: 现有类型都不适用时，用这个表单描述问题或想法
+title: "[General]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        如果不确定该归到哪一类，用这个表单即可。能说清「现状」和「期望」就足够定位。
+        如果是明确的缺陷或新功能，请改用「缺陷反馈」或「功能建议」类型。
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 发生了什么，或你想说什么。
+    validations:
+      required: true
+
+  - type: textarea
+    id: expectation
+    attributes:
+      label: 期望结果
+      description: 你希望发生什么；没有明确期望可写「不适用」。
+    validations:
+      required: false
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块
+      description: 选择最接近的一项；不确定选「其他」。
+      options:
+        - 音源解析
+        - 播放
+        - 下载
+        - UI/布局
+        - 歌词
+        - 构建/打包
+        - 文档
+        - 其他
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充材料
+      description: 截图、日志片段、相关 Issue 或分支名；注意隐去隐私信息。
+    validations:
+      required: false
