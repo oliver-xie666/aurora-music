@@ -51,7 +51,7 @@
 ## 7. 验收条件
 
 - [x] 深色模式切换（`Config changes=200 ... night ...`，Activity relaunch）后，`dumpsys media_session` 的 `description` 与 `state=PLAYING` 均不变
-- [x] relaunch 后底部胶囊栏仍显示同一曲名与歌手，图标为暂停态（截图 `verify-out/FIXED/after-uimode.png`）
+- [x] relaunch 后底部胶囊栏仍显示同一曲名与歌手，图标为暂停态（截图 `../../test-results/adb/2026-12-08-config-change/02-fixed-after-uimode.png`）
 - [x] 未修复的基线包在同一操作下胶囊栏消失、音频仍在播放（A/B 对照见第 8 节）
 - [x] 全屏播放器「下一首」「上一首」仍生效并可回到原曲；返回列表后继续播放
 - [x] `dumpsys media_session` 在配置变更后仍存在本应用会话
@@ -80,12 +80,12 @@ adb -s <serial> shell cmd uimode night no
 
 **A/B 对照**（关键，用于排除「本来就能过」）：
 
-| 构建 | 操作 | 音频 | 胶囊栏 |
-| --- | --- | --- | --- |
-| `develop/v1` 基线 `cec8bc0` | 切深色模式 | 仍在播放 | **消失**（底部只剩导航栏） |
-| 本修复 `9be0280` | 切深色模式 | 仍在播放 | **保留**（曲名 + 歌手 + 暂停） |
+| 构建 | 操作 | 音频 | 胶囊栏 | 截图 |
+| --- | --- | --- | --- | --- |
+| `develop/v1` 基线 `cec8bc0` | 切深色模式 | 仍在播放 | **消失**，页面重置为发现页 | `01-baseline-after-uimode.png` |
+| 本修复 `9be0280` | 切深色模式 | 仍在播放 | **保留**（曲名 + 歌手 + 暂停） | `02-fixed-after-uimode.png` |
 
-**取证**：`dumpsys media_session`（`description` / `state`）、`dumpsys activity activities`（`topResumedActivity`）、logcat `Config changes=` 行、截图。
+**取证**：截图与观测记录归档在 [test-results/adb/2026-12-08-config-change/](../../test-results/adb/2026-12-08-config-change/)（含 `REPORT.md`）；现场命令为 `dumpsys media_session`（`description` / `state`）、logcat `Config changes=` 行。
 
 ## 9. 风险与回滚
 

@@ -60,6 +60,10 @@ ui/mvi ──intent──▶ PlaybackViewModel ──▶ PlaybackEngine ──�
 
 **硬红线**：Composable 不持有 Repository 引用，只通过 ViewModel 的 state 渲染、通过 `onIntent` 回传。
 
+**所有权红线**：`remember` 的寿命等同 Composition，配置变更即丢弃，且不触发 `onCleared()`。因此 Composable 内禁止用 `remember` 构造 `*ViewModel` / `*Repository` / `*Engine` / `*Player` / `*QueueManager`：跨配置变更的状态用 `viewModel()`；寿命等于进程的对象（`PlaybackEngine`、`DownloadRepository`）及其 `CoroutineScope` 交给 `data/ProcessScope` 或 `PlaybackService`。判定由 `architecture.UiOwnershipGuardTest` 自动执行，详见 [features/09](features/09-playback-state-config-change.md)。
+
+**生命周期事实**：`MainActivity` 声明了 `configChanges="orientation|screenSize|screenLayout|keyboardHidden"`，转屏与分屏**不重建** Activity；会触发重建的配置项是 `density`（显示大小/字体缩放）、`uiMode`（深浅色）、`locale`（语言）。验证配置变更类缺陷必须用后三者。
+
 ## 3. 关键数据流
 
 **发现页**（不依赖 JS 音源）

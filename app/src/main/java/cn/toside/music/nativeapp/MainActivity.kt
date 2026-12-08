@@ -75,8 +75,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var composeCrashError by remember { mutableStateOf<String?>(null) }
-            // 用 viewModel() 而非 remember：后者寿命等同 Composition，配置变更（转屏、
-            // 改显示尺寸/字号）会丢弃实例，导致播放队列与播放态丢失，且 onCleared() 永不执行。
+            // 用 viewModel() 而非 remember：后者寿命等同 Composition，配置变更（显示大小、
+            // 字体缩放、语言、深浅色）会丢弃实例，导致播放队列与播放态丢失，且 onCleared() 永不执行。
+            // 注意转屏与分屏已由 android:configChanges 屏蔽，不会重建 Activity。
             val playbackViewModel: PlaybackViewModel = viewModel()
             val settings by playbackViewModel.settingsRepository.settings.collectAsState()
 

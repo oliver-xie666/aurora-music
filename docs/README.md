@@ -38,6 +38,7 @@
 | 06 | [playlist-multi-select.md](features/06-playlist-multi-select.md) | 歌单详情多选、全选/全不选、按选中批量下载 |
 | 07 | [tvcar-product-flavor.md](features/07-tvcar-product-flavor.md) | tvcar 构建变体：独立包名、32 位 ABI、电视/车机可安装 |
 | 08 | [tvcar-widescreen-ui.md](features/08-tvcar-widescreen-ui.md) | 响应式 UI：宽度档位 × 屏幕形状双轴判定，适配手机/平板/车机/电视 |
+| 09 | [playback-state-config-change.md](features/09-playback-state-config-change.md) | 播放态跨配置变更保持（`viewModel()` + 进程级 scope）、UI 层对象所有权守卫 |
 
 ## 命名规则
 
