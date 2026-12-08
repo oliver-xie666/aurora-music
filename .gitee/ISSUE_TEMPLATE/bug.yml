@@ -1,0 +1,69 @@
+name: 缺陷反馈
+description: 报告一个可复现的问题，便于定位与修复
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请尽量填写可复现信息；确实无法提供的字段写「未知」。
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简述发生了什么、期望发生什么。
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 按步骤描述如何触发这个问题。
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 环境信息
+      description: 设备型号、系统版本、App 版本/提交号、所在分支。
+      placeholder: "例如：OPPO K10 / ColorOS 13 / 1.0.0 / 939daa3 / develop/v1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块
+      description: 选择最接近的模块。
+      options:
+        - 音源解析
+        - 播放
+        - 下载
+        - UI/布局
+        - 构建/打包
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与截图
+      description: 贴 logcat 关键字、截图或录屏链接；注意隐去隐私信息。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已在最新集成分支上复现
+        - label: 已搜索过现有 Issue，确认不是重复
