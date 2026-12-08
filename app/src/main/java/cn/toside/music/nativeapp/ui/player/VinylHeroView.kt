@@ -1,8 +1,6 @@
 package cn.toside.music.nativeapp.ui.player
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,7 +29,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
-import kotlinx.coroutines.isActive
 
 /** 唱片默认外框直径，也是内部等比缩放的基准值。 */
 private val DefaultVinylDiscSize = 310.dp
@@ -48,25 +44,14 @@ private const val VINYL_SPIN_PERIOD_MS = 20000
  * 把旋转状态提到切换容器之外，是为了让「歌词 → 封面」重新进场时唱片接着当前角度转，
  * 而不是从 0° 重新开始，否则切回封面的瞬间会看到唱片闪一下。
  *
- * 内部用 [Animatable] 逐圈递进而不是 `rememberInfiniteTransition`：暂停时协程被取消，
- * 角度停在当前值，恢复播放从该角度继续；`rememberInfiniteTransition` 会归零，
- * 盘心换成真实封面后这个回弹非常刺眼。
+ * 逐圈递进与暂停冻结复用 [rememberRecordRotationState]，不在本文件另写一份循环。
  *
  * 返回的 lambda 需要在绘制阶段读取（例如 `graphicsLayer { rotationZ = spinDegrees() }`），
  * 这样每帧只重绘、不重组整个唱片子树。
  */
 @Composable
 fun rememberVinylSpinDegrees(isPlaying: Boolean): () -> Float {
-    val angle = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying) {
-        if (!isPlaying) return@LaunchedEffect
-        while (isActive) {
-            angle.animateTo(
-                targetValue = angle.value + 360f,
-                animationSpec = tween(durationMillis = VINYL_SPIN_PERIOD_MS, easing = LinearEasing)
-            )
-        }
-    }
+    val angle = rememberRecordRotationState(isPlaying = isPlaying, periodMs = VINYL_SPIN_PERIOD_MS)
     return remember(angle) { { angle.value } }
 }
 
