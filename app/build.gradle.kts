@@ -22,6 +22,22 @@ android {
         }
     }
 
+    // 设备形态维度：mobile 保持现有产物不变；tvcar 面向电视与车机，独立包名 + 32 位 ABI。
+    flavorDimensions += "device"
+    productFlavors {
+        create("mobile") {
+            dimension = "device"
+        }
+        create("tvcar") {
+            dimension = "device"
+            applicationId = "cn.toside.music.nativeapp.tvcar"
+            versionNameSuffix = "-tvcar"
+            ndk {
+                abiFilters += "armeabi-v7a"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -53,6 +69,16 @@ android {
 
 tasks.matching { it.name.contains("AarMetadata") }.configureEach {
     enabled = false
+}
+
+// AGENTS.md 闸门①使用 ./gradlew testDebugUnitTest；引入 flavor 后 Gradle 不再生成该任务，
+// 这里注册聚合任务保持闸门命令可用，并自动覆盖后续新增的 flavor。
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    description = "Runs all flavored debug unit tests (AGENTS.md gate 1)."
+    dependsOn(tasks.matching {
+        it.name != "testDebugUnitTest" && it.name.endsWith("DebugUnitTest")
+    })
 }
 
 dependencies {

@@ -28,20 +28,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
+
+/** 唱片默认外框直径，也是内部等比缩放的基准值。 */
+private val DefaultVinylDiscSize = 310.dp
 
 /**
  * Realistic Micro-grooved Vinyl Record with Spring-Damped Mechanical Tonearm.
  * Aligned with Screen 03 (Vinyl Hero View) in UI Spec with reactive accent theming.
+ *
+ * @param discSize 唱片外框直径。车机矮屏（<= 480dp 高）需传小值，否则 310dp 定尺会溢出被裁切。
+ * 内部所有子元素按 310dp 基准等比缩放，视觉比例不变。
  */
 @Composable
 fun VinylHeroView(
     isPlaying: Boolean,
     coverTitle: String,
     onVinylClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    discSize: Dp = DefaultVinylDiscSize
 ) {
+    val scale = discSize.value / DefaultVinylDiscSize.value
+    fun scaled(base: Float): Dp = (base * scale).dp
     // Vinyl Continuous Rotation (20s per rotation)
     val infiniteTransition = rememberInfiniteTransition(label = "vinylSpin")
     val spinAngle by infiniteTransition.animateFloat(
@@ -64,14 +74,14 @@ fun VinylHeroView(
 
     Box(
         modifier = modifier
-            .size(310.dp)
+            .size(discSize)
             .clickable(onClick = onVinylClick),
         contentAlignment = Alignment.Center
     ) {
         // Outer Vinyl Disc (260dp)
         Box(
             modifier = Modifier
-                .size(260.dp)
+                .size(scaled(260f))
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
@@ -93,7 +103,7 @@ fun VinylHeroView(
                 radii.forEach { r ->
                     drawCircle(
                         color = Color(0x18FFFFFF),
-                        radius = r.dp.toPx(),
+                        radius = r.dp.toPx() * scale,
                         center = center,
                         style = Stroke(width = 1.dp.toPx())
                     )
@@ -103,7 +113,7 @@ fun VinylHeroView(
             // Center Label (90dp)
             Box(
                 modifier = Modifier
-                    .size(90.dp)
+                    .size(scaled(90f))
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(
@@ -116,7 +126,7 @@ fun VinylHeroView(
                 // Spindle Hole
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(scaled(18f))
                         .clip(CircleShape)
                         .background(Color(0xFF07090E))
                 )
@@ -127,13 +137,13 @@ fun VinylHeroView(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = (-10).dp, y = 10.dp)
+                .offset(x = scaled(-10f), y = scaled(10f))
                 .rotate(tonearmAngle)
         ) {
             // Pivot Base (24dp)
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(scaled(24f))
                     .clip(CircleShape)
                     .background(Color(0xFF5A6275))
                     .border(2.dp, Color(0xFFA0AABF), CircleShape)
@@ -142,8 +152,8 @@ fun VinylHeroView(
             // Metallic Arm
             Box(
                 modifier = Modifier
-                    .offset(x = 10.dp, y = 12.dp)
-                    .size(width = 4.dp, height = 90.dp)
+                    .offset(x = scaled(10f), y = scaled(12f))
+                    .size(width = scaled(4f), height = scaled(90f))
                     .background(
                         Brush.verticalGradient(
                             listOf(Color(0xFFC0C7D5), Color(0xFF707A8D))
@@ -155,8 +165,8 @@ fun VinylHeroView(
             // Cartridge Head with reactive accent color
             Box(
                 modifier = Modifier
-                    .offset(x = 6.dp, y = 100.dp)
-                    .size(width = 12.dp, height = 18.dp)
+                    .offset(x = scaled(6f), y = scaled(100f))
+                    .size(width = scaled(12f), height = scaled(18f))
                     .background(AuroraTheme.colors.accentPrimary, RoundedCornerShape(2.dp))
             )
         }
