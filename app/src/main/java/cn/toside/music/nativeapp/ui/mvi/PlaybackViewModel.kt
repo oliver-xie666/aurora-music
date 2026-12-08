@@ -3,6 +3,7 @@ package cn.toside.music.nativeapp.ui.mvi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cn.toside.music.nativeapp.AuroraApplication
+import cn.toside.music.nativeapp.data.ProcessScope
 import cn.toside.music.nativeapp.data.download.DownloadRepository
 import cn.toside.music.nativeapp.data.download.DownloadRepositoryHolder
 import cn.toside.music.nativeapp.data.download.DownloadService
@@ -71,7 +72,8 @@ class PlaybackViewModel @JvmOverloads constructor(
         downloadRepository = DownloadRepository(
             context = appContext,
             sourceRepository = sourceRepository,
-            scope = viewModelScope,
+            // 下载必须活到进程结束：挂在 viewModelScope 上会在退出界面时被取消。
+            scope = ProcessScope.coroutine,
             concurrencyProvider = { settingsRepository.settings.value.downloadConcurrency },
             folderProvider = { settingsRepository.settings.value.downloadFolder }
         )
@@ -80,7 +82,8 @@ class PlaybackViewModel @JvmOverloads constructor(
             context = appContext,
             sourceRepository = sourceRepository,
             queueManager = queueManager,
-            scope = viewModelScope,
+            // 播放同理：后台续播与切歌取链不能被 ViewModel 的清理连带取消。
+            scope = ProcessScope.coroutine,
             preferredQuality = { qualityString() }
         ).also { created ->
             if (appContext != null) {
