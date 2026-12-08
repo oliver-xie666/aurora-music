@@ -8,7 +8,7 @@
 | 术语 | 含义 | 代码位置 |
 | --- | --- | --- |
 | 音源（source / 源） | 一个提供了搜索、歌单、取链能力的实现。本项目里既指**原生平台解析**，也指**JS 音源脚本**，说话时要加以区分 | `data/repository/SourceRepository.kt`、`data/engine/` |
-| JS 音源 / 音源脚本 | 用户导入的 LX Music 格式 JavaScript 文件，在 QuickJS 中执行，负责**取链**与部分搜索 | `data/engine/QuickJsSourceEngine.kt` |
+| JS 音源 / 音源脚本 | 用户导入的 Aurora Music 格式 JavaScript 文件，在 QuickJS 中执行，负责**取链**与部分搜索 | `data/engine/QuickJsSourceEngine.kt` |
 | 音源包 | 一个 `.js` 文件内可能声明多个 provider（kw/kg/tx/wy/mg），导入后成为一条「已安装音源」记录 | `SourcePackageInfo`、prefs `installed_sources` |
 | 激活音源 / 当前音源 | 同一时刻只有一个音源脚本生效，`active_source_id` 指向它 | prefs `active_source_id`、`filesDir/sources/` |
 | 平台（platform） | 酷我 kw、酷狗 kg、QQ tx、网易云 wy、咪咕 mg 五个在线平台 | `domain/model/SourceType.kt` |

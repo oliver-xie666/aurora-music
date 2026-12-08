@@ -31,7 +31,7 @@ enum class AudioQuality(val label: String, val badge: String) {
 }
 
 /**
- * 音源脚本需要的平台补充字段，按 LX 契约的扁平 musicInfo 结构组织。
+ * 音源脚本需要的平台补充字段，按 音源脚本 契约的扁平 musicInfo 结构组织。
  */
 data class SongMeta(
     val songmid: String = "",

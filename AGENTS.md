@@ -5,7 +5,7 @@
 
 ## 0. 项目定位与技术栈
 
-Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 LX Music Mobile）。能力范围：五平台歌单发现、搜索、收藏、播放队列、沉浸式播放器、双语歌词、下载管理、JavaScript 音源引擎。
+Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 Aurora Music）。能力范围：五平台歌单发现、搜索、收藏、播放队列、沉浸式播放器、双语歌词、下载管理、JavaScript 音源引擎。
 
 | 项 | 版本 |
 | --- | --- |

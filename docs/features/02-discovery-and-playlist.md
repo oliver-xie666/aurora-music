@@ -75,7 +75,7 @@
 | --- | --- |
 | 酷我 | `http://search.kuwo.cn/r.s`，`ft=music&client=kt&rformat=json` |
 | 酷狗 | `https://songsearch.kugou.com/song_search_v2` |
-| QQ | `https://u.y.qq.com/cgi-bin/musics.fcg`（POST，body 经 `LxCrypto.zzcSign` 签名） |
+| QQ | `https://u.y.qq.com/cgi-bin/musics.fcg`（POST，body 经 `AuroraCrypto.zzcSign` 签名） |
 | 网易 | `https://music.163.com/api/search/get/web`，`type=1` |
 | 咪咕 | `https://jadeite.migu.cn/music_search/v3/search/searchAll`，`isCopyright=1` |
 

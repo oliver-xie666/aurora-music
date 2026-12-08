@@ -95,11 +95,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
 
-    // 网络请求 (用于桥接 lx.request)
+    // 网络请求 (用于桥接音源脚本 request)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.github.dokar3:quickjs-kt:1.0.0-alpha13")
 
-    // 播放内核：ExoPlayer（与 LX 的 track-player 同源），支持切歌不重建实例、快速起播
+    // 播放内核：ExoPlayer（与 音源脚本的 track-player 同源），支持切歌不重建实例、快速起播
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
 

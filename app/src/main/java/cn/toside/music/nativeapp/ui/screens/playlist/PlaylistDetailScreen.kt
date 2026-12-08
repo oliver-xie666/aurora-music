@@ -78,7 +78,7 @@ import kotlinx.coroutines.withContext
 /**
  * 全屏歌单详情页。
  *
- * 交互与 LX Music 一致（详情信息 + 歌曲列表 + 播放全部 / 收藏），
+ * 交互与 Aurora Music 一致（详情信息 + 歌曲列表 + 播放全部 / 收藏），
  * 视觉使用极光自有设计语言：固定返回栏、居中大封面、玻璃质感信息区、当前播放高亮。
  *
  * 响应式布局（详见 [ResponsiveLayoutResolver]）：

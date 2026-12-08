@@ -186,7 +186,7 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun searchRequestsMatchLxMusicProviders() {
+    fun searchRequestsMatchProviders() {
         val kgRequest = repository.buildSearchRequest("晴天", SourceType.KG)!!
         assertThat(kgRequest.url.queryParameter("platform")).isEqualTo("WebFilter")
 
@@ -200,7 +200,7 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun searchResponseParsersMatchLxMusicFields() {
+    fun searchResponseParsersMatchProviderFields() {
         val kg = repository.parseSearchResponse(
             """{"error_code":0,"data":{"lists":[{"Audioid":"123","OriSongName":"晴天","Suffix":"Live","Singers":[{"name":"周杰伦"}],"AlbumName":"叶惠美","Duration":269}]}}""",
             SourceType.KG
@@ -251,11 +251,11 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun lxCryptoMatchesKnownEapiShape() {
-        val params = LxCrypto.eapi("/api/v3/playlist/detail", """{"id":"17811079424","n":100000,"s":8}""")
+    fun auroraCryptoMatchesKnownEapiShape() {
+        val params = AuroraCrypto.eapi("/api/v3/playlist/detail", """{"id":"17811079424","n":100000,"s":8}""")
         assertThat(params).startsWith("8DC1BDC42724718D65298B7ED2FDA170E14D621EB896C63E8E0FBC1DFA867E56D80D0846CF6ECFC9")
         assertThat(params).doesNotContain("=")
-        assertThat(LxCrypto.zzcSign("test")).startsWith("zzc")
+        assertThat(AuroraCrypto.zzcSign("test")).startsWith("zzc")
     }
 
     @Test
@@ -297,7 +297,7 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun scriptHeaderNameIsParsedLikeLxMusic() {
+    fun scriptHeaderNameIsParsedFromScript() {
         val script = """
             /*
              * @name 小秋音乐
@@ -322,7 +322,7 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun parseKuwoRecommendationsFromLxMusicApi() {
+    fun parseKuwoRecommendationsFromProviderApi() {
         val json = """
             {"code":200,"data":{"total":9090,"data":[{"id":"3678442295","name":"测试歌单","info":"简介","img":"http://img/cover.jpg","listencnt":"2466755"}]}}
         """.trimIndent()
@@ -334,7 +334,7 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun parseMiguRecommendationsFromLxMusicApi() {
+    fun parseMiguRecommendationsFromProviderApi() {
         val json = """
             {"code":"000000","data":{"contents":[{"contents":[{"resType":"2021","resId":"232781909","txt":"场景歌单","txt2":"描述","img":"https://img/cover.jpg"}]}]}}
         """.trimIndent()

@@ -10,7 +10,7 @@ import okhttp3.Response
  */
 object AudioRequestHeaders {
 
-    /** 与 LX 一致的桌面浏览器 UA，平台 CDN 按客户端分流时不会拒绝。 */
+    /** 与音源脚本一致的桌面浏览器 UA，平台 CDN 按客户端分流时不会拒绝。 */
     const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
 

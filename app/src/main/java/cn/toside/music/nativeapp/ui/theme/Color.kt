@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Aurora Music Mobile Design System - Color Tokens
- * Aligned with docs/design/LX_MUSIC_MOBILE_UI_SPEC.md (Dark Glassmorphism)
+ * Aligned with docs/design/AURORA_MUSIC_UI_SPEC.md (Dark Glassmorphism)
  */
 object AuroraColors {
     // Backgrounds & Surfaces
