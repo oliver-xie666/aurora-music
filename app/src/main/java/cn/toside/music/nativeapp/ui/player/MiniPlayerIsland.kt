@@ -150,6 +150,24 @@ fun MiniPlayerIsland(
                 )
             }
 
+            Spacer(modifier = Modifier.width(2.dp))
+
+            // Next Track Button：与全屏播放器共用 PlaybackIntent.Next，不重复实现切歌逻辑。
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable { onIntent(PlaybackIntent.Next) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppIcons.SkipNext,
+                    contentDescription = "下一首",
+                    tint = AuroraTheme.colors.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
             Spacer(modifier = Modifier.width(4.dp))
         }
     }
