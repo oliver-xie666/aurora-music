@@ -110,7 +110,7 @@ adb -s <serial> shell run-as cn.toside.music.nativeapp tar -xf /data/local/tmp/a
 | --- | --- | --- |
 | `gradlew connectedDebugAndroidTest` 失败 | ColorOS 安装校验阻塞，非代码问题 | 已知，走手动 instrument |
 | 应用数据被清空 | UTP 卸载导致（收藏 192 首、下载记录、音源、设置） | 已知，见第 5 节备份 |
-| 搜索结果歌手名出现 `\u0026` / `\u00b0` 字面量 | `SourceRepository.decodeEntities` 缺 `\uXXXX` 反转义 | 待修 |
+| 搜索结果歌手名出现 `\u0026` / `\u00b0` 字面量 | `SourceRepository.decodeEntities` 缺 `\uXXXX` 反转义 | 已修（2026-12-08，`bugfix/v1.0.0-search-artist-unicode-decode`，单测 `SearchArtistDecodeTest`） |
 | `兰亭序` 歌词只解析出 2 行，全屏歌词区空 | 待定性：音源数据 or 解析截断 | 待查 |
 | 通知已发布但通知栏不可见 | 系统 appop `ignore`（用户拒绝过通知权限） | 用户侧授权 |
 | 在线曲目封面为渐变占位 | 该曲 `picUrl` 为空，非渲染 bug | 数据依赖 |
