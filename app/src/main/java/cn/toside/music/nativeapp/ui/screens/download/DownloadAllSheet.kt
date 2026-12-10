@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.domain.download.DownloadQualityPolicy
@@ -49,7 +50,8 @@ fun DownloadAllSheet(
     onDismiss: () -> Unit,
     onConfirm: (AudioQuality) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "下载全部"
+    title: String = "下载全部",
+    bottomInset: Dp = 0.dp
 ) {
     val qualities = remember(songs) { DownloadQualityPolicy.forSongs(songs) }
     var selected by remember(songs, qualities) {
@@ -149,6 +151,11 @@ fun DownloadAllSheet(
                 )
             }
 
+            // 底部悬浮播放岛由导航层绘制在本面板之上，面板必须自己让出这块高度，
+            // 否则「取消 / 加入队列」会被整块盖住，只剩一条 12px 的可点细缝。
+            if (bottomInset > 0.dp) {
+                Spacer(Modifier.height(bottomInset))
+            }
         }
     }
 }
