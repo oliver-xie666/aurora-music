@@ -783,7 +783,7 @@ class SourceRepository(
 
     /**
      * 歌单搜索：与 [searchMusicResult] 同构，按平台返回歌单列表。
-     * 接口与字段见 docs/features/09-playlist-search.md。
+     * 接口与字段见 docs/features/11-playlist-search.md。
      */
     suspend fun searchPlaylistResult(
         query: String,

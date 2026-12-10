@@ -55,7 +55,7 @@ data class PlaybackUiState(
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val searchQuery: String = "",
-    // 歌单搜索（docs/features/09-playlist-search.md）
+    // 歌单搜索（docs/features/11-playlist-search.md）
     val searchCategory: SearchCategory = SearchCategory.SONG,
     val playlistSearchResults: List<PlaylistRecommendation> = emptyList(),
     val isSearchingPlaylists: Boolean = false,

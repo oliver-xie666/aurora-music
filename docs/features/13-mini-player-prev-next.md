@@ -3,7 +3,7 @@
 > **状态**：已实现，真机已验证
 > **负责人**：项目作者
 > **关联**：Gitee Issue [#IL1F39](https://gitee.com/oliverbroken/aurora-music/issues/IL1F39)
-> **最后验证**：2026-12-08，OPPO PKJ110（Android 16 / API 36，1080×2376 @480dpi）真机 8 项通过；仪器测试 3 项通过；闸门① `./gradlew testDebugUnitTest` 与闸门② `assembleDebug` 通过。窄屏（240dp）样本因 `wm size` 覆盖导致坐标系错位，未取得可信数据，列为未验证项。
+> **最后验证**：2026-12-10，OPPO PKJ110（Android 16 / API 36，1080×2376，density 覆盖 420）——三控件命中区 dump 为 126×126px（=48dp），边缘点按可切歌；旋转改为绘制阶段读取后，播放中 6 秒采样 1376 帧 0 掉帧（p99 22ms）。仪器测试在 API 36 上因 Espresso `InputManager.getInstance` 缺失整体不可执行（非断言失败），改由真机 dump 取证，详见第 10 节。窄屏（240dp）仍未取得可信数据。
 
 ## 1. 一句话说明
 
@@ -114,3 +114,33 @@ adb shell am instrument -w -e class cn.toside.music.nativeapp.ui.MiniPlayerIslan
 - **布局空间**：新增按钮共占约 68dp，标题列 `weight(1f)` 相应变窄，长标题更早省略；不影响点击与播放。
 - **既有问题（非本功能引入，已由 `features/09-playback-state-config-change.md` 修复）**：`PlaybackViewModel` 在 `MainActivity` 以 `remember { PlaybackViewModel() }` 创建（`MainActivity.kt:77`），配置变更（如修改显示尺寸）会重建 Activity 并清空队列与播放状态。真机验证期间观察到，修复方式为改用 `viewModel()` 并把引擎与下载仓库的作用域上移到进程级，见 `features/09`。
 - **回滚**：`git revert` 本功能提交即可；或删除 `MiniPlayerIsland.kt` 中新增的两个 `Box` 块，其余模块无依赖。
+
+## 10. 触控目标与底栏重绘（2026-12-10）
+
+**触发**：Issue 审查时发现两处隐患——三枚控件命中区仅 32dp（图标 20dp），低于 Material 无障碍下限 48dp；`rememberRecordRotation` 在组合阶段返回 `Float`，播放中每帧重组整个底栏（含歌名、歌手文本）。
+
+**改法**：
+
+- 三枚控件统一 `TRANSPORT_TOUCH_SIZE = 48.dp`；播放/暂停的视觉圆盘保持 36dp、图标保持 20dp，命中区与视觉尺寸解耦。
+- `contentDescription` 从 `Icon` 移到可点 `Box` 的 `semantics` 上：读屏与 `uiautomator` 量到的都是真实命中区，而不是图标自身。
+- 圆盘角度改用 `rememberRecordRotationState` + `graphicsLayer { rotationZ = ... }` 在绘制阶段读取；同时删除组合阶段取值的 `rememberRecordRotation`，避免再次被误用。
+- 三处指向已重编号文档的注释（09 → 11）一并修正。
+
+**真机取证**（PKJ110 / Android 16，density 覆盖 420，1dp = 2.625px）：
+
+| 步骤 | 结果 |
+| --- | --- |
+| dump 三控件 bounds | PASS：`上一首 [617,2034][743,2160]`、`播放 [748,2034][874,2160]`、`下一首 [879,2034][1005,2160]`，均 126×126px = 48dp，`clickable=true` |
+| 点「下一首」中心 (942,2097) | PASS：曲目 黄昏 → 最熟悉的陌生人 |
+| 点「下一首」旧命中区之外、新圆内 (885,2097) | PASS：曲目 最熟悉的陌生人 → 海阔天空（旧 32dp 方框左边界为 900，该点在其外） |
+| 点「上一首」旧命中区之外、新圆内 (630,2097) | PASS：曲目 海阔天空 → 最熟悉的陌生人 |
+| 点「暂停」圆盘 (850,2088) | PASS：`PlaybackState` PLAYING(3) → PAUSED(2) |
+| 标题可读性 | PASS：`黄昏 / 周传雄 • SD`、`最熟悉的陌生人 / 萧亚轩 • KW` 均无省略号、无与控件重叠 |
+| 帧表现 | PASS：`dumpsys gfxinfo` 播放中 6 秒采样 1376 帧，Janky 0（p50 6ms / p90 13ms / p99 22ms）；无改造前基线，故只作回归底线，不作提升幅度声明 |
+
+**遗留**：
+
+- 圆角裁剪会连带裁剪命中区（`clip` 先于 `clickable`）：48dp 方框的四个角点按不到，有效命中区是内切圆。已按「圆内边缘点可点」取证；如需方角命中，应把 `clickable` 提到 `clip` 之前。
+- 仪器测试 `transportButtonsMeetMinimumTouchTarget` 已写好，但本机 API 36 上 Espresso 初始化即抛 `NoSuchMethodException: android.hardware.input.InputManager.getInstance`（4 项全失败，与断言无关），需先升级 androidx.test 才能执行。
+- 240dp 窄屏未验证：三枚 48dp 控件共占 144dp，标题列更窄，需小屏真机或改 density 后复验。
+
