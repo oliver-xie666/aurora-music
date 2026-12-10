@@ -55,7 +55,7 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /**
  * Screen 02: Universal Cross-Source Search Screen.
- * 支持「单曲 / 歌单」分类切换；歌单搜索见 docs/features/09-playlist-search.md。
+ * 支持「单曲 / 歌单」分类切换；歌单搜索见 docs/features/11-playlist-search.md。
  * Search currently uses the native KW/WY adapters; custom-source search is not wired yet.
  * Fully supports dynamic themes and 120Hz smooth list recycling.
  */
