@@ -1,0 +1,2 @@
+# Shell 脚本必须保持 LF：Windows 上 core.autocrlf=true 会把检出内容转成 CRLF，bash 解析报 $'\r' 语法错
+*.sh text eol=lf

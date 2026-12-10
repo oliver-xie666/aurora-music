@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
 import cn.toside.music.nativeapp.AuroraApplication
+import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.domain.download.DownloadQualityPolicy
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadFilter

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.toside.music.nativeapp.data.repository.ThemeMode
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.navigation.AppNavigation
@@ -74,7 +75,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var composeCrashError by remember { mutableStateOf<String?>(null) }
-            val playbackViewModel = remember { PlaybackViewModel() }
+            // 用 viewModel() 而非 remember：后者寿命等同 Composition，配置变更（显示大小、
+            // 字体缩放、语言、深浅色）会丢弃实例，导致播放队列与播放态丢失，且 onCleared() 永不执行。
+            // 注意转屏与分屏已由 android:configChanges 屏蔽，不会重建 Activity。
+            val playbackViewModel: PlaybackViewModel = viewModel()
             val settings by playbackViewModel.settingsRepository.settings.collectAsState()
 
             val accentColor = remember(settings.accentColorHex) { Color(settings.accentColorHex) }

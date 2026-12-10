@@ -3,6 +3,7 @@ package cn.toside.music.nativeapp.ui.mvi
 import cn.toside.music.nativeapp.data.repository.InstalledSource
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
+import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.DownloadTask
@@ -11,6 +12,12 @@ import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
+
+/** 搜索页分类：单曲 / 歌单。 */
+enum class SearchCategory(val label: String) {
+    SONG("单曲"),
+    PLAYLIST("歌单")
+}
 
 /**
  * Single Source of Truth for Aurora Music App State.
@@ -48,6 +55,11 @@ data class PlaybackUiState(
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val searchQuery: String = "",
+    // 歌单搜索（docs/features/09-playlist-search.md）
+    val searchCategory: SearchCategory = SearchCategory.SONG,
+    val playlistSearchResults: List<PlaylistRecommendation> = emptyList(),
+    val isSearchingPlaylists: Boolean = false,
+    val playlistSearchError: String? = null,
     val activeSourcePackage: SourcePackageInfo? = null,
     val installedSources: List<InstalledSource> = emptyList(),
     val activeSourceId: String? = null,

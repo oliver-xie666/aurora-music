@@ -57,7 +57,11 @@ data class PlaylistRecommendation(
     val description: String,
     val coverUrl: String,
     val playCount: Long,
-    val source: SourceType
+    val source: SourceType,
+    /** 歌单曲目数；歌单搜索卡片展示用，推荐歌单未提供时为 0。 */
+    val songCount: Int = 0,
+    /** 创建者昵称；歌单搜索卡片展示用，推荐歌单未提供时为空串。 */
+    val creatorName: String = ""
 )
 
 data class PlatformPlaylists(
@@ -778,6 +782,284 @@ class SourceRepository(
     }
 
     /**
+     * 歌单搜索：与 [searchMusicResult] 同构，按平台返回歌单列表。
+     * 接口与字段见 docs/features/09-playlist-search.md。
+     */
+    suspend fun searchPlaylistResult(
+        query: String,
+        source: SourceType = SourceType.KW
+    ): Result<List<PlaylistRecommendation>> = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext Result.success(emptyList())
+        val request = buildPlaylistSearchRequest(query, source)
+            ?: return@withContext Result.failure(IllegalArgumentException("暂不支持 ${source.displayName} 歌单搜索"))
+        try {
+            val playlists = httpClient.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "歌单搜索失败：HTTP ${response.code}" }
+                val json = response.body?.string() ?: error("歌单搜索响应为空")
+                parsePlaylistSearchResponse(json, source)
+            }
+            Result.success(playlists)
+        } catch (e: Exception) {
+            Log.e("SourceRepository", "Playlist search failed: $query", e)
+            Result.failure(e)
+        }
+    }
+
+    internal fun buildPlaylistSearchUrl(query: String, source: SourceType): okhttp3.HttpUrl? = when (source) {
+        SourceType.WY -> "https://music.163.com/api/search/get/web".toHttpUrl().newBuilder()
+            .addQueryParameter("s", query)
+            .addQueryParameter("type", "1000")
+            .addQueryParameter("offset", "0")
+            .addQueryParameter("limit", "30")
+            .addQueryParameter("total", "true")
+            .build()
+        SourceType.KW -> "http://search.kuwo.cn/r.s".toHttpUrl().newBuilder()
+            .addQueryParameter("all", query)
+            .addQueryParameter("ft", "playlist")
+            .addQueryParameter("itemset", "web_2013")
+            .addQueryParameter("client", "kt")
+            .addQueryParameter("pn", "0")
+            .addQueryParameter("rn", "30")
+            .addQueryParameter("rformat", "json")
+            .addQueryParameter("encoding", "utf8")
+            .build()
+        SourceType.KG -> "http://mobilecdn.kugou.com/api/v3/search/special".toHttpUrl().newBuilder()
+            .addQueryParameter("keyword", query)
+            .addQueryParameter("page", "1")
+            .addQueryParameter("pagesize", "30")
+            .addQueryParameter("showtype", "10")
+            .addQueryParameter("plat", "0")
+            .build()
+        SourceType.TX -> "https://u.y.qq.com/cgi-bin/musics.fcg".toHttpUrl()
+        SourceType.MG -> "https://jadeite.migu.cn/music_search/v3/search/searchAll".toHttpUrl().newBuilder()
+            .addQueryParameter("isCorrect", "0")
+            .addQueryParameter("isCopyright", "1")
+            .addQueryParameter(
+                "searchSwitch",
+                "{\"songlist\":1,\"song\":0,\"album\":0,\"singer\":0,\"tagSong\":0,\"mvSong\":0,\"bestShow\":0,\"lyricSong\":0}"
+            )
+            .addQueryParameter("pageSize", "30")
+            .addQueryParameter("text", query)
+            .addQueryParameter("pageNo", "1")
+            .addQueryParameter("sort", "0")
+            .addQueryParameter("sid", "USS")
+            .build()
+        else -> null
+    }
+
+    internal fun buildPlaylistSearchRequest(query: String, source: SourceType): Request? {
+        val baseUrl = buildPlaylistSearchUrl(query, source) ?: return null
+        return when (source) {
+            SourceType.TX -> {
+                val body = JSONObject().apply {
+                    put("comm", JSONObject().apply {
+                        put("_channelid", "0")
+                        put("_os_version", "6.2.9200-2")
+                        put("ct", "19")
+                        put("cv", "2151")
+                        put("guid", "1F70E520B2EAA7D25E11760783C53CA9")
+                        put("patch", "118")
+                        put("psrf_access_token_expiresAt", 0)
+                        put("psrf_qqaccess_token", "")
+                        put("psrf_qqopenid", "")
+                        put("psrf_qqunionid", "")
+                        put("tmeAppID", "qqmusic")
+                        put("tmeLoginType", 0)
+                        put("uin", "0")
+                        put("wid", "7223299733393904640")
+                    })
+                    put("music.search.SearchCgiService", JSONObject().apply {
+                        put("module", "music.search.SearchCgiService")
+                        put("method", "DoSearchForQQMusicDesktop")
+                        put("param", JSONObject().apply {
+                            put("grp", 1)
+                            put("num_per_page", 30)
+                            put("page_num", 1)
+                            put("query", query)
+                            put("remoteplace", "txt.newclient.top")
+                            put("search_type", 3)
+                            put(
+                                "searchid",
+                                java.util.UUID.randomUUID().toString().replace("-", "").uppercase(Locale.US) +
+                                    (0..99999).random().toString().padStart(5, '0')
+                            )
+                        })
+                    })
+                }.toString()
+                val sign = AuroraCrypto.zzcSign(body)
+                val url = baseUrl.newBuilder().addQueryParameter("sign", sign).build()
+                Request.Builder().url(url)
+                    .header("User-Agent", "QQMusic 14090508(android 12)")
+                    .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+            }
+            SourceType.MG -> {
+                val timestamp = System.currentTimeMillis().toString()
+                val deviceId = "963B7AA0D21511ED807EE5846EC87D20"
+                val sign = md5Hex(
+                    query + "6cdc72a439cef99a3418d2a78aa28c73" +
+                        "yyapp2d16148780a1dcc7408e06336b98cfd50" + deviceId + timestamp
+                )
+                Request.Builder().url(baseUrl)
+                    .header("uiVersion", "A_music_3.6.1")
+                    .header("deviceId", deviceId)
+                    .header("timestamp", timestamp)
+                    .header("sign", sign)
+                    .header("channel", "0146921")
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 Mobile Safari/534.30"
+                    )
+                    .build()
+            }
+            SourceType.KG -> Request.Builder().url(baseUrl)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AuroraMusic/1.0.0")
+                .build()
+            else -> Request.Builder().url(baseUrl)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                .header("Referer", if (source == SourceType.WY) "https://music.163.com/" else "https://www.kuwo.cn/")
+                .build()
+        }
+    }
+
+    internal fun parsePlaylistSearchResponse(json: String, source: SourceType): List<PlaylistRecommendation> {
+        val results = mutableListOf<PlaylistRecommendation>()
+        try {
+            when (source) {
+                SourceType.WY -> {
+                    val arr = JSONObject(json).optJSONObject("result")?.optJSONArray("playlists")
+                        ?: return emptyList()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("id")
+                        val name = item.optString("name")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            PlaylistRecommendation(
+                                id = id,
+                                name = name,
+                                description = item.optString("description"),
+                                coverUrl = item.optString("coverImgUrl"),
+                                playCount = item.optLong("playCount", 0L),
+                                source = source,
+                                songCount = item.optInt("trackCount", 0),
+                                creatorName = item.optJSONObject("creator")?.optString("nickname").orEmpty()
+                            )
+                        )
+                    }
+                }
+                SourceType.KW -> {
+                    val cleaned = if (json.trimStart().startsWith("{")) json
+                    else json.substringAfter("='").substringBefore("';")
+                    val arr = JSONObject(cleaned).optJSONArray("abslist") ?: return emptyList()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("playlistid").ifBlank { item.optString("DC_TARGETID") }
+                        val name = item.optString("name")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            PlaylistRecommendation(
+                                id = id,
+                                name = name,
+                                description = item.optString("intro"),
+                                coverUrl = item.optString("pic").ifBlank { item.optString("hts_pic") },
+                                playCount = item.optString("playcnt").toLongOrNull() ?: 0L,
+                                source = source,
+                                songCount = item.optString("songnum").toIntOrNull() ?: 0,
+                                creatorName = item.optString("nickname")
+                            )
+                        )
+                    }
+                }
+                SourceType.KG -> {
+                    val obj = JSONObject(json)
+                    if (obj.optInt("status", -1) != 1) return emptyList()
+                    val arr = obj.optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("specialid")
+                        val name = item.optString("specialname")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            PlaylistRecommendation(
+                                id = id,
+                                name = name,
+                                description = item.optString("intro"),
+                                coverUrl = item.optString("imgurl").replace("{size}", "400"),
+                                playCount = item.optLong("playcount", 0L),
+                                source = source,
+                                songCount = item.optInt("songcount", 0),
+                                creatorName = item.optString("nickname")
+                            )
+                        )
+                    }
+                }
+                SourceType.TX -> {
+                    val obj = JSONObject(json)
+                    // 顶层 code 在部分镜像响应里缺失，只以 SearchCgiService.code 判定成败。
+                    val service = obj.optJSONObject("music.search.SearchCgiService") ?: return emptyList()
+                    if (service.optInt("code", -1) != 0) return emptyList()
+                    val arr = service.optJSONObject("data")?.optJSONObject("body")
+                        ?.optJSONObject("songlist")?.optJSONArray("list") ?: return emptyList()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("dissid")
+                        val name = item.optString("dissname")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            PlaylistRecommendation(
+                                id = id,
+                                name = name,
+                                description = item.optString("introduction"),
+                                coverUrl = item.optString("imgurl"),
+                                playCount = item.optLong("listennum", 0L),
+                                source = source,
+                                songCount = item.optInt("song_count", 0),
+                                creatorName = item.optJSONObject("creator")?.optString("name").orEmpty()
+                            )
+                        )
+                    }
+                }
+                SourceType.MG -> {
+                    val obj = JSONObject(json)
+                    if (obj.optString("code") != "000000") return emptyList()
+                    val arr = obj.optJSONObject("songListResultData")?.optJSONArray("result")
+                        ?: return emptyList()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("id")
+                        val name = item.optString("name")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            PlaylistRecommendation(
+                                id = id,
+                                name = name,
+                                description = item.optString("intro"),
+                                coverUrl = item.optString("musicListPicUrl"),
+                                playCount = item.optString("playNum").toLongOrNull() ?: 0L,
+                                source = source,
+                                songCount = item.optString("musicNum").toIntOrNull() ?: 0,
+                                creatorName = item.optString("userName")
+                            )
+                        )
+                    }
+                }
+                else -> return emptyList()
+            }
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        // 各平台歌单名/创建者/简介里都夹带 HTML 实体（酷我 &nbsp;、&amp; 最常见），统一转纯文本再交给 UI。
+        return results.map {
+            it.copy(
+                name = decodeEntities(it.name),
+                description = decodeEntities(it.description),
+                creatorName = decodeEntities(it.creatorName)
+            )
+        }
+    }
+
+    /**
      * Fetch real leaderboard songs for the active platform.
      */
     suspend fun fetchLeaderboard(source: SourceType = SourceType.KW): List<SongItem> =
@@ -844,6 +1126,58 @@ class SourceRepository(
         .replace("&nbsp;", " ")
         .replace(Regex("&#10;|&#xA;", RegexOption.IGNORE_CASE), "\n")
         .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+
+    /** 平台文本可能同时包含 HTML 实体与字面 Unicode 转义，统一转成可展示的纯文本。 */
+    internal fun decodeDisplayText(text: String): String = decodeUnicodeEscapes(decodeEntities(text))
+
+    /**
+     * 解码字面量 \uXXXX / \UXXXXXXXX（反斜杠是文本的一部分，不是 JSON 转义）。
+     * 支持 \uD800-\uDFFF 代理对；非法或孤立代理保持原样，避免误伤正常文本。
+     */
+    internal fun decodeUnicodeEscapes(input: String): String {
+        if (!input.contains('\\')) return input
+        // 平台偶发重复 JSON 转义，解析后留下 \\uXXXX（连续反斜杠）。折叠为单个反斜杠，
+        // 仅在后续确为合法 \u / \U 序列时进行；普通反斜杠文本因前瞻不匹配而原样保留，
+        // 折叠后仍复用下方的码点合法性、孤立代理与 8 位转义校验。
+        val text = DOUBLE_ESCAPED_UNICODE_LEAD.replace(input) { "\\" }
+        val out = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            if (text[i] == '\\' && i + 1 < text.length && (text[i + 1] == 'u' || text[i + 1] == 'U')) {
+                val digits = if (text[i + 1] == 'u') 4 else 8
+                val hexStart = i + 2
+                if (hexStart + digits <= text.length) {
+                    val code = text.substring(hexStart, hexStart + digits).toIntOrNull(16)
+                    if (code != null && code <= 0x10FFFF) {
+                        // 小写 \u 后紧跟低位代理时，合并为一个 Unicode 码点。
+                        if (digits == 4 && code in 0xD800..0xDBFF) {
+                            val lowStart = hexStart + digits
+                            if (lowStart + 6 <= text.length &&
+                                text[lowStart] == '\\' && text[lowStart + 1] == 'u'
+                            ) {
+                                val low = text.substring(lowStart + 2, lowStart + 6).toIntOrNull(16)
+                                if (low != null && low in 0xDC00..0xDFFF) {
+                                    val cp = 0x10000 + ((code - 0xD800) shl 10) + (low - 0xDC00)
+                                    out.append(String(Character.toChars(cp)))
+                                    i = lowStart + 6
+                                    continue
+                                }
+                            }
+                        }
+                        // 孤立代理码点不解码，保持原始文本。
+                        if (code !in 0xD800..0xDFFF) {
+                            out.append(String(Character.toChars(code)))
+                            i = hexStart + digits
+                            continue
+                        }
+                    }
+                }
+            }
+            out.append(text[i])
+            i++
+        }
+        return out.toString()
+    }
 
     /**
      * 酷我歌单详情：web 端 playListInfo 需要 csrf 校验，改用 PC 端 pl.svc 公开接口，
@@ -1540,7 +1874,7 @@ class SourceRepository(
                         val s = songsArr.getJSONObject(i)
                         val id = s.optString("id")
                         val name = s.optString("name")
-                        val singer = firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar"))
+                        val singer = decodeDisplayText(firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar")))
                         val album = s.optJSONObject("album")?.optString("name", "") ?: ""
                         val cover = s.optJSONObject("al")?.optString("picUrl")
                             ?: s.optJSONObject("album")?.optString("picUrl")
@@ -1568,7 +1902,7 @@ class SourceRepository(
                         val item = abslist.getJSONObject(i)
                         val id = item.optString("DC_TARGETID", item.optString("MUSICRID", "").replace("MUSIC_", ""))
                         val name = item.optString("SONGNAME", "未知曲目").replace("&nbsp;", " ")
-                        val singer = item.optString("ARTIST", "未知歌手").replace("&nbsp;", " ")
+                        val singer = decodeDisplayText(item.optString("ARTIST", "未知歌手"))
                         val album = item.optString("ALBUM", "").replace("&nbsp;", " ")
                         val duration = normalizeDurationMs(item.optLong("DURATION", 240L))
                         if (id.isNotBlank() && name.isNotBlank()) {
@@ -1599,7 +1933,7 @@ class SourceRepository(
                         val suffix = item.optString("Suffix")
                         val name = listOf(item.optString("OriSongName", item.optString("SongName")), suffix)
                             .filter { it.isNotBlank() }.joinToString(" ")
-                        val singer = firstArrayName(item.optJSONArray("Singers"))
+                        val singer = decodeDisplayText(firstArrayName(item.optJSONArray("Singers")))
                         val album = item.optString("AlbumName")
                         val duration = normalizeDurationMs(item.optLong("Duration", 0L))
                         val hash = item.optString("Hash", item.optString("hash"))
@@ -1626,7 +1960,7 @@ class SourceRepository(
                         val item = list.getJSONObject(i)
                         val id = item.optString("id", item.optString("mid"))
                         val name = item.optString("title")
-                        val singer = firstArrayName(item.optJSONArray("singer"))
+                        val singer = decodeDisplayText(firstArrayName(item.optJSONArray("singer")))
                         val album = item.optJSONObject("album")?.optString("name", "") ?: ""
                         val duration = normalizeDurationMs(item.optLong("interval", 0L))
                         val mid = item.optString("mid", id)
@@ -1651,7 +1985,7 @@ class SourceRepository(
                             val copyrightId = item.optString("copyrightId")
                             if (id.isBlank() || !seen.add(copyrightId.ifBlank { id })) continue
                             val name = item.optString("name")
-                            val singer = firstArrayName(item.optJSONArray("singerList"))
+                            val singer = decodeDisplayText(firstArrayName(item.optJSONArray("singerList")))
                             val album = item.optString("album")
                             val duration = normalizeDurationMs(item.optLong("duration", 0L))
                             if (name.isNotBlank()) {
@@ -1903,11 +2237,39 @@ class SourceRepository(
         }
     }
 
+    /**
+     * 设置页「清理缓存」：内存 LRU、磁盘链接缓存、换源候选与平台健康度一起清掉。
+     *
+     * 只清内存等于没清——磁盘里 24 小时的链接会被下次播放直接读回来，
+     * 用户看到的现象就是「点了清除缓存没有任何变化」。
+     */
     fun clearCache() {
+        val cleared = cacheSize()
+        urlCache.clear()
+        runCatching {
+            urlPrefs?.edit()?.clear()?.putInt(URL_CACHE_VERSION_KEY, URL_CACHE_VERSION)?.apply()
+        }.onFailure { Log.w("SourceRepository", "清空磁盘链接缓存失败", it) }
+        toggleCache.clear()
+        platformFailures.clear()
+        DebugLogStore.add("SOURCE", "已清理播放链接缓存 $cleared 条")
+    }
+
+    /**
+     * 仅释放内存中的链接缓存。切源、删源、ViewModel 销毁这些场景用这个，
+     * 磁盘缓存要留给下次启动继续命中，避免离线/限流时无法播放。
+     */
+    fun clearMemoryCache() {
         urlCache.clear()
     }
 
-    fun cacheSize(): Int = urlCache.size()
+    /** 设置页展示的缓存条数：内存与磁盘取并集，同一首歌两个位置都命中只算一条。 */
+    fun cacheSize(): Int {
+        val memoryKeys = urlCache.snapshot().keys
+        val persistedKeys = runCatching {
+            urlPrefs?.all?.keys.orEmpty().filter { it != URL_CACHE_VERSION_KEY }
+        }.getOrDefault(emptyList())
+        return memoryKeys.union(persistedKeys).size
+    }
 
     private companion object {
         /** QQ 歌单详情分页参数：单页 200 首，最多 25 页（5000 首）。 */
@@ -1924,6 +2286,12 @@ class SourceRepository(
 
         /** 多歌手分隔符，与 音源脚本的 singersRxp 保持一致。 */
         val SINGER_SPLIT_REGEX = Regex("[、&;；/,，|]")
+
+        /**
+         * 重复 JSON 转义遗留的连续反斜杠，仅当紧跟合法 \u / \U 序列首字符时折叠。
+         * 例：酷我返回 \\\\u0026，解析后为 \\u0026，折叠成 \u0026 才能解码为 &。
+         */
+        val DOUBLE_ESCAPED_UNICODE_LEAD = Regex("""\\{2,}(?=[uU][0-9a-fA-F])""")
 
         /** 版本标记：两边必须同时出现或同时缺席，避免把伴奏/live 版当成原版换过去。 */
         val VERSION_TAGS = listOf("伴奏", "纯音乐", "remix", "live", "dj", "cover", "翻唱", "片段", "铃声")

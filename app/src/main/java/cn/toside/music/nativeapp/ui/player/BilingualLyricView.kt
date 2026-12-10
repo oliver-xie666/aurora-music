@@ -18,6 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.domain.model.LyricLine
+import cn.toside.music.nativeapp.domain.player.LyricScrollPlanner
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /**
@@ -40,13 +44,19 @@ fun BilingualLyricView(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    var lastScrolledIndex by remember { mutableStateOf<Int?>(null) }
 
-    // Smooth auto-scroll to center active line
-    LaunchedEffect(activeLyricIndex) {
-        if (activeLyricIndex in lyrics.indices) {
-            val targetIndex = (activeLyricIndex - 2).coerceAtLeast(0)
-            listState.animateScrollToItem(targetIndex)
+    // 当前行跟随：首次进入瞬时定位，之后逐行推进才用动画，远距离跳转也瞬时定位。
+    LaunchedEffect(activeLyricIndex, lyrics.size) {
+        val targetIndex = LyricScrollPlanner.targetIndex(activeLyricIndex, lyrics.size)
+        if (targetIndex == LyricScrollPlanner.NO_TARGET) return@LaunchedEffect
+        when {
+            LyricScrollPlanner.shouldAnimate(lastScrolledIndex, targetIndex) ->
+                listState.animateScrollToItem(targetIndex)
+
+            lastScrolledIndex != targetIndex -> listState.scrollToItem(targetIndex)
         }
+        lastScrolledIndex = targetIndex
     }
 
     Box(

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +52,14 @@ fun SettingsScreen(
         mutableStateOf(playbackViewModel.sourceRepository.subscriptionUrl.value)
     }
     var sourceToRemove by remember { mutableStateOf<cn.toside.music.nativeapp.data.repository.InstalledSource?>(null) }
+    // 缓存条数在进入设置页时读一次，清理后刷新，避免用户点完看不到任何变化。
+    var cachedEntryCount by remember { mutableStateOf(0) }
 
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        cachedEntryCount = playbackViewModel.sourceRepository.cacheSize()
+    }
 
     // Local JS File Import Launcher
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -166,7 +173,17 @@ fun SettingsScreen(
                     onQualitySelected = { playbackViewModel.settingsRepository.updatePreferredQuality(it) },
                     sleepTimerMinutes = settings.sleepTimerMinutes,
                     onSleepTimerSelected = { playbackViewModel.settingsRepository.setSleepTimer(it) },
-                    onClearCache = { playbackViewModel.sourceRepository.clearCache() }
+                    cachedEntryCount = cachedEntryCount,
+                    onClearCache = {
+                        val cleared = playbackViewModel.sourceRepository.cacheSize()
+                        playbackViewModel.sourceRepository.clearCache()
+                        cachedEntryCount = playbackViewModel.sourceRepository.cacheSize()
+                        Toast.makeText(
+                            context,
+                            if (cleared > 0) "已清理 $cleared 条播放链接缓存" else "暂无可清理的缓存",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 )
             }
 

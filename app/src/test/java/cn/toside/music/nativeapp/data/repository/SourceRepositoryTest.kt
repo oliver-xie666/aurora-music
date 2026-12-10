@@ -457,4 +457,205 @@ class SourceRepositoryTest {
         assertThat(repository.toggleMatchScore(target, exact))
             .isGreaterThan(repository.toggleMatchScore(target, loose))
     }
+
+    // ---- 歌单搜索（docs/features/11-playlist-search.md） ----
+
+    @Test
+    fun playlistSearchUrlsMatchProviders() {
+        val wy = repository.buildPlaylistSearchUrl("周杰伦", SourceType.WY)
+        assertThat(wy?.queryParameter("type")).isEqualTo("1000")
+        assertThat(wy?.queryParameter("s")).isEqualTo("周杰伦")
+
+        val kw = repository.buildPlaylistSearchUrl("周杰伦", SourceType.KW)
+        assertThat(kw?.queryParameter("ft")).isEqualTo("playlist")
+        assertThat(kw?.queryParameter("all")).isEqualTo("周杰伦")
+
+        val kg = repository.buildPlaylistSearchUrl("周杰伦", SourceType.KG)
+        assertThat(kg?.host).isEqualTo("mobilecdn.kugou.com")
+        assertThat(kg?.queryParameter("showtype")).isEqualTo("10")
+
+        assertThat(repository.buildPlaylistSearchUrl("周杰伦", SourceType.TX)?.toString())
+            .contains("musics.fcg")
+
+        val mg = repository.buildPlaylistSearchUrl("周杰伦", SourceType.MG)
+        assertThat(mg?.queryParameter("searchSwitch")).contains("songlist")
+        assertThat(mg?.queryParameter("text")).isEqualTo("周杰伦")
+
+        assertThat(repository.buildPlaylistSearchUrl("周杰伦", SourceType.CUSTOM)).isNull()
+    }
+
+    @Test
+    fun playlistSearchRequestsMatchProviders() {
+        val tx = repository.buildPlaylistSearchRequest("周杰伦", SourceType.TX)!!
+        assertThat(tx.method).isEqualTo("POST")
+        assertThat(tx.url.queryParameter("sign")).startsWith("zzc")
+        val txBody = okio.Buffer().also { tx.body?.writeTo(it) }.readUtf8()
+        assertThat(txBody).contains("\"search_type\":3")
+
+        val mg = repository.buildPlaylistSearchRequest("周杰伦", SourceType.MG)!!
+        assertThat(mg.header("sign")).isNotEmpty()
+        assertThat(mg.header("deviceId")).isEqualTo("963B7AA0D21511ED807EE5846EC87D20")
+
+        assertThat(repository.buildPlaylistSearchRequest("周杰伦", SourceType.CUSTOM)).isNull()
+    }
+
+    @Test
+    fun playlistSearchParsersMatchProviderFields() {
+        val wy = repository.parsePlaylistSearchResponse(
+            """{"result":{"playlists":[{"id":6792103822,"name":"周杰伦精选","coverImgUrl":"https://p.example.com/c.jpg","trackCount":143,"playCount":35518868,"creator":{"nickname":"Buradarrr"},"description":"简介"}]}}""",
+            SourceType.WY
+        )
+        assertThat(wy).hasSize(1)
+        assertThat(wy[0].id).isEqualTo("6792103822")
+        assertThat(wy[0].name).isEqualTo("周杰伦精选")
+        assertThat(wy[0].coverUrl).isEqualTo("https://p.example.com/c.jpg")
+        assertThat(wy[0].songCount).isEqualTo(143)
+        assertThat(wy[0].playCount).isEqualTo(35518868L)
+        assertThat(wy[0].creatorName).isEqualTo("Buradarrr")
+
+        val kw = repository.parsePlaylistSearchResponse(
+            """{'abslist':[{'playlistid':'2867496601','name':'终于等到周杰伦','pic':'https://img.example.com/1.jpg','songnum':'177','playcnt':'5680411','nickname':'第一天','intro':'简介'}]}""",
+            SourceType.KW
+        )
+        assertThat(kw).hasSize(1)
+        assertThat(kw[0].id).isEqualTo("2867496601")
+        assertThat(kw[0].songCount).isEqualTo(177)
+        assertThat(kw[0].playCount).isEqualTo(5680411L)
+        assertThat(kw[0].creatorName).isEqualTo("第一天")
+
+        val kg = repository.parsePlaylistSearchResponse(
+            """{"status":1,"data":{"info":[{"specialid":6409645,"specialname":"周杰伦26周年","imgurl":"http://imge.kugou.com/soft/collection/{size}/a.jpg","songcount":194,"playcount":40185679,"nickname":"酷乐推荐","intro":""}]}}""",
+            SourceType.KG
+        )
+        assertThat(kg).hasSize(1)
+        assertThat(kg[0].id).isEqualTo("6409645")
+        assertThat(kg[0].coverUrl).isEqualTo("http://imge.kugou.com/soft/collection/400/a.jpg")
+        assertThat(kg[0].songCount).isEqualTo(194)
+
+        val tx = repository.parsePlaylistSearchResponse(
+            """{"music.search.SearchCgiService":{"code":0,"data":{"body":{"songlist":{"list":[{"dissid":"7039749142","dissname":"百听不厌的周杰伦","imgurl":"https://p.example.com/q.jpg","introduction":"简介","song_count":99,"listennum":421315131,"creator":{"name":"今晚月色很美"}}]}}}}}""",
+            SourceType.TX
+        )
+        assertThat(tx).hasSize(1)
+        assertThat(tx[0].id).isEqualTo("7039749142")
+        assertThat(tx[0].name).isEqualTo("百听不厌的周杰伦")
+        assertThat(tx[0].songCount).isEqualTo(99)
+        assertThat(tx[0].creatorName).isEqualTo("今晚月色很美")
+
+        val mg = repository.parsePlaylistSearchResponse(
+            """{"code":"000000","songListResultData":{"result":[{"id":"233754996","name":"周杰伦精选100首","intro":"简介","userName":"山间啊","musicNum":"100","playNum":"2226840","musicListPicUrl":"https://p.example.com/m.png"}]}}""",
+            SourceType.MG
+        )
+        assertThat(mg).hasSize(1)
+        assertThat(mg[0].id).isEqualTo("233754996")
+        assertThat(mg[0].songCount).isEqualTo(100)
+        assertThat(mg[0].playCount).isEqualTo(2226840L)
+        assertThat(mg[0].creatorName).isEqualTo("山间啊")
+    }
+
+    /** 平台歌单名/创建者常带 HTML 实体（酷我 `&nbsp;`、`&amp;`），卡片上必须显示为纯文本。 */
+    @Test
+    fun playlistSearchDecodesHtmlEntities() {
+        val kw = repository.parsePlaylistSearchResponse(
+            """{'abslist':[{'playlistid':'1','name':'粤语经典&nbsp;:&nbsp;信步人生','pic':'','songnum':'88','playcnt':'320000','nickname':'A&amp;B','intro':'第一行&#10;第二行'}]}""",
+            SourceType.KW
+        )
+        assertThat(kw).hasSize(1)
+        assertThat(kw[0].name).isEqualTo("粤语经典 : 信步人生")
+        assertThat(kw[0].creatorName).isEqualTo("A&B")
+        assertThat(kw[0].description).isEqualTo("第一行\n第二行")
+    }
+
+    @Test
+    fun malformedPlaylistSearchResponseReturnsNoResults() {
+        assertThat(repository.parsePlaylistSearchResponse("not json", SourceType.KW)).isEmpty()
+        assertThat(repository.parsePlaylistSearchResponse("{}", SourceType.WY)).isEmpty()
+        assertThat(repository.parsePlaylistSearchResponse("", SourceType.MG)).isEmpty()
+    }
+
+    @Test
+    fun blankPlaylistSearchReturnsEmptySuccess() = runTest {
+        val result = repository.searchPlaylistResult("  ", SourceType.WY)
+        assertThat(result.isSuccess).isTrue()
+        assertThat(result.getOrNull()).isEmpty()
+    }
+
+    // ---- 清理缓存：内存 LRU + 磁盘上的播放链接缓存 ----
+    /**
+     * 设置页「清理缓存」必须连磁盘上的播放链接缓存一起清掉：
+     * 只清内存时，再次播放仍会命中 SharedPreferences 里的 24 小时链接，
+     * 用户看到的就是「点了没反应」。
+     */
+    @Test
+    fun clearCacheForcesNextResolveToMissDiskCache() = runTest {
+        val (repo, stored) = repositoryWithPersistentPrefs()
+
+        repo.resolveAudioUrl("kw", "2001", "320k")
+        assertThat(mockEngine.resolveCount).isEqualTo(1)
+        assertThat(stored.keys.filter { it != "cache_version" }).isNotEmpty()
+
+        repo.clearCache()
+
+        assertThat(stored.keys.filter { it != "cache_version" }).isEmpty()
+        assertThat(repo.cacheSize()).isEqualTo(0)
+
+        repo.resolveAudioUrl("kw", "2001", "320k")
+        assertThat(mockEngine.resolveCount).isEqualTo(2)
+    }
+
+    /**
+     * 设置页展示的缓存条数要把磁盘缓存算进去，否则内存 LRU 淘汰后用户看到的数字偏小。
+     */
+    @Test
+    fun cacheSizeCountsEntriesThatOnlySurviveOnDisk() = runTest {
+        val (repo, _) = repositoryWithPersistentPrefs()
+
+        repeat(3) { index -> repo.resolveAudioUrl("kw", "300$index", "320k") }
+
+        assertThat(repo.cacheSize()).isEqualTo(3)
+    }
+
+    @Test
+    fun clearCacheOnEmptyCacheLeavesNothingBehind() = runTest {
+        val (repo, stored) = repositoryWithPersistentPrefs()
+
+        repo.clearCache()
+
+        assertThat(repo.cacheSize()).isEqualTo(0)
+        assertThat(stored.keys.filter { it != "cache_version" }).isEmpty()
+    }
+
+    /** 用 mockk 拼一个可用的 SharedPreferences，让持久化链接缓存路径能在 JVM 单测里跑。 */
+    private fun repositoryWithPersistentPrefs(): Pair<SourceRepository, MutableMap<String, Any>> {
+        val stored = mutableMapOf<String, Any>()
+        val editor = io.mockk.mockk<android.content.SharedPreferences.Editor>(relaxed = true)
+        val prefs = io.mockk.mockk<android.content.SharedPreferences>(relaxed = true)
+        val context = io.mockk.mockk<android.content.Context>(relaxed = true)
+
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        every { context.filesDir } returns kotlin.io.path.createTempDirectory().toFile()
+        every { prefs.edit() } returns editor
+        every { prefs.all } answers { stored.toMap() }
+        every { prefs.getString(any(), any()) } answers {
+            stored[args[0] as String] as? String ?: (args[1] as? String)
+        }
+        every { editor.putString(any(), any()) } answers {
+            stored[args[0] as String] = args[1] as String
+            editor
+        }
+        every { editor.putInt(any(), any()) } answers {
+            stored[args[0] as String] = args[1] as Int
+            editor
+        }
+        every { editor.remove(any()) } answers {
+            stored.remove(args[0] as String)
+            editor
+        }
+        every { editor.clear() } answers {
+            stored.clear()
+            editor
+        }
+
+        return SourceRepository(mockEngine, LruMemoryCache(maxEntries = 2), context) to stored
+    }
 }
