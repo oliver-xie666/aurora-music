@@ -20,13 +20,23 @@ import kotlinx.coroutines.isActive
  * 若在组合阶段把 `angle.value` 读成 `Float` 再传下去，旋转会让调用方每帧重组一次，
  * 底栏那种「圆盘 + 歌名 + 三枚控件」的子树会跟着 60fps 反复 measure/layout。
  *
+ * 是否转动由 [shouldRotateRecord] 判定：暂停、系统关掉动画、或有无障碍服务在运行时一律静止，
+ * 否则这个永远转的动画会让 `uiautomator dump` / Espresso 永远等不到 idle。
+ *
  * @param periodMs 转一圈的时长，底栏（小圆盘）比唱片转得快一点。
  */
 @Composable
 fun rememberRecordRotationState(isPlaying: Boolean, periodMs: Int): Animatable<Float, AnimationVector1D> {
     val angle = remember { Animatable(0f) }
-    LaunchedEffect(isPlaying, periodMs) {
-        if (!isPlaying) return@LaunchedEffect
+    val motionScale = rememberMotionScale().value
+    val accessibilityEnabled = rememberAccessibilityEnabled().value
+    val shouldRotate = shouldRotateRecord(
+        isPlaying = isPlaying,
+        motionScale = motionScale,
+        accessibilityEnabled = accessibilityEnabled
+    )
+    LaunchedEffect(shouldRotate, periodMs) {
+        if (!shouldRotate) return@LaunchedEffect
         while (isActive) {
             angle.animateTo(
                 targetValue = angle.value + 360f,

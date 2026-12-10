@@ -143,7 +143,7 @@ adb -s <serial> shell run-as cn.toside.music.nativeapp tar -xf /data/local/tmp/a
 
 | 现象 | 结论 | 做法 |
 | --- | --- | --- |
-| `uiautomator dump` 报 `ERROR: could not get idle state`，控件树为空 | 迷你播放栏的唱片是 `rememberInfiniteTransition` 无限旋转，窗口永不 idle（播放态必现） | 先暂停播放再 dump；或改看截图 + `dumpsys media_session` |
+| `uiautomator dump` 报 `ERROR: could not get idle state`，控件树为空 | 播放中的唱片是无限旋转动画，窗口永不 idle（播放态必现） | 2026-12-10 起应用侧已修：有无障碍服务连接或 `animator_duration_scale=0` 时盘面静止，播放中可直接 dump（features/13 第 11 节）。若在旧包上复现，仍按「先暂停再 dump」或改看截图 + `dumpsys media_session` |
 | dump 失败时仍读到上一次的控件树 | `uiautomator dump <file>` 失败不会清空旧文件 | dump 前先 `rm -f <file>`，失败即判样本无效 |
 | `wm size 720x1600` 后控件边界看起来被压窄 | 覆盖尺寸后 uiautomator 报告的坐标落在 1440 宽空间（屏幕 720），与输入坐标系不一致，是工具错位不是布局缺陷 | 不要用 `wm size` 做窄屏结论；换真机小屏或调 density 再验 |
 | `wm size reset` 后变成 1440×3168 @640dpi | 该机原生为 1440×3168@640，此前 1080×2376@480 本身是覆盖值，reset 会同时清掉 size 和 density 覆盖 | 恢复现场用 `wm size 1080x2376` + `wm density 480`，再核对 `screencap` 尺寸 |
