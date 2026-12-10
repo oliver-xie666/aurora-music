@@ -301,6 +301,8 @@ fun MyLibraryScreen(
                 songs = batch.songs,
                 title = batch.title,
                 defaultQuality = defaultQuality,
+                // 播放中底部会浮起播放岛，面板要避开它与底栏，否则确认按钮被整块盖住。
+                bottomInset = if (uiState.currentSong != null) 72.dp else 0.dp,
                 onDismiss = { downloadBatch = null },
                 onConfirm = { quality ->
                     playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(batch.songs, quality))

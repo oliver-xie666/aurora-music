@@ -3,7 +3,7 @@
 > **状态**：已实现
 > **负责人**：项目作者
 > **关联**：Issue #IL1EZL、`features/05-song-download.md`（下载队列与音质策略）、`features/06-playlist-multi-select.md`（歌单页「下载全部 / 下载选择」）
-> **最后验证**：待真机验证（本分支开发环境未连接 Android 设备）
+> **最后验证**：2026-12-10，OPPO PKJ110（Android 16 / API 36，1080×2376）真机通过：收藏页右上「下载全部」弹出音质面板，确认后提示「已加入下载队列：350 首 · Hi-Res」，下载管理计数从 9 涨到 26 并持续增长；歌单详情页同款面板提示「已加入下载队列：30 首 · 128K」。同期修复面板底部操作行被底部播放岛遮挡的缺陷（见第 10 节），修复后按钮边界高度由 12px 恢复为 144px。
 
 ## 1. 一句话说明
 
@@ -93,3 +93,15 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 - **批量规模**：收藏可能数百首，一次入队会生成同等数量的 WAITING 任务；并发受 `download_concurrency` 限制（默认 1），不会同时压满网络，但队列很长。若后续有反馈再考虑上限提示。
 - **取链成本**：收藏的 `playUrl` 冷启动后为空，入队后每首都要经音源脚本取链，脚本不支持该音质时会走既有的换源/失败路径。
 - 回滚：删除 `MyLibraryScreen` 中的批次状态、入口与面板，并把 `PlaylistDetailScreen` 的 `DownloadBatch` 换回原私有 `DownloadRequest` 即可；`DownloadBatch` 单独保留无副作用。
+
+## 10. 面板被底部播放岛遮挡（2026-12-10 修复）
+
+**现象**：播放中打开「下载全部」面板，底部的「取消 / 加入队列」被悬浮播放岛整块盖住，只露出 12px 高的可点细缝。真机 `uiautomator dump` 取证：修复前操作行 `bounds=[558,1942][1020,1954]`（高 12px），播放岛占 `y≈1975–2107`。
+
+**根因**：`MiniPlayerIsland` 由 `AppNavigation` 绘在页面内容之上（Z 更高），而 `DownloadAllSheet` 只用 `navigationBarsPadding()` 让出了系统导航栏，没有让出播放岛那 58dp + 8dp 的高度；面板底边与播放岛重叠，`clip(RoundedCornerShape)` 又把溢出的按钮裁掉。
+
+**修复**：`DownloadAllSheet` 新增 `bottomInset: Dp = 0.dp`，在操作行之后追加等高 `Spacer`，把按钮整体抬到播放岛上方；`MyLibraryScreen` 与 `PlaylistDetailScreen` 在 `currentSong != null` 时传 `72.dp`（播放岛 58dp + 8dp 外边距 + 余量，与列表既有 `bottom_spacer` 一致）。
+
+**真机复验**：两处入口面板的「取消 / 加入队列」均完整可见、可直接点按；`bounds` 恢复为高 144px；点「加入队列」分别提示「已加入下载队列：350 首 · Hi-Res」与「30 首 · 128K」。
+
+**分支**：`bugfix/v1.0.0-download-sheet-mini-player-overlap`。纯 Compose 布局改动，按 `AGENTS.md` §4 走真机截图取证，不新增 JVM 用例。
