@@ -22,9 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,15 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /** 底栏圆盘转一圈的时长：只有 42dp，转得比全屏唱片快一点才看得出在转。 */
 private const val MINI_ROTATION_PERIOD_MS = 12000
+
+/** 底栏三枚播放控件的最小触控边长（Material 3 无障碍下限 48dp）。 */
+private val TRANSPORT_TOUCH_SIZE = 48.dp
+
+/** 播放 / 暂停视觉圆盘直径：比触控区小，留出误触余量。 */
+private val PLAY_BUTTON_DIAMETER = 36.dp
+
+/** 切歌图标视觉尺寸：只影响绘制，命中区由 [TRANSPORT_TOUCH_SIZE] 决定。 */
+private val TRANSPORT_ICON_SIZE = 20.dp
 
 /**
  * Floating Mini Player Island Capsule (Z: 300)
@@ -52,7 +63,12 @@ fun MiniPlayerIsland(
     modifier: Modifier = Modifier
 ) {
     val song = uiState.currentSong ?: return
-    val rotation = rememberRecordRotation(isPlaying = uiState.isPlaying, periodMs = MINI_ROTATION_PERIOD_MS)
+    // 只持有角度状态，在绘制阶段读取：底栏若按组合阶段读值，旋转会让整行（含歌名、
+    // 歌手文本）每帧重组一次；graphicsLayer 的 lambda 只在绘制阶段取值，组合次数不再跟帧率挂钩。
+    val rotation = rememberRecordRotationState(
+        isPlaying = uiState.isPlaying,
+        periodMs = MINI_ROTATION_PERIOD_MS
+    )
 
     Box(
         modifier = modifier
@@ -76,7 +92,7 @@ fun MiniPlayerIsland(
                 size = 42.dp,
                 shape = CircleShape,
                 modifier = Modifier
-                    .rotate(rotation)
+                    .graphicsLayer { rotationZ = rotation.value }
                     .border(1.dp, AuroraTheme.colors.borderGlass, CircleShape),
                 fallback = { MiniVinylFallback() }
             )
@@ -112,38 +128,48 @@ fun MiniPlayerIsland(
             Spacer(modifier = Modifier.width(2.dp))
 
             // Previous Track Button：与全屏播放器共用 PlaybackIntent.Previous，不重复实现切歌逻辑。
+            // 命中区取 48dp、图标维持 20dp；描述挂在外层可点节点上，读屏与测试量到的都是真实触控区。
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(TRANSPORT_TOUCH_SIZE)
                     .clip(CircleShape)
-                    .clickable { onIntent(PlaybackIntent.Previous) },
+                    .clickable { onIntent(PlaybackIntent.Previous) }
+                    .semantics { contentDescription = "上一首" },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = AppIcons.SkipPrevious,
-                    contentDescription = "上一首",
+                    contentDescription = null,
                     tint = AuroraTheme.colors.textPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(TRANSPORT_ICON_SIZE)
                 )
             }
 
             Spacer(modifier = Modifier.width(2.dp))
 
-            // Play / Pause Circle Button
+            // Play / Pause Circle Button：触控区 48dp，视觉圆盘 36dp，点按圆盘外沿同样生效。
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(TRANSPORT_TOUCH_SIZE)
                     .clip(CircleShape)
-                    .background(AuroraTheme.colors.accentPrimary)
-                    .clickable { onIntent(PlaybackIntent.TogglePlayPause) },
+                    .clickable { onIntent(PlaybackIntent.TogglePlayPause) }
+                    .semantics { contentDescription = if (uiState.isPlaying) "暂停" else "播放" },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (uiState.isPlaying) AppIcons.Pause else AppIcons.PlayArrow,
-                    contentDescription = if (uiState.isPlaying) "暂停" else "播放",
-                    tint = Color.Black,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(PLAY_BUTTON_DIAMETER)
+                        .clip(CircleShape)
+                        .background(AuroraTheme.colors.accentPrimary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isPlaying) AppIcons.Pause else AppIcons.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(TRANSPORT_ICON_SIZE)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(2.dp))
@@ -151,16 +177,17 @@ fun MiniPlayerIsland(
             // Next Track Button：与全屏播放器共用 PlaybackIntent.Next，不重复实现切歌逻辑。
             Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(TRANSPORT_TOUCH_SIZE)
                     .clip(CircleShape)
-                    .clickable { onIntent(PlaybackIntent.Next) },
+                    .clickable { onIntent(PlaybackIntent.Next) }
+                    .semantics { contentDescription = "下一首" },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = AppIcons.SkipNext,
-                    contentDescription = "下一首",
+                    contentDescription = null,
                     tint = AuroraTheme.colors.textPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(TRANSPORT_ICON_SIZE)
                 )
             }
 
