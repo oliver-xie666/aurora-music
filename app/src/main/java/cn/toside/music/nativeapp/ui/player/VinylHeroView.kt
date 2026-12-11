@@ -33,6 +33,20 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 /** 唱片默认外框直径，也是内部等比缩放的基准值。 */
 private val DefaultVinylDiscSize = 310.dp
 
+/** 黑胶盘面直径（310dp 基准下的 260dp）。 */
+private val VinylPlateSize = 260f
+
+/**
+ * 盘心（帖封面处）直径。取 200dp = 盘面的 77%，满足「封面不小于盘面 75%」的验收口径。
+ *
+ * 改这个值会连带影响中孔、边框与纹路环带：环带只剩外侧 30dp，因此纹路改成贴合环带的
+ * 半径序列，纹路密度与旧版观感保持连续。
+ */
+private const val CenterLabelSize = 200f
+
+/** 纹路半径落在封面之外的环带里（半径 100→130），不再被放大的封面整圈盖住。 */
+private val GrooveRadii = listOf(104f, 110f, 116f, 122f, 127f)
+
 /**
  * 唱片转一整圈的时间。盘面大、纹路多，比底栏小圆盘慢一半，否则旋起来晃眼。
  */
@@ -95,7 +109,7 @@ fun VinylHeroView(
         // Outer Vinyl Disc (260dp)
         Box(
             modifier = Modifier
-                .size(scaled(260f))
+                .size(scaled(VinylPlateSize))
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
@@ -113,8 +127,7 @@ fun VinylHeroView(
             // Grooves Canvas
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val radii = listOf(50f, 70f, 90f, 105f, 118f)
-                radii.forEach { r ->
+                GrooveRadii.forEach { r ->
                     drawCircle(
                         color = Color(0x18FFFFFF),
                         radius = r.dp.toPx() * scale,
@@ -127,14 +140,14 @@ fun VinylHeroView(
             // Center Label (90dp)：有封面就贴封面，没有就保留原来的渐变盘心。
             Box(
                 modifier = Modifier
-                    .size(scaled(90f))
+                    .size(scaled(CenterLabelSize))
                     .border(2.dp, Color.White.copy(alpha = 0.4f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (coverSong != null) {
                     AlbumCoverArt(
                         song = coverSong,
-                        size = scaled(90f),
+                        size = scaled(CenterLabelSize),
                         shape = CircleShape,
                         fallback = { VinylLabelFallback() }
                     )
@@ -142,7 +155,7 @@ fun VinylHeroView(
                     VinylLabelFallback()
                 }
 
-                // Spindle Hole：真实唱片盘心的小孔，按 90dp 盘心比例收敛，别盖住封面主体
+                // Spindle Hole：真实唱片盘心的小孔，固定 10dp（约封面直径的 5%），不随封面放大
                 Box(
                     modifier = Modifier
                         .size(scaled(10f))
