@@ -553,11 +553,32 @@ class DownloadRepository(
             }
             persistJob?.cancel()
             persistJob = scope.launch(workerDispatcher) {
+                val retained = pruneCompleted()
                 val array = JSONArray()
-                _tasks.value.forEach { task -> array.put(task.toJson()) }
+                retained.forEach { task -> array.put(task.toJson()) }
                 store.edit().putString(KEY_TASKS, array.toString()).apply()
             }
         }
+    }
+
+    /**
+     * 在 worker 线程上执行保留策略（ADR-0004），返回应当落盘的快照。
+     *
+     * 只淘汰已完成的旧记录，且**只删记录不删文件**——用户主动删单条或「清空已完成」才动文件，
+     * 队列上限不该变成替用户删音乐的开关。
+     */
+    private fun pruneCompleted(): List<DownloadTask> {
+        val outcome = DownloadQueueRetention.apply(_tasks.value)
+        if (outcome.evicted.isEmpty()) return outcome.kept
+        val evictedIds = outcome.evicted.mapTo(HashSet()) { it.id }
+        // 用 filterNot 而不是整体赋值：裁剪期间用户可能刚入队一条新任务，不能顺手抹掉。
+        _tasks.update { current -> current.filterNot { it.id in evictedIds } }
+        DebugLogStore.add(
+            "DOWNLOAD",
+            "已完成记录超过 ${DownloadQueueRetention.COMPLETED_LIMIT} 条，" +
+                "淘汰最久远的 ${outcome.evicted.size} 条（只删记录，文件保留）"
+        )
+        return outcome.kept
     }
 
     /**
@@ -568,6 +589,9 @@ class DownloadRepository(
      */
     private fun finishRestore(stored: List<DownloadTask>) {
         _tasks.update { current -> mergeRestored(stored, current) }
+        // 顺手按上限裁剪：超量历史不该等到用户下一次操作才收敛。这里只改内存不写盘，
+        // 冷启动不做多余 I/O，裁剪结果随下一次落盘一起带出去。
+        pruneCompleted()
         val replay = synchronized(persistGate) {
             restored = true
             persistDeferred
