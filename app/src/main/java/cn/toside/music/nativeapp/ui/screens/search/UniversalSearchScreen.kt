@@ -162,7 +162,6 @@ fun UniversalSearchScreen(
                         query = tag
                         playbackViewModel.onIntent(PlaybackIntent.PerformSearch(tag))
                     },
-                    onNavigateToSettings = onNavigateToSettings,
                     playbackViewModel = playbackViewModel
                 )
             }
@@ -211,7 +210,6 @@ private fun LazyListScope.songSearchContent(
     query: String,
     hotTags: List<String>,
     onTagClick: (String) -> Unit,
-    onNavigateToSettings: () -> Unit,
     playbackViewModel: PlaybackViewModel
 ) {
     // Hot tags & Initial guidance when query is empty
@@ -304,21 +302,21 @@ private fun LazyListScope.songSearchContent(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "未在当前音源找到与 \"${uiState.searchQuery}\" 相关的结果。\n请尝试切换上方平台源，或前往设置检查音源脚本是否正常。",
+                        text = "未在当前平台找到与 \"${uiState.searchQuery}\" 相关的结果。\n请检查网络后重试，或切换上方平台源。",
                         color = AuroraTheme.colors.textSecondary,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 18.sp
                     )
                     Button(
-                        onClick = onNavigateToSettings,
+                        onClick = { playbackViewModel.onIntent(PlaybackIntent.PerformSearch(uiState.searchQuery)) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = AuroraTheme.colors.accentPrimary,
                             contentColor = Color.Black
                         ),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("前往设置检查音源", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("重试", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
