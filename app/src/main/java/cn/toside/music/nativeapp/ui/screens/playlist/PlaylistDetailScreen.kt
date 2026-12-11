@@ -64,7 +64,7 @@ import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
-import cn.toside.music.nativeapp.domain.model.SongSelection
+import cn.toside.music.nativeapp.domain.model.ListSelection
 import cn.toside.music.nativeapp.domain.ui.DetailLayout
 import cn.toside.music.nativeapp.domain.ui.ResponsiveLayoutResolver
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
@@ -72,6 +72,7 @@ import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
 import cn.toside.music.nativeapp.ui.screens.download.DownloadBatch
 import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
+import cn.toside.music.nativeapp.ui.components.SelectionCheckbox
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
@@ -106,7 +107,7 @@ fun PlaylistDetailScreen(
     val defaultQuality = playbackViewModel.settingsRepository.settings.value.preferredQuality
 
     // 多选状态跟歌单实例绑定：换一张歌单自动清空，不会把上一张的选择带过来。
-    var selection by remember(playlist) { mutableStateOf(SongSelection()) }
+    var selection by remember(playlist) { mutableStateOf(ListSelection()) }
     val allIndices = remember(playlist.songs) { playlist.songs.indices.toList() }
     var downloadRequest by remember(playlist) { mutableStateOf<DownloadBatch?>(null) }
 
@@ -129,7 +130,7 @@ fun PlaylistDetailScreen(
         playbackViewModel.onIntent(PlaybackIntent.ToggleFavoriteSong(song))
     }
     val enterSelection: () -> Unit = {
-        if (playlist.songs.isNotEmpty()) selection = SongSelection(isActive = true)
+        if (playlist.songs.isNotEmpty()) selection = ListSelection(isActive = true)
     }
     val onDownload: () -> Unit = {
         // 空歌单 / 一首没勾时 DownloadBatch.of 返回 null，面板不会弹出来。
@@ -297,8 +298,8 @@ private fun LazyListScope.songListItems(
     songs: List<SongItem>,
     currentKey: String?,
     likedKeys: Set<String>,
-    selection: SongSelection,
-    onSelectionChange: (SongSelection) -> Unit,
+    selection: ListSelection,
+    onSelectionChange: (ListSelection) -> Unit,
     onPlayAt: (Int) -> Unit,
     onOpenActions: (SongItem) -> Unit,
     onToggleLike: (SongItem) -> Unit
@@ -325,7 +326,7 @@ private fun LazyListScope.songListItems(
 @Composable
 private fun DetailTopBar(
     sourceName: String,
-    selection: SongSelection,
+    selection: ListSelection,
     allIndices: List<Int>,
     onBack: () -> Unit,
     onToggleAll: () -> Unit
@@ -662,27 +663,6 @@ private fun SongRow(
             thickness = 0.6.dp,
             modifier = Modifier.padding(start = 52.dp, end = 16.dp)
         )
-    }
-}
-
-@Composable
-private fun SelectionCheckbox(checked: Boolean) {
-    val accent = AuroraTheme.colors.accentPrimary
-    Box(
-        modifier = Modifier.size(18.dp).clip(CircleShape)
-            .background(if (checked) accent else Color.Transparent)
-            .border(1.2.dp, if (checked) accent else AuroraTheme.colors.borderGlass, CircleShape)
-            .semantics { contentDescription = if (checked) "已选中" else "未选中" },
-        contentAlignment = Alignment.Center
-    ) {
-        if (checked) {
-            Icon(
-                AppIcons.Check,
-                contentDescription = null,
-                tint = Color.Black,
-                modifier = Modifier.size(12.dp)
-            )
-        }
     }
 }
 

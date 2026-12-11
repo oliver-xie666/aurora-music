@@ -64,4 +64,40 @@ class FavoritePlaylistTest {
 
         assertThat(afterRemove.map { it.key }).containsExactly("tx:42")
     }
+
+    @Test
+    fun removeAllDropsOnlySelectedKeysAndKeepsOrder() {
+        val saved = listOf(playlist("3"), playlist("2"), playlist("1"))
+
+        val afterRemove = FavoritePlaylist.removeAll(saved, listOf(playlist("2")))
+
+        assertThat(afterRemove.map { it.id }).containsExactly("3", "1").inOrder()
+    }
+
+    @Test
+    fun removeAllMatchesByKeyNotByWholeObject() {
+        // 批量操作时手上的副本常常缺 songCount / savedAtMillis，整对象相等会一条都删不掉。
+        val saved = listOf(
+            FavoritePlaylist(id = "7", title = "目标", source = SourceType.KW, songCount = 30, savedAtMillis = 111L)
+        )
+        val stale = FavoritePlaylist(id = "7", title = "目标", source = SourceType.KW)
+
+        assertThat(FavoritePlaylist.removeAll(saved, listOf(stale))).isEmpty()
+    }
+
+    @Test
+    fun removeAllWithEmptyTargetsKeepsEverything() {
+        val saved = listOf(playlist("1"), playlist("2"))
+
+        assertThat(FavoritePlaylist.removeAll(saved, emptyList())).hasSize(2)
+    }
+
+    @Test
+    fun removeAllIgnoresKeysThatAreNotSaved() {
+        val saved = listOf(playlist("1"))
+
+        val afterRemove = FavoritePlaylist.removeAll(saved, listOf(playlist("99")))
+
+        assertThat(afterRemove.map { it.id }).containsExactly("1")
+    }
 }

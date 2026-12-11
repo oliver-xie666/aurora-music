@@ -4,6 +4,9 @@ import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SourceType
+import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
+import cn.toside.music.nativeapp.data.repository.toFavoritePlaylist
 import cn.toside.music.nativeapp.domain.player.PlaybackQueueManager
 import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
@@ -229,7 +232,51 @@ class PlaybackViewModelTest {
     }
 
     @Test
-    fun searchFailureIsNotReportedAsNoResults() = runTest(testDispatcher) {        val sourceRepository = mockk<SourceRepository>()
+    fun batchRemoveFavoriteSongsKeepsTheUnselectedOnes() = runTest(testDispatcher) {
+        sampleSongs.forEach { viewModel.settingsRepository.toggleFavorite(it) }
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoriteSongs).hasSize(3)
+
+        viewModel.onIntent(PlaybackIntent.RemoveFavoriteSongs(listOf(sampleSongs[1])))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.favoriteSongs.map { it.id })
+            .containsExactly("1", "3").inOrder()
+
+        // 再删一首，确认可以连续批量操作。
+        viewModel.onIntent(PlaybackIntent.RemoveFavoriteSongs(listOf(sampleSongs[2])))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoriteSongs.map { it.id }).containsExactly("1")
+    }
+
+    @Test
+    fun batchRemoveFavoritePlaylistsLeavesSongsUntouched() = runTest(testDispatcher) {
+        sampleSongs.forEach { viewModel.settingsRepository.toggleFavorite(it) }
+        val first = OpenedPlaylist(
+            title = "夜跑低音",
+            source = SourceType.TX,
+            id = "10086",
+            songs = listOf(sampleSongs.first())
+        )
+        val second = OpenedPlaylist(title = "清晨民谣", source = SourceType.KW, id = "20010")
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(first))
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(second))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoritePlaylists).hasSize(2)
+
+        viewModel.onIntent(
+            PlaybackIntent.RemoveFavoritePlaylists(listOf(first.toFavoritePlaylist()))
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.favoritePlaylists.map { it.id }).containsExactly("20010")
+        // 批量取消收藏歌单不得顺带动收藏曲目。
+        assertThat(viewModel.uiState.value.favoriteSongs).hasSize(3)
+    }
+
+    @Test
+    fun searchFailureIsNotReportedAsNoResults() = runTest(testDispatcher) {
+        val sourceRepository = mockk<SourceRepository>()
         every { sourceRepository.currentPackageInfo } returns MutableStateFlow<SourcePackageInfo?>(null)
         every { sourceRepository.installedSources } returns MutableStateFlow(emptyList())
         every { sourceRepository.activeSourceId } returns MutableStateFlow<String?>(null)

@@ -1,10 +1,12 @@
 package cn.toside.music.nativeapp.ui.screens.my
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
+import cn.toside.music.nativeapp.ui.components.SelectionCheckbox
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /** 两列网格下单个卡片的封面边长上限；实际尺寸由列宽决定，这里只用于选图档位。 */
@@ -43,12 +47,18 @@ private val FavoriteCoverSize = 160.dp
 /**
  * 「收藏歌单」分类下的歌单卡片：封面 + 标题 + 曲目数 / 平台徽标。
  * 只依赖收藏记录里的元信息渲染，打开时才回源拉曲目，避免收藏页发网络请求。
+ *
+ * 批量态下封面左上角浮出勾选圈，整张卡片都是点击热区（点击 = 切换勾选）。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FavoritePlaylistCard(
     playlist: FavoritePlaylist,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLongClick: () -> Unit = {},
+    isSelecting: Boolean = false,
+    isSelected: Boolean = false
 ) {
     val coverSizePx = with(LocalDensity.current) { FavoriteCoverSize.roundToPx() }
     // 与搜索页歌单卡共用 CoverLoader：同尺寸档位命中缓存，滚动回来不重复下载。
@@ -60,8 +70,12 @@ fun FavoritePlaylistCard(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(AuroraTheme.colors.cardBackground)
-            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .border(
+                width = if (isSelected) 1.2.dp else 0.5.dp,
+                color = if (isSelected) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.borderGlass,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(8.dp)
     ) {
         Box(
@@ -81,6 +95,20 @@ fun FavoritePlaylistCard(
                 )
             } else {
                 Text("♫", color = AuroraTheme.colors.accentPrimary, fontSize = 30.sp)
+            }
+
+            if (isSelecting) {
+                // 深色衬底保证勾选圈压在浅色封面上也看得清。
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(AuroraTheme.colors.bgBase.copy(alpha = 0.72f))
+                        .padding(3.dp)
+                ) {
+                    SelectionCheckbox(checked = isSelected)
+                }
             }
         }
 

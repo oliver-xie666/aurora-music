@@ -37,5 +37,20 @@ data class FavoritePlaylist(
         /** 判断某张歌单是否已收藏；[existing] 一般直接来自 StateFlow 当前值。 */
         fun contains(existing: List<FavoritePlaylist>, source: SourceType, id: String): Boolean =
             existing.any { it.source == source && it.id == id }
+
+        /**
+         * 批量取消收藏：从 [existing] 中移除 [targets] 覆盖的全部歌单，保持剩余项原有顺序。
+         *
+         * 按 `key`（平台 + 平台歌单 ID）匹配而不是整对象相等：批量操作时手上的副本可能
+         * 缺 `songCount`、`savedAtMillis` 之类的展示字段，用 data class 相等会一条都删不掉。
+         */
+        fun removeAll(
+            existing: List<FavoritePlaylist>,
+            targets: Collection<FavoritePlaylist>
+        ): List<FavoritePlaylist> {
+            if (targets.isEmpty()) return existing
+            val doomed = targets.mapTo(mutableSetOf()) { it.key }
+            return existing.filterNot { it.key in doomed }
+        }
     }
 }

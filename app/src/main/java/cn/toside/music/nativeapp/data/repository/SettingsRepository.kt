@@ -6,6 +6,7 @@ import android.util.Log
 import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
+import cn.toside.music.nativeapp.domain.model.FavoriteSongs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -139,6 +140,24 @@ class SettingsRepository(
         val current = _favoriteSongs.value.toMutableList()
         val index = current.indexOfFirst { it.id == song.id && it.source == song.source }
         if (index >= 0) current.removeAt(index) else current.add(song.copy(isLiked = true))
+        applyFavoriteSongs(current)
+    }
+
+    /**
+     * 批量取消收藏曲目：只动 [favoriteSongs]，一次写入。
+     *
+     * 走域层纯函数按 `source + id` 匹配，因此调用方传进来的副本不必与列表条目完全一致。
+     * 没有命中任何曲目时直接返回，避免无意义地重写整个 JSON。
+     */
+    fun removeLikedSongs(songs: List<SongItem>) {
+        if (songs.isEmpty()) return
+        val current = _favoriteSongs.value
+        val updated = FavoriteSongs.removeAll(current, songs)
+        if (updated.size == current.size) return
+        applyFavoriteSongs(updated)
+    }
+
+    private fun applyFavoriteSongs(current: List<SongItem>) {
         _favoriteSongs.value = current
         val array = JSONArray().apply {
             current.forEach { item ->
@@ -169,8 +188,21 @@ class SettingsRepository(
      */
     fun toggleFavoritePlaylist(playlist: FavoritePlaylist) {
         val updated = FavoritePlaylist.toggle(_favoritePlaylists.value, playlist)
-        _favoritePlaylists.value = updated
-        prefs?.edit()?.putString("favorite_playlists", encodeFavoritePlaylists(updated))?.apply()
+        applyFavoritePlaylists(updated)
+    }
+
+    /** 批量取消收藏歌单：按 `source + id` 匹配移除，一次写入。 */
+    fun removeFavoritePlaylists(playlists: List<FavoritePlaylist>) {
+        if (playlists.isEmpty()) return
+        val current = _favoritePlaylists.value
+        val updated = FavoritePlaylist.removeAll(current, playlists)
+        if (updated.size == current.size) return
+        applyFavoritePlaylists(updated)
+    }
+
+    private fun applyFavoritePlaylists(playlists: List<FavoritePlaylist>) {
+        _favoritePlaylists.value = playlists
+        prefs?.edit()?.putString("favorite_playlists", encodeFavoritePlaylists(playlists))?.apply()
     }
 
     /** 判断歌单是否已收藏，供详情页渲染红心状态。 */

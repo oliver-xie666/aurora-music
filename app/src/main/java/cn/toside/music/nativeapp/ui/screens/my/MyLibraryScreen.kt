@@ -1,5 +1,6 @@
 package cn.toside.music.nativeapp.ui.screens.my
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,7 +47,11 @@ import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
+import cn.toside.music.nativeapp.domain.model.ListSelection
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.ui.components.SelectionAction
+import cn.toside.music.nativeapp.ui.components.SelectionActionBar
+import cn.toside.music.nativeapp.ui.components.SelectionCheckbox
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
@@ -55,22 +60,31 @@ import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /** 「我的」页的两个收藏分类。 */
-private enum class MyLibraryCategory(val label: String) {
-    SONGS("收藏曲目"),
-    PLAYLISTS("收藏歌单")
+private enum class MyLibraryCategory(
+    val label: String,
+    /** 计数单位，用在「已选 N 首 / 张」。 */
+    val countUnit: String,
+    /** 批量态空选时的提示名词，避免拼出「请选择首目」这类病句。 */
+    val noun: String
+) {
+    SONGS("收藏曲目", "首", "歌曲"),
+    PLAYLISTS("收藏歌单", "张", "歌单")
 }
 
 /**
  * Screen 06: My Library Screen.
  * 顶部是身份信息与下载入口，下面用「收藏曲目 / 收藏歌单」两个分类承载两类收藏：
  *
- * - 收藏曲目：单曲维度的红心收藏，支持「下载全部」（与歌单详情页共用 [DownloadAllSheet] 与 [DownloadBatch]）；
+ * - 收藏曲目：单曲维度的红心收藏，支持「下载全部」与批量操作；
  * - 收藏歌单：歌单维度的收藏，只存歌单元信息，点击回源打开原歌单；
  *   详情页的红心只切换这张歌单是否被收藏，不会把歌单里的歌写进收藏曲目。
  *
+ * 批量态：长按任意一行 / 一张卡即进入批量（等同于点「批量」），并把该项选中，
+ * 与歌单详情页、下载管理的多选手势保持一致。批量态下顶部分类胶囊换成选择条，
+ * 底部浮出动作条；两个分类的勾选彼此独立，切换分类不会丢另一边的选中。
+ *
  * @author AI-Generated
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MyLibraryScreen(
     playbackViewModel: PlaybackViewModel,
@@ -88,6 +102,26 @@ fun MyLibraryScreen(
 
     // 点「下载全部」时把当时的收藏定格成批次，面板打开期间收藏变动不会让内容漂移。
     var downloadBatch by remember { mutableStateOf<DownloadBatch?>(null) }
+
+    // 批量态：两个分类各自持有，互不干扰。
+    var songSelection by remember { mutableStateOf(ListSelection()) }
+    var playlistSelection by remember { mutableStateOf(ListSelection()) }
+
+    val isSongsTab = category == MyLibraryCategory.SONGS
+    val selection = if (isSongsTab) songSelection else playlistSelection
+    val indices = if (isSongsTab) likedSongs.indices.toList() else favoritePlaylists.indices.toList()
+
+    fun setSelection(next: ListSelection) {
+        if (isSongsTab) songSelection = next else playlistSelection = next
+    }
+
+    val exitSelection = { setSelection(selection.exit()) }
+
+    // 批量态下返回键先退批量，而不是把用户直接甩出「我的」页。
+    BackHandler(enabled = selection.isActive) { exitSelection() }
+
+    val pickedSongs = songSelection.pick(likedSongs)
+    val pickedPlaylists = playlistSelection.pick(favoritePlaylists)
 
     val openPlaylist: (FavoritePlaylist) -> Unit = { playlist ->
         // 带上收藏时记下的元信息作为 seed：酷狗等平台的详情接口不返回标题/封面，缺了就只能显示兜底文案。
@@ -117,8 +151,8 @@ fun MyLibraryScreen(
         ) {
             ProfileHeader(songCount = likedSongs.size, playlistCount = favoritePlaylists.size)
 
-            // 下载入口属于整个「我的」页，不随分类切换消失。
-            if (uiState.downloadsUnlocked) {
+            // 下载入口属于整个「我的」页，不随分类切换消失；批量态下让位，避免动作条与入口抢同一块注意力。
+            if (uiState.downloadsUnlocked && !selection.isActive) {
                 DownloadEntryCard(
                     completedCount = completedDownloads,
                     onClick = onOpenDownloads
@@ -126,34 +160,116 @@ fun MyLibraryScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            LibraryCategoryTabs(
-                selected = category,
-                songCount = likedSongs.size,
-                playlistCount = favoritePlaylists.size,
-                onSelect = { category = it }
-            )
+            if (selection.isActive) {
+                SelectionTopBar(
+                    count = selection.count,
+                    unit = category.countUnit,
+                    noun = category.noun,
+                    allSelected = selection.isAllSelected(indices),
+                    onToggleAll = { setSelection(selection.toggleAll(indices)) },
+                    onExit = exitSelection
+                )
+            } else {
+                LibraryCategoryTabs(
+                    selected = category,
+                    songCount = likedSongs.size,
+                    playlistCount = favoritePlaylists.size,
+                    onSelect = { category = it }
+                )
+            }
 
             when (category) {
                 MyLibraryCategory.SONGS -> SongsTab(
                     likedSongs = likedSongs,
                     downloadsUnlocked = uiState.downloadsUnlocked,
+                    selection = songSelection,
                     onPlayAt = { index ->
                         playbackViewModel.onIntent(PlaybackIntent.SetQueue(likedSongs, index))
                     },
+                    onRowClick = { index ->
+                        if (songSelection.isActive) {
+                            songSelection = songSelection.toggle(index)
+                        } else {
+                            playbackViewModel.onIntent(PlaybackIntent.SetQueue(likedSongs, index))
+                        }
+                    },
+                    onRowLongClick = { index -> songSelection = songSelection.toggle(index) },
                     onToggleLike = { song ->
                         playbackViewModel.onIntent(PlaybackIntent.ToggleLike(song.id))
                     },
                     onOpenActions = { song ->
                         playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song))
                     },
+                    onEnterSelection = { songSelection = ListSelection(isActive = true) },
                     onDownloadAll = { downloadBatch = DownloadBatch.of(likedSongs) }
                 )
 
                 MyLibraryCategory.PLAYLISTS -> PlaylistsTab(
                     playlists = favoritePlaylists,
-                    onOpenPlaylist = openPlaylist
+                    selection = playlistSelection,
+                    onCardClick = { index, playlist ->
+                        if (playlistSelection.isActive) {
+                            playlistSelection = playlistSelection.toggle(index)
+                        } else {
+                            openPlaylist(playlist)
+                        }
+                    },
+                    onCardLongClick = { index ->
+                        playlistSelection = playlistSelection.toggle(index)
+                    },
+                    onEnterSelection = { playlistSelection = ListSelection(isActive = true) }
                 )
             }
+        }
+
+        // 批量动作条浮在内容之上，播放中要避开底部迷你播放器。
+        if (selection.isActive) {
+            val actions = if (isSongsTab) {
+                listOf(
+                    SelectionAction(
+                        label = if (pickedSongs.isNotEmpty()) "下载 ${pickedSongs.size}" else "下载",
+                        enabled = pickedSongs.isNotEmpty() && uiState.downloadsUnlocked,
+                        color = AuroraTheme.colors.accentPrimary,
+                        description = "下载所选项"
+                    ) {
+                        downloadBatch = DownloadBatch.of(pickedSongs, DownloadBatch.TITLE_SELECTED)
+                        exitSelection()
+                    },
+                    SelectionAction(
+                        label = if (pickedSongs.isNotEmpty()) "取消收藏 ${pickedSongs.size}" else "取消收藏",
+                        enabled = pickedSongs.isNotEmpty(),
+                        color = Color(0xFFFF8A80),
+                        description = "取消收藏所选项"
+                    ) {
+                        playbackViewModel.onIntent(PlaybackIntent.RemoveFavoriteSongs(pickedSongs))
+                        exitSelection()
+                    },
+                    SelectionAction("取消", true, AuroraTheme.colors.textSecondary, "退出批量操作", exitSelection)
+                )
+            } else {
+                listOf(
+                    SelectionAction(
+                        label = if (pickedPlaylists.isNotEmpty()) "取消收藏 ${pickedPlaylists.size}" else "取消收藏",
+                        enabled = pickedPlaylists.isNotEmpty(),
+                        color = Color(0xFFFF8A80),
+                        description = "取消收藏所选项"
+                    ) {
+                        playbackViewModel.onIntent(
+                            PlaybackIntent.RemoveFavoritePlaylists(pickedPlaylists)
+                        )
+                        exitSelection()
+                    },
+                    SelectionAction("取消", true, AuroraTheme.colors.textSecondary, "退出批量操作", exitSelection)
+                )
+            }
+            SelectionActionBar(
+                actions = actions,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp)
+                    // 迷你播放器浮在内容上方，动作条往上让一格，否则按钮被整块盖住。
+                    .padding(bottom = if (uiState.currentSong != null) 86.dp else 12.dp)
+            )
         }
 
         // 音质面板覆盖整页，与歌单详情页同款；确认后走同一个入队意图。
@@ -171,6 +287,56 @@ fun MyLibraryScreen(
                 }
             )
         }
+    }
+}
+
+/**
+ * 批量态的顶部条：替换分类胶囊，显示已选数量与全选/全不选，左侧关闭即退出批量。
+ */
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    unit: String,
+    noun: String,
+    allSelected: Boolean,
+    onToggleAll: () -> Unit,
+    onExit: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 10.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(AuroraTheme.colors.cardBackground)
+            .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(15.dp))
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onExit, modifier = Modifier.size(34.dp)) {
+            Icon(
+                imageVector = AppIcons.Close,
+                contentDescription = "退出批量操作",
+                tint = AuroraTheme.colors.textPrimary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Text(
+            text = if (count > 0) "已选 $count $unit" else "请选择$noun",
+            color = AuroraTheme.colors.textPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = if (allSelected) "全不选" else "全选",
+            color = AuroraTheme.colors.accentPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(11.dp))
+                .clickable(onClick = onToggleAll)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        )
     }
 }
 
@@ -279,60 +445,68 @@ private fun CategoryTab(
     }
 }
 
-/** 收藏曲目分类：hero 卡 + 曲目列表 + 批量下载入口。 */
+/** 收藏曲目分类：hero 卡 + 曲目列表 + 批量入口。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ColumnScope.SongsTab(
     likedSongs: List<SongItem>,
     downloadsUnlocked: Boolean,
+    selection: ListSelection,
     onPlayAt: (Int) -> Unit,
+    onRowClick: (Int) -> Unit,
+    onRowLongClick: (Int) -> Unit,
     onToggleLike: (SongItem) -> Unit,
     onOpenActions: (SongItem) -> Unit,
+    onEnterSelection: () -> Unit,
     onDownloadAll: () -> Unit
 ) {
+    val selecting = selection.isActive
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item(contentType = "liked_hero") {
-            if (likedSongs.isNotEmpty()) {
-                LikedSongsHeroCard(
-                    count = likedSongs.size,
-                    onPlayAll = { onPlayAt(0) }
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(AuroraTheme.colors.cardBackground)
-                        .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(18.dp))
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            // 批量态下 hero 卡让位，列表直接顶上来，勾选时视野更稳。
+            if (!selecting) {
+                if (likedSongs.isNotEmpty()) {
+                    LikedSongsHeroCard(
+                        count = likedSongs.size,
+                        onPlayAll = { onPlayAt(0) }
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(AuroraTheme.colors.cardBackground)
+                            .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(18.dp))
+                            .padding(20.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = AppIcons.FavoriteBorder,
-                            contentDescription = null,
-                            tint = Color(0xFFFF5252),
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Text(
-                            text = "我喜欢的音乐",
-                            color = AuroraTheme.colors.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "暂无收藏曲目。在播放器中点击红心图标即可快速收藏你喜欢的歌曲。",
-                            color = AuroraTheme.colors.textSecondary,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 16.sp
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.FavoriteBorder,
+                                contentDescription = null,
+                                tint = Color(0xFFFF5252),
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Text(
+                                text = "我喜欢的音乐",
+                                color = AuroraTheme.colors.textPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "暂无收藏曲目。在播放器中点击红心图标即可快速收藏你喜欢的歌曲。",
+                                color = AuroraTheme.colors.textSecondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 16.sp
+                            )
+                        }
                     }
                 }
             }
@@ -351,9 +525,21 @@ private fun ColumnScope.SongsTab(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    // 下载未解锁时整块入口不渲染，与歌单页 ActionRow 的可见性规则一致。
-                    if (downloadsUnlocked) {
-                        DownloadAllEntry(onClick = onDownloadAll)
+                    if (!selecting) {
+                        Text(
+                            text = "批量",
+                            color = AuroraTheme.colors.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onEnterSelection)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                        // 下载未解锁时整块入口不渲染，与歌单页 ActionRow 的可见性规则一致。
+                        if (downloadsUnlocked) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            DownloadAllEntry(onClick = onDownloadAll)
+                        }
                     }
                 }
             }
@@ -363,17 +549,23 @@ private fun ColumnScope.SongsTab(
                 key = { index, song -> "${song.source}_${song.id}_$index" },
                 contentType = { _, _ -> "song_row" }
             ) { index, song ->
+                val isSelected = selection.contains(index)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .combinedClickable(
-                            onClick = { onPlayAt(index) },
-                            onLongClick = { onOpenActions(song) }
+                            onClick = { onRowClick(index) },
+                            onLongClick = { onRowLongClick(index) }
                         )
                         .padding(vertical = 8.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (selecting) {
+                        Box(modifier = Modifier.width(30.dp), contentAlignment = Alignment.Center) {
+                            SelectionCheckbox(checked = isSelected)
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = song.name,
@@ -392,66 +584,75 @@ private fun ColumnScope.SongsTab(
                         )
                     }
 
-                    IconButton(
-                        onClick = { onToggleLike(song) },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Favorite,
-                            contentDescription = "取消收藏",
-                            tint = Color(0xFFFF5252),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { onPlayAt(index) },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(AuroraTheme.colors.cardBackground)
-                                .border(0.5.dp, AuroraTheme.colors.borderGlass, CircleShape),
-                            contentAlignment = Alignment.Center
+                    // 批量态下三个图标让位给勾选，避免误触打断勾选。
+                    if (!selecting) {
+                        IconButton(
+                            onClick = { onToggleLike(song) },
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = AppIcons.PlayArrow,
-                                contentDescription = "播放",
-                                tint = AuroraTheme.colors.textPrimary,
-                                modifier = Modifier.size(18.dp)
+                                imageVector = AppIcons.Favorite,
+                                contentDescription = "取消收藏",
+                                tint = Color(0xFFFF5252),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    }
 
-                    IconButton(
-                        onClick = { onOpenActions(song) },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.MoreVert,
-                            contentDescription = "更多操作",
-                            tint = AuroraTheme.colors.textTertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        IconButton(
+                            onClick = { onPlayAt(index) },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(AuroraTheme.colors.cardBackground)
+                                    .border(0.5.dp, AuroraTheme.colors.borderGlass, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.PlayArrow,
+                                    contentDescription = "播放",
+                                    tint = AuroraTheme.colors.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onOpenActions(song) },
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.MoreVert,
+                                contentDescription = "更多操作",
+                                tint = AuroraTheme.colors.textTertiary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
         item(contentType = "bottom_spacer") {
-            Spacer(modifier = Modifier.height(72.dp))
+            // 批量态底部浮着动作条，留够空间让最后一行也能被勾到。
+            Spacer(modifier = Modifier.height(if (selecting) 96.dp else 72.dp))
         }
     }
 }
 
-/** 收藏歌单分类：两列网格，点击回源打开原歌单。 */
+/** 收藏歌单分类：两列网格，点击回源打开原歌单，长按进入批量。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ColumnScope.PlaylistsTab(
     playlists: List<FavoritePlaylist>,
-    onOpenPlaylist: (FavoritePlaylist) -> Unit
+    selection: ListSelection,
+    onCardClick: (Int, FavoritePlaylist) -> Unit,
+    onCardLongClick: (Int) -> Unit,
+    onEnterSelection: () -> Unit
 ) {
+    val selecting = selection.isActive
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -459,20 +660,50 @@ private fun ColumnScope.PlaylistsTab(
         if (playlists.isEmpty()) {
             item(contentType = "empty_playlists") { EmptyFavoritePlaylistCard() }
         } else {
+            item(contentType = "playlists_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "收藏歌单 (${playlists.size})",
+                        color = AuroraTheme.colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    if (!selecting) {
+                        Text(
+                            text = "批量",
+                            color = AuroraTheme.colors.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onEnterSelection)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
             // 两列成对渲染：LazyColumn 每行一个 item，避免在 item 内再嵌一层 LazyVerticalGrid。
-            items(
+            itemsIndexed(
                 items = playlists.chunked(2),
-                key = { row -> row.first().key },
-                contentType = { "playlist_row" }
-            ) { row ->
+                key = { _, row -> row.first().key },
+                contentType = { _, _ -> "playlist_row" }
+            ) { rowIndex, row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    row.forEach { playlist ->
+                    row.forEachIndexed { column, playlist ->
+                        val index = rowIndex * 2 + column
                         FavoritePlaylistCard(
                             playlist = playlist,
-                            onClick = { onOpenPlaylist(playlist) },
+                            onClick = { onCardClick(index, playlist) },
+                            onLongClick = { onCardLongClick(index) },
+                            isSelecting = selecting,
+                            isSelected = selection.contains(index),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -485,7 +716,7 @@ private fun ColumnScope.PlaylistsTab(
         }
 
         item(contentType = "bottom_spacer") {
-            Spacer(modifier = Modifier.height(72.dp))
+            Spacer(modifier = Modifier.height(if (selecting) 96.dp else 72.dp))
         }
     }
 }

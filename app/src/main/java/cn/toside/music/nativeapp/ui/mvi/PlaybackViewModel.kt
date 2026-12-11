@@ -21,6 +21,7 @@ import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.DownloadTask
+import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -257,6 +258,8 @@ class PlaybackViewModel @JvmOverloads constructor(
             is PlaybackIntent.ToggleLike -> toggleLike(intent.songId)
             is PlaybackIntent.ToggleFavoriteSong -> settingsRepository.toggleFavorite(intent.song)
             is PlaybackIntent.ToggleFavoritePlaylist -> toggleFavoritePlaylist(intent.playlist)
+            is PlaybackIntent.RemoveFavoriteSongs -> removeFavoriteSongs(intent.songs)
+            is PlaybackIntent.RemoveFavoritePlaylists -> removeFavoritePlaylists(intent.playlists)
             is PlaybackIntent.SetFullPlayerOpen -> _uiState.update { it.copy(isFullPlayerOpen = intent.open) }
             is PlaybackIntent.SetQueueSheetOpen -> _uiState.update { it.copy(isQueueSheetOpen = intent.open) }
             is PlaybackIntent.SwitchSource -> _uiState.update { it.copy(selectedSource = intent.source) }
@@ -434,8 +437,28 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
-    fun onPlaybackTick(currentMs: Long, durationMs: Long = _uiState.value.durationMs) {
-        val activeIdx = LyricSyncEngine.findActiveLyricIndex(_uiState.value.lyrics, currentMs)
+    /**
+     * 批量取消收藏曲目。一次写盘，而不是逐首调用 [SettingsRepository.toggleFavorite]：
+     * 逐首写会让每首歌都重写一遍完整 JSON，选 50 首就是 50 次全量序列化。
+     */
+    private fun removeFavoriteSongs(songs: List<SongItem>) {
+        if (songs.isEmpty()) return
+        settingsRepository.removeLikedSongs(songs)
+        viewModelScope.launch {
+            _uiEffect.emit(PlaybackEffect.ShowToast("已取消收藏 ${songs.size} 首歌曲"))
+        }
+    }
+
+    /** 批量取消收藏歌单。只动收藏歌单列表，不影响这些歌单里的单曲收藏状态。 */
+    private fun removeFavoritePlaylists(playlists: List<FavoritePlaylist>) {
+        if (playlists.isEmpty()) return
+        settingsRepository.removeFavoritePlaylists(playlists)
+        viewModelScope.launch {
+            _uiEffect.emit(PlaybackEffect.ShowToast("已取消收藏 ${playlists.size} 张歌单"))
+        }
+    }
+
+    fun onPlaybackTick(currentMs: Long, durationMs: Long = _uiState.value.durationMs) {        val activeIdx = LyricSyncEngine.findActiveLyricIndex(_uiState.value.lyrics, currentMs)
         val lineProg = LyricSyncEngine.calculateLineProgress(_uiState.value.lyrics, activeIdx, currentMs)
         _uiState.update {
             it.copy(
