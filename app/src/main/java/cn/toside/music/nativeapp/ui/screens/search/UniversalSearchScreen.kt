@@ -108,7 +108,7 @@ fun UniversalSearchScreen(
         // 单曲 / 歌单分类切换
         SearchCategoryTabs(
             selected = uiState.searchCategory,
-            onSelect = { playbackViewModel.onIntent(PlaybackIntent.SwitchSearchCategory(it)) }
+            onSelect = { playbackViewModel.onIntent(PlaybackIntent.SwitchSearchCategory(it, query)) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))

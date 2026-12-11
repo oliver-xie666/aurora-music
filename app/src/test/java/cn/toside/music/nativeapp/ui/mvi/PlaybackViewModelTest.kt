@@ -10,6 +10,7 @@ import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
 import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import com.google.common.truth.Truth.assertThat
@@ -232,5 +233,36 @@ class PlaybackViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
         assertThat(viewModel.uiState.value.searchResults).isEmpty()
         assertThat(viewModel.uiState.value.isSearching).isFalse()
+    }
+
+    /**
+     * 输入框有新词但未回车时切分类，请求词必须取输入框当前值，而不是上一次已提交的关键词。
+     * 对应 Issue #IL1ZB0。
+     */
+    @Test
+    fun switchSearchCategoryUsesCurrentInputKeyword() = runTest(testDispatcher) {
+        val sourceRepository = mockk<SourceRepository>()
+        every { sourceRepository.currentPackageInfo } returns MutableStateFlow<SourcePackageInfo?>(null)
+        every { sourceRepository.installedSources } returns MutableStateFlow(emptyList())
+        every { sourceRepository.activeSourceId } returns MutableStateFlow<String?>(null)
+        coEvery { sourceRepository.fetchAllPlatformPlaylists(any()) } returns emptyList()
+        coEvery { sourceRepository.searchMusicResult(any(), any()) } returns Result.success(emptyList())
+        coEvery { sourceRepository.searchPlaylistResult(any(), any()) } returns Result.success(emptyList())
+        viewModel = PlaybackViewModel(
+            queueManager = PlaybackQueueManager(),
+            sourceRepository = sourceRepository,
+            settingsRepository = SettingsRepository()
+        )
+
+        viewModel.onIntent(PlaybackIntent.PerformSearch("晴天"))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onIntent(PlaybackIntent.SwitchSearchCategory(SearchCategory.PLAYLIST, "夜曲"))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { sourceRepository.searchPlaylistResult("夜曲", any()) }
+        coVerify(exactly = 0) { sourceRepository.searchPlaylistResult("晴天", any()) }
+        assertThat(viewModel.uiState.value.searchQuery).isEqualTo("夜曲")
+        assertThat(viewModel.uiState.value.searchCategory).isEqualTo(SearchCategory.PLAYLIST)
     }
 }
