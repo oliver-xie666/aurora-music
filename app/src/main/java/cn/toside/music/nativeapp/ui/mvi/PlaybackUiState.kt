@@ -69,6 +69,8 @@ data class PlaybackUiState(
     // 下载
     val downloadsUnlocked: Boolean = false,
     val downloadTasks: List<DownloadTask> = emptyList(),
+    /** 下载记录还在从磁盘恢复；下载页此时应显示载入中，而不是「还没有下载」。 */
+    val downloadRestoring: Boolean = false,
     val downloadFilter: DownloadFilter = DownloadFilter.ALL,
     val isDownloadManagerOpen: Boolean = false,
     /** 同时下载数量上限，来自设置。 */

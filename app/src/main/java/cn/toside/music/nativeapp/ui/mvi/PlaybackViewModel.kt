@@ -142,6 +142,14 @@ class PlaybackViewModel @JvmOverloads constructor(
                 syncDownloadService(tasks)
             }
         }
+        // 恢复在后台线程跑，首帧读到的往往是空表；把「还在载入」如实告诉界面，
+        // 否则下载页会先闪一次空态再跳出上百条记录。
+        _uiState.update { it.copy(downloadRestoring = !downloadRepository.loaded.value) }
+        viewModelScope.launch {
+            downloadRepository.loaded.collect { loaded ->
+                _uiState.update { it.copy(downloadRestoring = !loaded) }
+            }
+        }
     }
 
     private fun qualityString(): String = when (settingsRepository.settings.value.preferredQuality) {
