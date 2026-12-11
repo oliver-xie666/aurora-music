@@ -1,7 +1,6 @@
 package cn.toside.music.nativeapp.ui.screens.search
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,14 +26,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+
+/** 封面边长。取图与布局共用一份，避免改了卡片尺寸却仍按旧尺寸请求。 */
+private val CoverSize = 64.dp
 
 /**
  * 搜索页歌单卡片：左封面 + 右信息（标题 / 曲目数 / 播放量 / 创建者 / 平台徽标）。
@@ -46,13 +48,10 @@ fun PlaylistSearchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl) {
-        value = if (playlist.coverUrl.isBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                java.net.URL(playlist.coverUrl.replace("{size}", "400")).openStream()
-                    .use(BitmapFactory::decodeStream)
-            }.getOrNull()
-        }
+    // 封面统一走 CoverLoader：8s 超时、LRU 缓存、按目标尺寸降采样，滚动回收后不会重新下载。
+    val coverSizePx = with(LocalDensity.current) { CoverSize.roundToPx() }
+    val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl, coverSizePx) {
+        value = CoverLoader.load(url = playlist.coverUrl, sizePx = coverSizePx)
     }
 
     Row(
@@ -65,7 +64,7 @@ fun PlaylistSearchCard(
     ) {
         Box(
             modifier = Modifier
-                .size(64.dp)
+                .size(CoverSize)
                 .clip(RoundedCornerShape(10.dp))
                 .background(AuroraTheme.colors.cardBackground)
                 .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(10.dp))
