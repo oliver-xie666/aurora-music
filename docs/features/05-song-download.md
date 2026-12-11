@@ -6,6 +6,8 @@
 > **最后验证**：2026-12-02，小米 23116PN5BC / Android 16（入队去重、并发、暂停续传、换源重试、落盘 Music/Aurora、通知进度、删除清理、冷启动恢复）。**2026-12-04 未在本轮设备复测**：应用数据被清空后无下载记录可验
 > **2026-12-11 补充复测**，OPPO PKJ110 / Android 16（API 36），队列 1134 条（暂停 373 + 失败 684）：点「全部继续」1057 条任务同步恢复，界面 2 s 内可交互、无 ANR、无 `ForegroundServiceDidNotStartInTimeException`；前台服务 `isForeground=true foregroundId=2027`，`createdFromFg=true`，一次批量操作只产生一次 `Background started FGS`；「全部暂停」后服务自行退出、进程存活；队列已异步落盘（`aurora_download_prefs.xml` 09:10 更新）。回归用例 `DownloadRepositoryPersistTest`、`DownloadServicePolicyTest`
 
+> **2026-12-11 二次复测（异步恢复）**，OPPO PKJ110 / Android 16（API 36），队列 1134 条 / prefs 1.24 MB：冷启动 `am start -W` 的 `TotalTime=594 ms`，本进程无 `Choreographer: Skipped frames` 告警；队列 1134 条完整恢复（已完成 103 + 暂停 980 + 失败 51），与升级前一致；恢复后「全部继续」→「全部暂停」整轮正常（服务 `isForeground=true`，暂停后服务自行退出、进程存活、无 FATAL/ANR）；长按删除一条失败任务，列表 1134→1133、磁盘同步减为 1133。回归用例 `DownloadRepositoryRestoreTest`（构造线程不解析、恢复前不落盘、恢复期间入队不丢、`loaded` 翻转时机）
+
 ## 1. 一句话说明
 
 用户可以把在线歌曲下载成本地音频文件，存进系统音乐库，并在下载管理页查看进度、暂停、重试和删除。

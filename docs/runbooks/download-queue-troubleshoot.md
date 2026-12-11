@@ -96,6 +96,28 @@ adb -s <serial> shell logcat -d | grep -E "Bringing down service while still wai
 
 **排查提示**：这类「服务超时」错误几乎总是别的主线程阻塞的后果。只看异常本身会误判成服务实现问题。
 
+## 4.6 冷启动首帧迟滞 / 下载页先闪「还没有下载」
+
+**现象**：应用启动后首帧明显迟滞，历史队列越大越明显；下载管理页偶发先显示「还没有下载的歌曲」，
+随即跳出上百条记录。
+
+**根因（2026-12-11 之前）**：`DownloadRepository.init` 里直接 `_tasks.value = restoreTasks()`，
+而本类由 `PlaybackViewModel.init` 在**主线程** `new` 出来。2268 条 / 1.28 MB 队列的 `JSONArray`
+解析全部压在启动首帧上。
+
+**修复**（`refactor/v1.0.0-async-restore-download-queue`）：
+
+1. 恢复改到 `workerDispatcher`（IO）执行，构造函数只登记一个协程。
+2. 恢复完成前 `persist()` 一律延后、恢复后补写一次——否则「启动瞬间点下载」会拿只含一条任务的内存
+   队列把 1.28 MB 历史队列覆盖成空表，那是真丢数据。
+3. 恢复结果与内存队列**合并**而非赋值：恢复期间新入队的任务代表更新的意图，优先保留。
+4. 新增 `loaded` 信号，界面据此区分「载入中」与「确实一条都没有」。
+
+**排查提示**：先看 `adb shell am start -W` 的 `TotalTime`；再看 `Choreographer: Skipped N frames`
+是否属于**本进程**——多应用共存时很容易抓到别的进程（例如企业微信）的告警，误判成本应用卡顿。
+
+回归用例：`DownloadRepositoryRestoreTest`（构造线程不解析、恢复前不落盘、恢复期间入队不丢、`loaded` 翻转时机）。
+
 ## 5. 排障时容易踩的两个方法学坑
 
 1. **Gradle 会骗人**：同样的 `--tests` 过滤条件 + 输入未变，第二次起直接 UP-TO-DATE 跳过执行。
