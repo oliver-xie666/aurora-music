@@ -1866,15 +1866,37 @@ class SourceRepository(
         return parsed
     }
 
+    /** 解析平台响应；不是合法 JSON 时立刻失败，避免被当成「没有搜到歌曲」。 */
+    private fun searchJson(json: String, source: SourceType): JSONObject =
+        try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            throw IllegalStateException("搜索解析失败（${source.displayName}）：响应不是合法 JSON", e)
+        }
+
+    /** 结构不认识或平台返回错误码：抛给上层转成「搜索失败」，不伪装成空搜索结果。 */
+    private fun malformedSearch(source: SourceType, reason: String): Nothing =
+        throw IllegalStateException("搜索解析失败（${source.displayName}）：$reason")
+
+    /**
+     * 解析单曲搜索响应。
+     *
+     * 契约与 [parsePlaylistSearchResponse] 一致：**非法 JSON、缺少容器、平台错误码都要抛
+     * [IllegalStateException]**，只有「结构正确、平台确实没有命中」才返回空列表。
+     * 两者若混为一谈，平台改版、限流或 WAF 拦截都会显示成「未检索到相关曲目」，
+     * 用户和开发者都无法区分「关键词无命中」与「接口已失效」。
+     */
     internal fun parseSearchResponse(json: String, source: SourceType): List<SongItem> {
         val results = mutableListOf<SongItem>()
         try {
             when (source) {
                 SourceType.WY -> {
-                    val resultObj = JSONObject(json).optJSONObject("result") ?: return emptyList()
-                    val songsArr = resultObj.optJSONArray("songs") ?: return emptyList()
+                    val resultObj = searchJson(json, source).optJSONObject("result")
+                        ?: malformedSearch(source, "缺少 result")
+                    val songsArr = resultObj.optJSONArray("songs")
+                        ?: malformedSearch(source, "缺少 result.songs")
                     for (i in 0 until songsArr.length()) {
-                        val s = songsArr.getJSONObject(i)
+                        val s = songsArr.optJSONObject(i) ?: continue
                         val id = s.optString("id")
                         val name = s.optString("name")
                         val singer = decodeDisplayText(firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar")))
@@ -1900,9 +1922,10 @@ class SourceRepository(
                 }
                 SourceType.KW -> {
                     val cleaned = if (json.startsWith("{")) json else json.substringAfter("='").substringBefore("';")
-                    val abslist = JSONObject(cleaned).optJSONArray("abslist") ?: return emptyList()
+                    val abslist = searchJson(cleaned, source).optJSONArray("abslist")
+                        ?: malformedSearch(source, "缺少 abslist")
                     for (i in 0 until abslist.length()) {
-                        val item = abslist.getJSONObject(i)
+                        val item = abslist.optJSONObject(i) ?: continue
                         val id = item.optString("DC_TARGETID", item.optString("MUSICRID", "").replace("MUSIC_", ""))
                         val name = item.optString("SONGNAME", "未知曲目").replace("&nbsp;", " ")
                         val singer = decodeDisplayText(item.optString("ARTIST", "未知歌手"))
@@ -1925,12 +1948,14 @@ class SourceRepository(
                     }
                 }
                 SourceType.KG -> {
-                    val obj = JSONObject(json)
-                    if (obj.optInt("error_code", -1) != 0) return emptyList()
-                    val list = obj.optJSONObject("data")?.optJSONArray("lists") ?: return emptyList()
+                    val obj = searchJson(json, source)
+                    val errorCode = obj.optInt("error_code", -1)
+                    if (errorCode != 0) malformedSearch(source, "error_code=$errorCode")
+                    val list = obj.optJSONObject("data")?.optJSONArray("lists")
+                        ?: malformedSearch(source, "缺少 data.lists")
                     val seen = HashSet<String>()
                     for (i in 0 until list.length()) {
-                        val item = list.getJSONObject(i)
+                        val item = list.optJSONObject(i) ?: continue
                         val id = item.optString("Audioid")
                         if (id.isBlank() || !seen.add(id)) continue
                         val suffix = item.optString("Suffix")
@@ -1954,13 +1979,17 @@ class SourceRepository(
                     }
                 }
                 SourceType.TX -> {
-                    val obj = JSONObject(json)
-                    if (obj.optInt("code", -1) != 0) return emptyList()
-                    val service = obj.optJSONObject("music.search.SearchCgiService") ?: obj.optJSONObject("req") ?: return emptyList()
-                    if (service.optInt("code", -1) != 0) return emptyList()
-                    val list = service.optJSONObject("data")?.optJSONObject("body")?.optJSONObject("song")?.optJSONArray("list") ?: return emptyList()
+                    val obj = searchJson(json, source)
+                    val code = obj.optInt("code", -1)
+                    if (code != 0) malformedSearch(source, "code=$code")
+                    val service = obj.optJSONObject("music.search.SearchCgiService") ?: obj.optJSONObject("req")
+                        ?: malformedSearch(source, "缺少 music.search.SearchCgiService")
+                    val serviceCode = service.optInt("code", -1)
+                    if (serviceCode != 0) malformedSearch(source, "service.code=$serviceCode")
+                    val list = service.optJSONObject("data")?.optJSONObject("body")?.optJSONObject("song")?.optJSONArray("list")
+                        ?: malformedSearch(source, "缺少 data.body.song.list")
                     for (i in 0 until list.length()) {
-                        val item = list.getJSONObject(i)
+                        val item = list.optJSONObject(i) ?: continue
                         val id = item.optString("id", item.optString("mid"))
                         val name = item.optString("title")
                         val singer = decodeDisplayText(firstArrayName(item.optJSONArray("singer")))
@@ -1976,9 +2005,11 @@ class SourceRepository(
                     }
                 }
                 SourceType.MG -> {
-                    val obj = JSONObject(json)
-                    if (obj.optString("code") != "000000") return emptyList()
-                    val groups = obj.optJSONObject("songResultData")?.optJSONArray("resultList") ?: return emptyList()
+                    val obj = searchJson(json, source)
+                    val code = obj.optString("code")
+                    if (code != "000000") malformedSearch(source, "code=$code")
+                    val groups = obj.optJSONObject("songResultData")?.optJSONArray("resultList")
+                        ?: malformedSearch(source, "缺少 songResultData.resultList")
                     val seen = HashSet<String>()
                     for (i in 0 until groups.length()) {
                         val group = groups.optJSONArray(i) ?: continue
@@ -2002,8 +2033,11 @@ class SourceRepository(
                 }
                 SourceType.CUSTOM -> Unit
             }
-        } catch (e: Throwable) {
-            Log.e("SourceRepository", "Failed to parse search response", e)
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (e: Exception) {
+            // 兜底：条目字段异常同样视为「解析失败」，不再静默返回已收集的部分结果。
+            malformedSearch(source, e.message ?: e::class.simpleName.orEmpty())
         }
         return results
     }
