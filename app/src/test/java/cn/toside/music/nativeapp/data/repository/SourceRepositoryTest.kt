@@ -285,9 +285,15 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun malformedSearchResponseReturnsNoResults() {
-        assertThat(repository.parseSearchResponse("not json", SourceType.KW)).isEmpty()
-        assertThat(repository.parseSearchResponse("{}", SourceType.WY)).isEmpty()
+    fun malformedSearchResponseThrowsInsteadOfReturningEmpty() {
+        // 契约变更（#IL1Z89）：非法 JSON 与缺容器不再伪装成空结果，改为抛解析失败。
+        assertFailsWithSearchError("not json", SourceType.KW)
+        assertFailsWithSearchError("{}", SourceType.WY)
+    }
+
+    private fun assertFailsWithSearchError(json: String, source: SourceType) {
+        val thrown = runCatching { repository.parseSearchResponse(json, source) }
+        assertThat(thrown.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
     }
 
     @Test
