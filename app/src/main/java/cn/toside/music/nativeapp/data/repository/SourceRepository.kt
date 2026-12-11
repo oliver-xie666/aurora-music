@@ -768,16 +768,13 @@ class SourceRepository(
         if (query.isBlank()) return@withContext Result.success(emptyList())
         val request = buildSearchRequest(query, source)
             ?: return@withContext Result.failure(IllegalArgumentException("暂不支持 ${source.displayName} 搜索"))
-        try {
+        guardSearchResult("Search", query) {
             val songs = httpClient.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "搜索请求失败：HTTP ${response.code}" }
                 val json = response.body?.string() ?: error("搜索响应为空")
                 parseSearchResponse(json, source)
             }
             Result.success(songs)
-        } catch (e: Exception) {
-            Log.e("SourceRepository", "Search failed for query: $query", e)
-            Result.failure(e)
         }
     }
 
@@ -792,16 +789,13 @@ class SourceRepository(
         if (query.isBlank()) return@withContext Result.success(emptyList())
         val request = buildPlaylistSearchRequest(query, source)
             ?: return@withContext Result.failure(IllegalArgumentException("暂不支持 ${source.displayName} 歌单搜索"))
-        try {
+        guardSearchResult("Playlist search", query) {
             val playlists = httpClient.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "歌单搜索失败：HTTP ${response.code}" }
                 val json = response.body?.string() ?: error("歌单搜索响应为空")
                 parsePlaylistSearchResponse(json, source)
             }
             Result.success(playlists)
-        } catch (e: Exception) {
-            Log.e("SourceRepository", "Playlist search failed: $query", e)
-            Result.failure(e)
         }
     }
 
@@ -2367,4 +2361,23 @@ internal object AuroraCrypto {
 
     private fun md5(text: String): String =
         ByteString.of(*MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))).hex()
+}
+
+/**
+ * 搜索请求的异常收敛：普通异常折叠成 [Result.failure]，协程取消原样抛出。
+ *
+ * 用单个 `catch (e: Exception)` 包住整个请求会把 [CancellationException] 一起吞掉，
+ * 请求被新请求作废或 ViewModel 销毁后协程无法立即退出，结构化并发失效（Issue #IL1ZB6）。
+ */
+internal inline fun <T> guardSearchResult(
+    label: String,
+    query: String,
+    block: () -> Result<T>
+): Result<T> = try {
+    block()
+} catch (cancel: kotlinx.coroutines.CancellationException) {
+    throw cancel
+} catch (e: Exception) {
+    Log.e("SourceRepository", "$label failed: $query", e)
+    Result.failure(e)
 }
