@@ -263,7 +263,7 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             is PlaybackIntent.PerformSearch -> performSearch(intent.query)
             is PlaybackIntent.PerformPlaylistSearch -> performPlaylistSearch(intent.query)
-            is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category)
+            is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category, intent.query)
             is PlaybackIntent.ImportSourceUrl -> importSourceUrl(intent.url, intent.onSuccess)
             is PlaybackIntent.ImportLocalScript -> importLocalScript(intent.script, intent.onSuccess)
             is PlaybackIntent.ActivateSource -> activateSource(intent.id)
@@ -549,10 +549,11 @@ class PlaybackViewModel @JvmOverloads constructor(
     }
 
     /** 切换搜索分类；已有查询词时按新分类立即重发，与切平台 tab 的口径一致。 */
-    private fun switchSearchCategory(category: SearchCategory) {
+    private fun switchSearchCategory(category: SearchCategory, inputQuery: String? = null) {
         if (_uiState.value.searchCategory == category) return
         _uiState.update { it.copy(searchCategory = category) }
-        val query = _uiState.value.searchQuery
+        // 优先用输入框当前值：用户可能改了词但没回车，此时旧 searchQuery 已与界面不一致。
+        val query = inputQuery?.takeIf { it.isNotBlank() } ?: _uiState.value.searchQuery
         if (query.isNotBlank()) {
             if (category == SearchCategory.PLAYLIST) performPlaylistSearch(query) else performSearch(query)
         }

@@ -40,7 +40,11 @@ sealed interface PlaybackIntent {
     data object RefreshLeaderboard : PlaybackIntent
     data class PerformSearch(val query: String) : PlaybackIntent
     data class PerformPlaylistSearch(val query: String) : PlaybackIntent
-    data class SwitchSearchCategory(val category: SearchCategory) : PlaybackIntent
+    data class SwitchSearchCategory(
+        val category: SearchCategory,
+        /** 输入框当前值；为 null 时退回上次已提交的关键词。 */
+        val query: String? = null
+    ) : PlaybackIntent
     data class ImportSourceUrl(val url: String, val onSuccess: () -> Unit = {}) : PlaybackIntent
     data class ImportLocalScript(val script: String, val onSuccess: () -> Unit = {}) : PlaybackIntent
     data object ClearSource : PlaybackIntent
