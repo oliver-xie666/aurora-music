@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -54,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import java.io.File
 import cn.toside.music.nativeapp.AuroraApplication
 import cn.toside.music.nativeapp.data.image.CoverLoader
+import cn.toside.music.nativeapp.domain.download.DownloadBatchPolicy
 import cn.toside.music.nativeapp.domain.download.DownloadQualityPolicy
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
@@ -96,20 +100,51 @@ fun DownloadManagerScreen(
     var clearCompletedOpen by remember { mutableStateOf(false) }
     // 失败项改音质重试的目标；为 null 时不展示面板。
     var qualityRetry by remember { mutableStateOf<DownloadTask?>(null) }
+    // 批量操作：进入后每行前面出现勾选圈，底部动作条承接「下载 / 删除 / 取消」。
+    var batchMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    // 批量删除会连文件一起删，和单条删除一样要先确认。
+    var batchRemoveOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    BackHandler { playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false)) }
+    val selectedTasks = remember(tasks, selectedIds) { tasks.filter { it.id in selectedIds } }
+    val allFilteredSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds }
+    // 退出批量时顺手清空选择，避免下次进来还带着上一轮勾选。
+    fun exitBatch() {
+        batchMode = false
+        selectedIds = emptySet()
+    }
+
+    BackHandler {
+        if (batchMode) exitBatch()
+        else playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false))
+    }
 
     Box(modifier.fillMaxSize().background(AuroraTheme.colors.bgBase)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             DownloadTopBar(
                 hasActive = hasActive,
                 hasResumable = hasResumable,
-                onBack = { playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false)) },
+                hasTasks = tasks.isNotEmpty(),
+                batchMode = batchMode,
+                selectedCount = selectedTasks.size,
+                allSelected = allFilteredSelected,
+                onBack = {
+                    if (batchMode) exitBatch()
+                    else playbackViewModel.onIntent(PlaybackIntent.SetDownloadManagerOpen(false))
+                },
                 onToggleAll = {
                     playbackViewModel.onIntent(
                         if (hasActive) PlaybackIntent.PauseAllDownloads else PlaybackIntent.ResumeAllDownloads
                     )
+                },
+                onBatchToggle = { if (batchMode) exitBatch() else batchMode = true },
+                onToggleSelectAll = {
+                    selectedIds = if (allFilteredSelected) {
+                        emptySet()
+                    } else {
+                        filtered.map { it.id }.toSet()
+                    }
                 }
             )
             LazyColumn(
@@ -136,6 +171,11 @@ fun DownloadManagerScreen(
                     items(items = filtered, key = { it.id }, contentType = { "download_row" }) { task ->
                         DownloadRow(
                             task = task,
+                            selectionMode = batchMode,
+                            selected = task.id in selectedIds,
+                            onToggleSelected = { id ->
+                                selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+                            },
                             onIntent = playbackViewModel::onIntent,
                             onRemoveRequest = { pendingRemove = it },
                             onQualityRetry = { qualityRetry = it },
@@ -159,6 +199,21 @@ fun DownloadManagerScreen(
                 onConfirm = {
                     playbackViewModel.onIntent(PlaybackIntent.ClearCompletedDownloads)
                     clearCompletedOpen = false
+                }
+            )
+        }
+
+        if (batchRemoveOpen) {
+            BatchRemoveDialog(
+                count = selectedTasks.size,
+                completedCount = selectedTasks.count { it.status == DownloadStatus.COMPLETED },
+                onDismiss = { batchRemoveOpen = false },
+                onConfirm = {
+                    selectedTasks.forEach {
+                        playbackViewModel.onIntent(PlaybackIntent.RemoveDownload(it.id))
+                    }
+                    batchRemoveOpen = false
+                    exitBatch()
                 }
             )
         }
@@ -198,7 +253,26 @@ fun DownloadManagerScreen(
             )
         }
 
-        if (state.currentSong != null) {
+        // 批量模式下底栏让位给动作条：同一处放两块可点区域容易误触。
+        if (batchMode) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                BatchActionBar(
+                    selectedCount = selectedTasks.size,
+                    startableCount = DownloadBatchPolicy.startable(selectedTasks).size,
+                    onDownload = {
+                        DownloadBatchPolicy.startable(selectedTasks).forEach {
+                            playbackViewModel.onIntent(PlaybackIntent.RetryDownload(it.id))
+                        }
+                        exitBatch()
+                    },
+                    onDelete = { batchRemoveOpen = true },
+                    onCancel = { exitBatch() }
+                )
+            }
+        } else if (state.currentSong != null) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -418,8 +492,14 @@ private fun PathFallbackDialog(path: String, onCopy: () -> Unit, onDismiss: () -
 private fun DownloadTopBar(
     hasActive: Boolean,
     hasResumable: Boolean,
+    hasTasks: Boolean,
+    batchMode: Boolean,
+    selectedCount: Int,
+    allSelected: Boolean,
     onBack: () -> Unit,
-    onToggleAll: () -> Unit
+    onToggleAll: () -> Unit,
+    onBatchToggle: () -> Unit,
+    onToggleSelectAll: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
@@ -427,27 +507,51 @@ private fun DownloadTopBar(
     ) {
         IconButton(onClick = onBack) {
             Icon(
-                AppIcons.ArrowBack,
-                contentDescription = "返回",
+                if (batchMode) AppIcons.Close else AppIcons.ArrowBack,
+                contentDescription = if (batchMode) "退出批量操作" else "返回",
                 tint = AuroraTheme.colors.textPrimary,
                 modifier = Modifier.size(20.dp)
             )
         }
         Text(
-            "下载管理",
+            if (batchMode) "已选择 $selectedCount 项" else "下载管理",
             color = AuroraTheme.colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f)
         )
-        // 没有可操作的任务时不显示批量按钮，避免点了没反应。
-        if (hasActive || hasResumable) {
+        if (batchMode) {
+            // 全选/全不选只作用于当前筛选下的可见项，避免「全选」把隐藏任务也勾上。
             Text(
-                if (hasActive) "全部暂停" else "全部继续",
+                if (allSelected) "全不选" else "全选",
                 color = AuroraTheme.colors.accentPrimary,
                 fontSize = 12.sp,
-                modifier = Modifier.clickable(onClick = onToggleAll).padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier
+                    .clickable(onClick = onToggleSelectAll)
+                    .semantics { contentDescription = if (allSelected) "全不选" else "全选" }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             )
+        } else {
+            // 没有可操作的任务时不显示批量按钮，避免点了没反应。
+            if (hasActive || hasResumable) {
+                Text(
+                    if (hasActive) "全部暂停" else "全部继续",
+                    color = AuroraTheme.colors.accentPrimary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.clickable(onClick = onToggleAll).padding(horizontal = 8.dp, vertical = 8.dp)
+                )
+            }
+            if (hasTasks) {
+                Text(
+                    "批量",
+                    color = AuroraTheme.colors.accentPrimary,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clickable(onClick = onBatchToggle)
+                        .semantics { contentDescription = "批量操作" }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
         }
     }
 }
@@ -605,6 +709,9 @@ private fun ClearCompletedDialog(count: Int, onDismiss: () -> Unit, onConfirm: (
 @Composable
 private fun DownloadRow(
     task: DownloadTask,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onToggleSelected: (String) -> Unit,
     onIntent: (PlaybackIntent) -> Unit,
     onRemoveRequest: (DownloadTask) -> Unit,
     onQualityRetry: (DownloadTask) -> Unit,
@@ -617,14 +724,21 @@ private fun DownloadRow(
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth()
-                // 完成态单击即播本地文件；其它状态单击不做事，避免误触。
+                // 批量模式下整行就是勾选开关；单击播放在这里必须让位，否则一碰就切歌。
                 .combinedClickable(
-                    onClick = { if (playable) onIntent(PlaybackIntent.PlayLocalDownload(task.id)) },
-                    onLongClick = { menuOpen = true }
+                    onClick = {
+                        if (selectionMode) onToggleSelected(task.id)
+                        else if (playable) onIntent(PlaybackIntent.PlayLocalDownload(task.id))
+                    },
+                    onLongClick = { if (!selectionMode) menuOpen = true }
                 )
-                .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = if (selectionMode) 12.dp else 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (selectionMode) {
+                SelectionMark(selected = selected)
+                Spacer(Modifier.width(8.dp))
+            }
             DownloadCover(task)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -662,8 +776,9 @@ private fun DownloadRow(
                     )
                 }
             }
-            StatusAction(task, onIntent)
-            Box {
+            if (!selectionMode) {
+                StatusAction(task, onIntent)
+                Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
                     Icon(
                         AppIcons.MoreVert,
@@ -708,9 +823,158 @@ private fun DownloadRow(
                         onRemoveRequest(task)
                     }
                 }
+                }
             }
         }
     }
+}
+
+/** 批量模式下的勾选圈：视觉 22dp，整行都是点击区，无需再单独放大命中区。 */
+@Composable
+private fun SelectionMark(selected: Boolean) {
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(
+                if (selected) AuroraTheme.colors.accentPrimary
+                else AuroraTheme.colors.cardBackground
+            )
+            .border(
+                1.dp,
+                if (selected) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.borderGlass,
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            Icon(
+                AppIcons.Check,
+                contentDescription = null,
+                tint = Color.Black,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 批量动作条。
+ *
+ * 「下载」只对暂停/失败项生效，所以可用数量单独提示；没有可下载项时直接置灰，
+ * 而不是点了没反应。
+ */
+@Composable
+private fun BatchActionBar(
+    selectedCount: Int,
+    startableCount: Int,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(AuroraTheme.colors.cardBackground)
+            .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(18.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        BatchAction(
+            modifier = Modifier.weight(1f),
+            label = if (startableCount > 0) "下载 $startableCount" else "下载",
+            enabled = startableCount > 0,
+            color = AuroraTheme.colors.accentPrimary,
+            description = "下载所选项",
+            onClick = onDownload
+        )
+        BatchAction(
+            modifier = Modifier.weight(1f),
+            label = if (selectedCount > 0) "删除 $selectedCount" else "删除",
+            enabled = selectedCount > 0,
+            color = Color(0xFFFF8A80),
+            description = "删除所选项",
+            onClick = onDelete
+        )
+        BatchAction(
+            modifier = Modifier.weight(1f),
+            label = "取消",
+            enabled = true,
+            color = AuroraTheme.colors.textSecondary,
+            description = "退出批量操作",
+            onClick = onCancel
+        )
+    }
+}
+
+@Composable
+private fun BatchAction(
+    modifier: Modifier,
+    label: String,
+    enabled: Boolean,
+    color: Color,
+    description: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = if (enabled) color else AuroraTheme.colors.textTertiary.copy(alpha = 0.5f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+/** 批量删除确认：说清楚会连文件一起删掉的数量。 */
+@Composable
+private fun BatchRemoveDialog(
+    count: Int,
+    completedCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = AuroraTheme.colors.cardBackground,
+        title = {
+            Text(
+                "删除 $count 项下载",
+                color = AuroraTheme.colors.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(
+                if (completedCount > 0) {
+                    "其中 $completedCount 项已完成，会一并删除设备上的音频文件，删除后无法恢复。"
+                } else {
+                    "这些任务尚未完成，移除后已下载的部分会一并丢弃。"
+                },
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 12.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("删除", color = Color(0xFFFF8A80), fontSize = 13.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = AuroraTheme.colors.textSecondary, fontSize = 13.sp)
+            }
+        }
+    )
 }
 
 @Composable
