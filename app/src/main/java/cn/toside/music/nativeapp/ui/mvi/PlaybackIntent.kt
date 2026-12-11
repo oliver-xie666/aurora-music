@@ -1,5 +1,6 @@
 package cn.toside.music.nativeapp.ui.mvi
 
+import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
@@ -26,7 +27,8 @@ sealed interface PlaybackIntent {
     data object ClearQueue : PlaybackIntent
     data class ToggleLike(val songId: String) : PlaybackIntent
     data class ToggleFavoriteSong(val song: SongItem) : PlaybackIntent
-    data class CollectPlaylist(val songs: List<SongItem>) : PlaybackIntent
+    /** 收藏 / 取消收藏整张歌单本体；不会顺带收藏歌单里的曲子。 */
+    data class ToggleFavoritePlaylist(val playlist: OpenedPlaylist) : PlaybackIntent
     data class SetFullPlayerOpen(val open: Boolean) : PlaybackIntent
     data class SetQueueSheetOpen(val open: Boolean) : PlaybackIntent
     data class SwitchSource(val source: SourceType) : PlaybackIntent

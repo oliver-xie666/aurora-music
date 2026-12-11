@@ -11,9 +11,11 @@ import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
 import cn.toside.music.nativeapp.data.repository.DebugLogStore
+import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
+import cn.toside.music.nativeapp.data.repository.toFavoritePlaylist
 import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
@@ -119,6 +121,12 @@ class PlaybackViewModel @JvmOverloads constructor(
                 val keys = favorites.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
                 playbackEngine.updateLikes(keys)
                 _uiState.update { it.copy(favoriteSongs = favorites) }
+            }
+        }
+        _uiState.update { it.copy(favoritePlaylists = settingsRepository.favoritePlaylists.value) }
+        viewModelScope.launch {
+            settingsRepository.favoritePlaylists.collect { playlists ->
+                _uiState.update { it.copy(favoritePlaylists = playlists) }
             }
         }
         viewModelScope.launch {
@@ -248,7 +256,7 @@ class PlaybackViewModel @JvmOverloads constructor(
             is PlaybackIntent.ClearQueue -> clearQueue()
             is PlaybackIntent.ToggleLike -> toggleLike(intent.songId)
             is PlaybackIntent.ToggleFavoriteSong -> settingsRepository.toggleFavorite(intent.song)
-            is PlaybackIntent.CollectPlaylist -> collectPlaylist(intent.songs)
+            is PlaybackIntent.ToggleFavoritePlaylist -> toggleFavoritePlaylist(intent.playlist)
             is PlaybackIntent.SetFullPlayerOpen -> _uiState.update { it.copy(isFullPlayerOpen = intent.open) }
             is PlaybackIntent.SetQueueSheetOpen -> _uiState.update { it.copy(isQueueSheetOpen = intent.open) }
             is PlaybackIntent.SwitchSource -> _uiState.update { it.copy(selectedSource = intent.source) }
@@ -403,11 +411,26 @@ class PlaybackViewModel @JvmOverloads constructor(
         settingsRepository.toggleFavorite(song)
     }
 
-    private fun collectPlaylist(songs: List<SongItem>) {
-        val existing = _uiState.value.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
-        songs.filterNot { "${it.source}:${it.id}" in existing }.forEach(settingsRepository::toggleFavorite)
+    /**
+     * 收藏 / 取消收藏「歌单」。只改收藏歌单列表，绝不动 [SettingsRepository.favoriteSongs]：
+     * 收藏歌单与收藏曲目是两个独立维度，用户收藏一张歌单不等于喜欢它里面的每一首歌。
+     */
+    private fun toggleFavoritePlaylist(playlist: OpenedPlaylist) {
+        if (playlist.id.isBlank()) {
+            // 没有平台 ID 就没法再次打开，收藏了也是死记录。
+            viewModelScope.launch {
+                _uiEffect.emit(PlaybackEffect.ShowToast("这张歌单缺少 ID，无法收藏"))
+            }
+            return
+        }
+        val alreadySaved = settingsRepository.isFavoritePlaylist(playlist.source, playlist.id)
+        settingsRepository.toggleFavoritePlaylist(playlist.toFavoritePlaylist())
         viewModelScope.launch {
-            _uiEffect.emit(PlaybackEffect.ShowToast("已收藏 ${songs.size} 首歌曲到我喜欢"))
+            _uiEffect.emit(
+                PlaybackEffect.ShowToast(
+                    if (alreadySaved) "已取消收藏歌单" else "已收藏歌单《${playlist.title}》"
+                )
+            )
         }
     }
 

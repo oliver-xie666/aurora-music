@@ -44,6 +44,7 @@
 | 12 | [liked-songs-download-all.md](features/12-liked-songs-download-all.md) | 收藏曲目「下载全部」入队，音质交集与去重规则跟歌单页一致 |
 | 13 | [mini-player-prev-next.md](features/13-mini-player-prev-next.md) | 底部胶囊栏常驻上一首 / 下一首，按播放模式切队列，不误触打开全屏 |
 | 14 | [player-album-cover.md](features/14-player-album-cover.md) | 黑胶盘心与 42dp 胶囊圆盘显示专辑封面，统一取图、无图回落渐变占位 |
+| 15 | [favorite-playlist.md](features/15-favorite-playlist.md) | 「我的」页收藏曲目 / 收藏歌单双分类，详情页红心只收藏歌单本体、不含其歌曲 |
 
 ## 命名规则
 

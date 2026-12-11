@@ -101,7 +101,8 @@ fun PlaylistDetailScreen(
     val state by playbackViewModel.uiState.collectAsState()
     val likedKeys = state.favoriteSongs.mapTo(mutableSetOf()) { "${it.source}:${it.id}" }
     val currentKey = state.currentSong?.let { "${it.source}:${it.id}" }
-    val allLiked = playlist.songs.isNotEmpty() && playlist.songs.all { "${it.source}:${it.id}" in likedKeys }
+    // 收藏态看「歌单」是否在收藏歌单里，与歌单内每首歌是否被收藏无关。
+    val isFavorite = state.favoritePlaylists.any { it.source == playlist.source && it.id == playlist.id }
     val defaultQuality = playbackViewModel.settingsRepository.settings.value.preferredQuality
 
     // 多选状态跟歌单实例绑定：换一张歌单自动清空，不会把上一张的选择带过来。
@@ -175,13 +176,13 @@ fun PlaylistDetailScreen(
                             ) {
                                 PlaylistHero(playlist)
                                 ActionRow(
-                                    allLiked = allLiked,
+                                    isFavorite = isFavorite,
                                     downloadsUnlocked = state.downloadsUnlocked,
                                     isSelecting = selection.isActive,
                                     selectedCount = selection.count,
                                     onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
                                     onDownload = onDownload,
-                                    onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
+                                    onToggleFavorite = { playbackViewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(playlist)) }
                                 )
                             }
 
@@ -224,13 +225,13 @@ fun PlaylistDetailScreen(
                             item(key = "hero") { PlaylistHero(playlist) }
                             item(key = "actions") {
                                 ActionRow(
-                                    allLiked = allLiked,
+                                    isFavorite = isFavorite,
                                     downloadsUnlocked = state.downloadsUnlocked,
                                     isSelecting = selection.isActive,
                                     selectedCount = selection.count,
                                     onPlayAll = { playbackViewModel.onIntent(PlaybackIntent.SetQueue(playlist.songs, 0)) },
                                     onDownload = onDownload,
-                                    onCollect = { playbackViewModel.onIntent(PlaybackIntent.CollectPlaylist(playlist.songs)) }
+                                    onToggleFavorite = { playbackViewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(playlist)) }
                                 )
                             }
                             item(key = "section") {
@@ -462,15 +463,21 @@ private fun buildMeta(playlist: OpenedPlaylist): String {
     return parts.joinToString("  ·  ")
 }
 
+/**
+ * 播放 / 下载 / 收藏三个动作。
+ *
+ * 收藏按钮针对的是「这张歌单」本身：点亮只把它加进「我的 → 收藏歌单」，
+ * 不会把 [OpenedPlaylist.songs] 批量写进收藏曲目；再点一次即取消收藏。
+ */
 @Composable
 private fun ActionRow(
-    allLiked: Boolean,
+    isFavorite: Boolean,
     downloadsUnlocked: Boolean,
     isSelecting: Boolean,
     selectedCount: Int,
     onPlayAll: () -> Unit,
     onDownload: () -> Unit,
-    onCollect: () -> Unit
+    onToggleFavorite: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
@@ -527,16 +534,16 @@ private fun ActionRow(
                 .background(AuroraTheme.colors.cardBackground)
                 .border(
                     0.8.dp,
-                    if (allLiked) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.borderGlass,
+                    if (isFavorite) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.borderGlass,
                     CircleShape
                 )
-                .clickable(onClick = onCollect),
+                .clickable(onClick = onToggleFavorite),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                if (allLiked) AppIcons.Favorite else AppIcons.FavoriteBorder,
-                contentDescription = if (allLiked) "取消收藏" else "收藏歌单",
-                tint = if (allLiked) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textSecondary,
+                if (isFavorite) AppIcons.Favorite else AppIcons.FavoriteBorder,
+                contentDescription = if (isFavorite) "取消收藏歌单" else "收藏歌单",
+                tint = if (isFavorite) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textSecondary,
                 modifier = Modifier.size(19.dp)
             )
         }

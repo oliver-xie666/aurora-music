@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.model.AudioQuality
+import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SongMeta
+import cn.toside.music.nativeapp.domain.model.SourceType
 
 enum class ThemeMode(val label: String, val desc: String) {
     DARK_GLASS("暗黑玻璃", "经典深空黑微透明毛玻璃"),
@@ -55,6 +57,11 @@ class SettingsRepository(
     private val _favoriteSongs: MutableStateFlow<List<SongItem>>
     val favoriteSongs: StateFlow<List<SongItem>>
         get() = _favoriteSongs.asStateFlow()
+
+    /** 收藏的歌单（歌单本体，不含其曲目）。 */
+    private val _favoritePlaylists: MutableStateFlow<List<FavoritePlaylist>>
+    val favoritePlaylists: StateFlow<List<FavoritePlaylist>>
+        get() = _favoritePlaylists.asStateFlow()
 
     private val _settings: MutableStateFlow<AppSettings>
 
@@ -100,6 +107,7 @@ class SettingsRepository(
         }
         _settings = MutableStateFlow(loaded)
         _favoriteSongs = MutableStateFlow(readFavoriteSongs())
+        _favoritePlaylists = MutableStateFlow(readFavoritePlaylists())
     }
 
     private fun readFavoriteSongs(): List<SongItem> = runCatching {
@@ -151,6 +159,23 @@ class SettingsRepository(
         }
         prefs?.edit()?.putString("favorite_songs", array.toString())?.apply()
     }
+
+    private fun readFavoritePlaylists(): List<FavoritePlaylist> =
+        decodeFavoritePlaylists(prefs?.getString("favorite_playlists", "[]"))
+
+    /**
+     * 收藏 / 取消收藏整张歌单。只动 [FavoritePlaylist] 列表，
+     * 不会把歌单里的曲子写进 [favoriteSongs]——两者是彼此独立的收藏维度。
+     */
+    fun toggleFavoritePlaylist(playlist: FavoritePlaylist) {
+        val updated = FavoritePlaylist.toggle(_favoritePlaylists.value, playlist)
+        _favoritePlaylists.value = updated
+        prefs?.edit()?.putString("favorite_playlists", encodeFavoritePlaylists(updated))?.apply()
+    }
+
+    /** 判断歌单是否已收藏，供详情页渲染红心状态。 */
+    fun isFavoritePlaylist(source: SourceType, id: String): Boolean =
+        FavoritePlaylist.contains(_favoritePlaylists.value, source, id)
 
 
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -224,3 +249,66 @@ class SettingsRepository(
         const val MAX_DOWNLOAD_CONCURRENCY = 5
     }
 }
+
+// 收藏歌单的 JSON 编解码。
+// 与收藏曲目（favorite_songs）并列存一份独立 key：歌单不是曲目，字段与生命周期都不同，
+// 混在一个数组里会让「取消收藏歌单」误伤它下面的歌。
+internal fun decodeFavoritePlaylists(json: String?): List<FavoritePlaylist> = runCatching {
+    val array = JSONArray(json ?: "[]")
+    buildList {
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            // 没有平台 ID 就无法重新打开，直接丢弃这条脏数据，不影响其余收藏。
+            val id = item.optString("id")
+            if (id.isBlank()) continue
+            add(
+                FavoritePlaylist(
+                    id = id,
+                    title = item.optString("title").ifBlank { "未命名歌单" },
+                    // 旧数据 / 未知来源退到 KW，宁可展示错平台也不要丢收藏。
+                    source = SourceType.fromId(item.optString("source", SourceType.KW.id)),
+                    coverUrl = item.optString("coverUrl"),
+                    description = item.optString("description"),
+                    playCount = item.optLong("playCount", 0L),
+                    songCount = item.optInt("songCount", 0),
+                    savedAtMillis = item.optLong("savedAtMillis", 0L)
+                )
+            )
+        }
+    }
+}.getOrDefault(emptyList())
+
+internal fun encodeFavoritePlaylists(playlists: List<FavoritePlaylist>): String {
+    val array = JSONArray()
+    playlists.forEach { playlist ->
+        array.put(
+            JSONObject().apply {
+                put("id", playlist.id)
+                put("title", playlist.title)
+                put("source", playlist.source.id)
+                put("coverUrl", playlist.coverUrl)
+                put("description", playlist.description)
+                put("playCount", playlist.playCount)
+                put("songCount", playlist.songCount)
+                put("savedAtMillis", playlist.savedAtMillis)
+            }
+        )
+    }
+    return array.toString()
+}
+
+/**
+ * 把打开着的歌单折成可持久化的收藏记录。
+ * 曲目列表有意不落盘：歌单内容会变，重新打开时由平台详情接口取最新一份。
+ */
+internal fun OpenedPlaylist.toFavoritePlaylist(nowMillis: Long = System.currentTimeMillis()): FavoritePlaylist =
+    FavoritePlaylist(
+        id = id,
+        title = title,
+        source = source,
+        coverUrl = coverUrl,
+        description = description,
+        playCount = playCount,
+        songCount = songs.size,
+        savedAtMillis = nowMillis
+    )

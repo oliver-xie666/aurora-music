@@ -195,9 +195,41 @@ class PlaybackViewModelTest {
         assertThat(viewModel.uiState.value.favoriteSongs).isEmpty()
     }
 
+    /**
+     * 需求核心：歌单详情页的收藏按钮收藏的是「歌单」这个分类项，
+     * 不再把歌单里的歌批量塞进收藏曲目。
+     */
     @Test
-    fun searchFailureIsNotReportedAsNoResults() = runTest(testDispatcher) {
-        val sourceRepository = mockk<SourceRepository>()
+    fun favoritingPlaylistSavesPlaylistInsteadOfItsSongs() = runTest(testDispatcher) {
+        val playlist = cn.toside.music.nativeapp.data.repository.OpenedPlaylist(
+            title = "夜跑低音",
+            source = cn.toside.music.nativeapp.domain.model.SourceType.TX,
+            id = "10086",
+            songs = listOf(
+                SongItem(id = "a", name = "Track A", singer = "X", durationMs = 1_000L),
+                SongItem(id = "b", name = "Track B", singer = "Y", durationMs = 2_000L)
+            )
+        )
+
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(playlist))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.favoritePlaylists).hasSize(1)
+        assertThat(state.favoritePlaylists.single().id).isEqualTo("10086")
+        assertThat(state.favoritePlaylists.single().title).isEqualTo("夜跑低音")
+        assertThat(state.favoritePlaylists.single().songCount).isEqualTo(2)
+        assertThat(state.favoriteSongs).isEmpty()
+
+        // 再点一次即取消收藏，收藏曲目仍然不受影响。
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(playlist))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoritePlaylists).isEmpty()
+        assertThat(viewModel.uiState.value.favoriteSongs).isEmpty()
+    }
+
+    @Test
+    fun searchFailureIsNotReportedAsNoResults() = runTest(testDispatcher) {        val sourceRepository = mockk<SourceRepository>()
         every { sourceRepository.currentPackageInfo } returns MutableStateFlow<SourcePackageInfo?>(null)
         every { sourceRepository.installedSources } returns MutableStateFlow(emptyList())
         every { sourceRepository.activeSourceId } returns MutableStateFlow<String?>(null)
