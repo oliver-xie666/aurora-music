@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -174,6 +175,9 @@ fun AppNavigation(
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = AuroraTheme.colors.bgBase,
+                // 状态栏内边距由各页面自己声明（statusBarsPadding），宽屏分支无 Scaffold 也依赖同一约定。
+                // 若 Scaffold 再计入 systemBars，页面会被顶下去一个状态栏高度（实测设置页标题 top=276px = 120×2 + 12dp）。
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     BottomNavBar(
                         currentScreen = currentScreen,
