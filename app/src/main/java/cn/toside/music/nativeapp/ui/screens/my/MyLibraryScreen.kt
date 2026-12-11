@@ -80,8 +80,8 @@ private enum class MyLibraryCategory(
  *   详情页的红心只切换这张歌单是否被收藏，不会把歌单里的歌写进收藏曲目。
  *
  * 批量态：长按任意一行 / 一张卡即进入批量（等同于点「批量」），并把该项选中，
- * 与歌单详情页、下载管理的多选手势保持一致。批量态下顶部分类胶囊换成选择条，
- * 底部浮出动作条；两个分类的勾选彼此独立，切换分类不会丢另一边的选中。
+ * 与歌单详情页、下载管理的多选手势保持一致。批量态下分类胶囊常驻，下方追加选择条，
+ * 底部浮出动作条；点胶囊可切换分类，两个分类的勾选彼此独立，不会丢另一边的选中。
  *
  * @author AI-Generated
  */
@@ -160,6 +160,12 @@ fun MyLibraryScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
+            LibraryCategoryTabs(
+                selected = category,
+                songCount = likedSongs.size,
+                playlistCount = favoritePlaylists.size,
+                onSelect = { category = it }
+            )
             if (selection.isActive) {
                 SelectionTopBar(
                     count = selection.count,
@@ -168,13 +174,6 @@ fun MyLibraryScreen(
                     allSelected = selection.isAllSelected(indices),
                     onToggleAll = { setSelection(selection.toggleAll(indices)) },
                     onExit = exitSelection
-                )
-            } else {
-                LibraryCategoryTabs(
-                    selected = category,
-                    songCount = likedSongs.size,
-                    playlistCount = favoritePlaylists.size,
-                    onSelect = { category = it }
                 )
             }
 
@@ -291,7 +290,7 @@ fun MyLibraryScreen(
 }
 
 /**
- * 批量态的顶部条：替换分类胶囊，显示已选数量与全选/全不选，左侧关闭即退出批量。
+ * 批量态的已选条：跟在常驻的分类胶囊下方，显示已选数量与全选/全不选，左侧关闭即退出批量。
  */
 @Composable
 private fun SelectionTopBar(
@@ -305,7 +304,7 @@ private fun SelectionTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 10.dp)
+            .padding(bottom = 10.dp)
             .clip(RoundedCornerShape(15.dp))
             .background(AuroraTheme.colors.cardBackground)
             .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(15.dp))
