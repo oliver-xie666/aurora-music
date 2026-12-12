@@ -4,6 +4,7 @@
 > **负责人**：项目作者
 > **关联**：`features/04-cross-source-fallback.md`（下载失败也会换源）、ADR-0002（任务队列持久化）
 > **最后验证**：2026-12-02，小米 23116PN5BC / Android 16（入队去重、并发、暂停续传、换源重试、落盘 Music/Aurora、通知进度、删除清理、冷启动恢复）。**2026-12-04 未在本轮设备复测**：应用数据被清空后无下载记录可验
+> **2026-12-11 补充复测**，OPPO PKJ110 / Android 16（API 36），队列 1134 条（暂停 373 + 失败 684）：点「全部继续」1057 条任务同步恢复，界面 2 s 内可交互、无 ANR、无 `ForegroundServiceDidNotStartInTimeException`；前台服务 `isForeground=true foregroundId=2027`，`createdFromFg=true`，一次批量操作只产生一次 `Background started FGS`；「全部暂停」后服务自行退出、进程存活；队列已异步落盘（`aurora_download_prefs.xml` 09:10 更新）。回归用例 `DownloadRepositoryPersistTest`、`DownloadServicePolicyTest`
 
 ## 1. 一句话说明
 

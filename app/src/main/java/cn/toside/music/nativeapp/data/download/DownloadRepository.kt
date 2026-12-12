@@ -67,6 +67,9 @@ class DownloadRepository(
     /** 封面补全是后台锦上添花，避免用户反复进出页面时重复触发。 */
     private val coverBackfill = AtomicBoolean(false)
 
+    /** 尚未执行的持久化作业；新的请求会取消它，只保留最新一次快照。 */
+    private var persistJob: Job? = null
+
     init {
         _tasks.value = restoreTasks()
     }
@@ -108,7 +111,6 @@ class DownloadRepository(
     fun pause(id: String) {
         updateTask(id) { it.copy(status = DownloadStatus.PAUSED, speedBytesPerSec = 0L) }
         activeJobs.remove(id)?.cancel()
-        persist()
         schedule()
     }
 
@@ -116,7 +118,6 @@ class DownloadRepository(
         val task = _tasks.value.firstOrNull { it.id == id } ?: return
         if (task.status == DownloadStatus.RUNNING || task.status == DownloadStatus.WAITING) return
         updateTask(id) { it.copy(status = DownloadStatus.WAITING, error = null) }
-        persist()
         schedule()
     }
 
@@ -124,7 +125,6 @@ class DownloadRepository(
         val task = _tasks.value.firstOrNull { it.id == id } ?: return
         if (task.status != DownloadStatus.FAILED && task.status != DownloadStatus.PAUSED) return
         updateTask(id) { it.copy(status = DownloadStatus.WAITING, error = null, speedBytesPerSec = 0L) }
-        persist()
         schedule()
     }
 
@@ -166,19 +166,38 @@ class DownloadRepository(
                 error = null
             )
         }
-        persist()
         DebugLogStore.add("DOWNLOAD", "改音质重试：${task.song.name} → ${quality.label}")
         schedule()
         return true
     }
 
-    fun pauseAll() {        _tasks.value.filter { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
-            .forEach { pause(it.id) }
+    fun pauseAll() {
+        val active = _tasks.value.filter { it.status.isActive }
+        if (active.isEmpty()) return
+        active.forEach { activeJobs.remove(it.id)?.cancel() }
+        // 一次性改写整张表：逐条 pause() 会让每条任务都触发一次全量持久化（O(n²)）。
+        _tasks.update { tasks ->
+            tasks.map {
+                if (it.status.isActive) it.copy(status = DownloadStatus.PAUSED, speedBytesPerSec = 0L) else it
+            }
+        }
+        persist()
     }
 
     fun resumeAll() {
-        _tasks.value.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
-            .forEach { resume(it.id) }
+        val targets = _tasks.value.filter { it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED }
+        if (targets.isEmpty()) return
+        _tasks.update { tasks ->
+            tasks.map {
+                if (it.status == DownloadStatus.PAUSED || it.status == DownloadStatus.FAILED) {
+                    it.copy(status = DownloadStatus.WAITING, error = null, speedBytesPerSec = 0L)
+                } else {
+                    it
+                }
+            }
+        }
+        persist()
+        schedule()
     }
 
     /** 删除记录；已完成任务同时删除媒体库文件。 */
@@ -484,11 +503,26 @@ class DownloadRepository(
 
     // region 持久化
 
+    /**
+     * 把当前队列写入 SharedPreferences。
+     *
+     * 两个硬约束：
+     * 1. **不得在调用线程序列化**：调用方大多是 Compose 点击回调（主线程），而队列可能累积到
+     *    两千余条、序列化后 1.2 MB。同步写会让主线程被 JSON 占满，直接触发 ANR。
+     * 2. **合并连续请求**：批量下载时每条任务的状态迁移都会请求一次，若每次都真写一遍，
+     *    1.2 MB 的队列会被反复序列化。这里取消尚未开始的上一次写入，只落最新快照。
+     *
+     * 写入体没有挂起点，一旦开始就会跑完；被取消的只可能是还没轮到执行的排队作业。
+     * 因此最坏情况是连续两次写入，且都以「执行那一刻的最新队列」为准，不会写回旧状态。
+     */
     private fun persist() {
         val store = prefs ?: return
-        val array = JSONArray()
-        _tasks.value.forEach { task -> array.put(task.toJson()) }
-        store.edit().putString(KEY_TASKS, array.toString()).apply()
+        persistJob?.cancel()
+        persistJob = scope.launch(workerDispatcher) {
+            val array = JSONArray()
+            _tasks.value.forEach { task -> array.put(task.toJson()) }
+            store.edit().putString(KEY_TASKS, array.toString()).apply()
+        }
     }
 
     private fun restoreTasks(): List<DownloadTask> {
