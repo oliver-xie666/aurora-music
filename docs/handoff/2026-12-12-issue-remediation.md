@@ -64,9 +64,19 @@ Gitee 上 9 个 open issue（IL1Z89 / IL1Z8F / IL1ZB0 / IL1ZB2 / IL1ZB5 / IL1ZB6
 
 Gitee 未按 `fixes #编号` 自动关联，原因是这九次合并为本地 `merge --no-ff` 后直推，未经 PR；后续此类改动应走 PR，以便 issue 自动关联。
 
-### 3.3 发布（待决策）
+### 3.3 发布（已完成）
 
-`gitee/develop/v1` 领先 `gitee/main` 27 个提交以上（上次发布 PR #9，2026-12-10），九个修复与 !16/!17/!18 的下载稳定性改动均未进入 `main`。建议在真机复测通过后再开 `develop/v1 → main` 的 PR，不在无人复核的情况下直接推进发布。
+2026-12-12 12:55:20，!22 `release: v1.0.0 集成批次（九项 issue 修复 + 下载队列稳定性）` 由 `develop/v1` 合入 `main`：45 个提交、83 个文件，`main` HEAD = `25e4075`。
+
+- 闸门①：`./gradlew testDebugUnitTest` 通过，mobile / tvcar 各 **264 项**、0 失败、0 跳过
+- 闸门②：`./gradlew assembleDebug` BUILD SUCCESSFUL
+- 闸门③：当日 `adb devices` 无设备连接，未在合入后重跑整包真机回归。按 AGENTS.md §5 例外条款，已在 PR 描述逐项声明未验证项（真机证据来自 2026-12-11 的 32 张 issue 截图与两次队列复测）；建议发布后抽检「下载批量下载/删除」与「搜索切分类/空态」两条主路径
+
+同日另有 !19、!20、!21 三条文档 PR 合入 `develop/v1`：功能文档补齐、交接记录更新、单测基线 141 → 264。
+
+### 3.4 分支清理（已完成）
+
+九个修复分支、三条叠栈分支（!16/!17/!18）与 21 个历史已合并分支均已删除，删除前逐个用 `git merge-base --is-ancestor` 校验顶端提交已在集成分支内。远端现只剩 `develop/v1`、`main`，以及 `feature/v1.0.0-playlist-favorite`（真实未合入：收藏歌单分类 + 跨分类批量选择，5 个提交、含 4 个新单测文件，保留待单独评审）。
 
 ## 4. 流程缺口（本轮只记录，不改流程）
 
