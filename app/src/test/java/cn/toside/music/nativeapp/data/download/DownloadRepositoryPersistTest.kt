@@ -34,9 +34,6 @@ class DownloadRepositoryPersistTest {
 
     private val sourceRepository = mockk<SourceRepository>(relaxed = true)
 
-    /** 与 [DownloadRepository] 的私有常量 KEY_TASKS 保持一致。 */
-    private val keyTasks = "download_tasks"
-
     /** 恢复出来的 WAITING/RUNNING 会被降级为 PAUSED，所以这里造「已暂停」快照。 */
     private fun pausedTasksJson(count: Int): String {
         val array = JSONArray()
@@ -108,10 +105,12 @@ class DownloadRepositoryPersistTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun bulkResumeDoesNotSerializeQueueOnCallerThread() = runTest {
-        val prefs = FakePrefs(restored = pausedTasksJson(TASK_COUNT))
+        val prefs = RecordingPrefs(restored = pausedTasksJson(TASK_COUNT))
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val repo = repository(prefs, scope, StandardTestDispatcher(testScheduler))
+            // 队列恢复在后台线程跑，先推进调度器才能读到任务；恢复本身不落盘。
+            advanceUntilIdle()
             assertThat(repo.tasks.value).hasSize(TASK_COUNT)
 
             repo.resumeAll()
@@ -127,10 +126,12 @@ class DownloadRepositoryPersistTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun bulkResumeWritesQueueOnceRegardlessOfTaskCount() = runTest {
-        val prefs = FakePrefs(restored = pausedTasksJson(TASK_COUNT))
+        val prefs = RecordingPrefs(restored = pausedTasksJson(TASK_COUNT))
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val repo = repository(prefs, scope, StandardTestDispatcher(testScheduler))
+            // 队列恢复在后台线程跑，先推进调度器才能读到任务；恢复本身不落盘。
+            advanceUntilIdle()
 
             repo.resumeAll()
 
@@ -144,10 +145,12 @@ class DownloadRepositoryPersistTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun bulkPauseWritesQueueOnceRegardlessOfTaskCount() = runTest {
-        val prefs = FakePrefs(restored = pausedTasksJson(TASK_COUNT))
+        val prefs = RecordingPrefs(restored = pausedTasksJson(TASK_COUNT))
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val repo = repository(prefs, scope, StandardTestDispatcher(testScheduler))
+            // 队列恢复在后台线程跑，先推进调度器才能读到任务；恢复本身不落盘。
+            advanceUntilIdle()
 
             // 先整体恢复成等待态，再整体暂停：两步都在调用线程完成，写入次数必须为 0。
             repo.resumeAll()
@@ -164,10 +167,12 @@ class DownloadRepositoryPersistTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun singleResumeWritesQueueOnce() = runTest {
-        val prefs = FakePrefs(restored = pausedTasksJson(1))
+        val prefs = RecordingPrefs(restored = pausedTasksJson(1))
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val repo = repository(prefs, scope, StandardTestDispatcher(testScheduler))
+            // 队列恢复在后台线程跑，先推进调度器才能读到任务；恢复本身不落盘。
+            advanceUntilIdle()
             repo.resume("task-0")
 
             assertThat(prefs.writeCount).isEqualTo(0)
@@ -185,10 +190,12 @@ class DownloadRepositoryPersistTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun repeatedPersistRequestsCollapseIntoOneWrite() = runTest {
-        val prefs = FakePrefs(restored = pausedTasksJson(20))
+        val prefs = RecordingPrefs(restored = pausedTasksJson(20))
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val repo = repository(prefs, scope, StandardTestDispatcher(testScheduler))
+            // 队列恢复在后台线程跑，先推进调度器才能读到任务；恢复本身不落盘。
+            advanceUntilIdle()
 
             repeat(20) { index -> repo.remove("task-$index") }
             advanceUntilIdle()
@@ -204,10 +211,12 @@ class DownloadRepositoryPersistTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun persistedSnapshotCarriesLatestStatus() = runTest {
-        val prefs = FakePrefs(restored = pausedTasksJson(3))
+        val prefs = RecordingPrefs(restored = pausedTasksJson(3))
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         try {
             val repo = repository(prefs, scope, StandardTestDispatcher(testScheduler))
+            // 队列恢复在后台线程跑，先推进调度器才能读到任务；恢复本身不落盘。
+            advanceUntilIdle()
 
             repo.resumeAll()
             advanceUntilIdle()
@@ -226,72 +235,4 @@ class DownloadRepositoryPersistTest {
     private companion object {
         const val TASK_COUNT = 120
     }
-}
-
-/** 只记录「写了几次、最后写成什么」，比 mockk 更适合断言批量落盘次数。 */
-private class FakePrefs(restored: String?) : SharedPreferences {
-
-    private val values = mutableMapOf<String, String?>()
-    private val writes = mutableListOf<String?>()
-
-    init {
-        if (restored != null) values["download_tasks"] = restored
-    }
-
-    val writeCount: Int get() = writes.size
-    val lastWritten: String? get() = writes.lastOrNull()
-
-    override fun getString(key: String, defValue: String?): String? = values[key] ?: defValue
-
-    override fun edit(): SharedPreferences.Editor = Editor()
-
-    private inner class Editor : SharedPreferences.Editor {
-        private val pending = mutableMapOf<String, String?>()
-        private var cleared = false
-
-        override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
-            if (cleared) pending.clear()
-            pending[key] = value
-        }
-
-        override fun commit(): Boolean {
-            flush()
-            return true
-        }
-
-        override fun apply() = flush()
-
-        private fun flush() {
-            pending.forEach { (key, value) -> values[key] = value }
-            writes += pending["download_tasks"]
-            pending.clear()
-            cleared = false
-        }
-
-        override fun clear(): SharedPreferences.Editor = apply {
-            cleared = true
-            pending.clear()
-        }
-
-        override fun remove(key: String): SharedPreferences.Editor = apply {
-            if (cleared) pending.clear()
-            pending[key] = null
-        }
-
-        override fun putStringSet(key: String, values: MutableSet<String>?) = this
-        override fun putInt(key: String, value: Int) = this
-        override fun putLong(key: String, value: Long) = this
-        override fun putFloat(key: String, value: Float) = this
-        override fun putBoolean(key: String, value: Boolean) = this
-    }
-
-    override fun getAll(): MutableMap<String, *> = values.toMutableMap()
-    override fun getStringSet(key: String, defValues: MutableSet<String>?) = defValues
-    override fun getInt(key: String, defValue: Int) = defValue
-    override fun getLong(key: String, defValue: Long) = defValue
-    override fun getFloat(key: String, defValue: Float) = defValue
-    override fun getBoolean(key: String, defValue: Boolean) = defValue
-    override fun contains(key: String) = values.containsKey(key)
-    override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-    override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
 }

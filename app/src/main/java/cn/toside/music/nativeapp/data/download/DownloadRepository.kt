@@ -60,6 +60,16 @@ class DownloadRepository(
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
+    private val _loaded = MutableStateFlow(false)
+
+    /**
+     * 队列是否已从磁盘读完。
+     *
+     * 恢复在后台进行，[tasks] 的初始值是空表；界面必须靠这个信号区分「还在载入」与
+     * 「确实一条下载都没有」，否则冷启动会先闪一下空态再跳出上百条记录。
+     */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
     private var currentFolder: String = folderProvider()
     private var publisher: AudioFilePublisher? = context?.let { AudioFilePublisher(it, currentFolder) }
     private val activeJobs = ConcurrentHashMap<String, Job>()
@@ -70,8 +80,24 @@ class DownloadRepository(
     /** 尚未执行的持久化作业；新的请求会取消它，只保留最新一次快照。 */
     private var persistJob: Job? = null
 
+    /** 串起「是否已恢复」与落盘请求：两者分开判断会在交界处丢掉一次写入。 */
+    private val persistGate = Any()
+
+    /** 磁盘队列是否已经读出。恢复完成前落盘会把整张表覆盖成空表。 */
+    private var restored = false
+
+    /** 恢复期间被挡下的落盘请求，恢复完成后补写一次。 */
+    private var persistDeferred = false
+
     init {
-        _tasks.value = restoreTasks()
+        // 队列解析必须离开构造线程：本类由 ViewModel.init 在主线程 new 出来，而队列可能
+        // 累积到两千余条、序列化 1.2 MB。构造期解析等于让冷启动首帧替下载记录买单。
+        if (prefs == null) {
+            restored = true
+            _loaded.value = true
+        } else {
+            scope.launch(workerDispatcher) { finishRestore(restoreTasks()) }
+        }
     }
 
     // region 外部操作
@@ -511,18 +537,51 @@ class DownloadRepository(
      *    两千余条、序列化后 1.2 MB。同步写会让主线程被 JSON 占满，直接触发 ANR。
      * 2. **合并连续请求**：批量下载时每条任务的状态迁移都会请求一次，若每次都真写一遍，
      *    1.2 MB 的队列会被反复序列化。这里取消尚未开始的上一次写入，只落最新快照。
+     * 3. **恢复完成前一律延后**：磁盘队列还没读进内存时，内存里是空表，此刻写下去就是
+     *    用空表覆盖 1.28 MB 历史队列。恢复期间只记一笔待写，恢复完成后补写一次。
      *
      * 写入体没有挂起点，一旦开始就会跑完；被取消的只可能是还没轮到执行的排队作业。
      * 因此最坏情况是连续两次写入，且都以「执行那一刻的最新队列」为准，不会写回旧状态。
      */
     private fun persist() {
         val store = prefs ?: return
-        persistJob?.cancel()
-        persistJob = scope.launch(workerDispatcher) {
-            val array = JSONArray()
-            _tasks.value.forEach { task -> array.put(task.toJson()) }
-            store.edit().putString(KEY_TASKS, array.toString()).apply()
+        // 落盘请求最频繁的来源是下载线程与点击回调，这里的临界区只有几个赋值，开销可忽略。
+        synchronized(persistGate) {
+            if (!restored) {
+                persistDeferred = true
+                return
+            }
+            persistJob?.cancel()
+            persistJob = scope.launch(workerDispatcher) {
+                val array = JSONArray()
+                _tasks.value.forEach { task -> array.put(task.toJson()) }
+                store.edit().putString(KEY_TASKS, array.toString()).apply()
+            }
         }
+    }
+
+    /**
+     * 把磁盘队列并入内存队列，并放开落盘闸门。
+     *
+     * 合并而不是直接赋值：恢复期间用户可能已经点了下载，内存里的记录代表更新的意图，
+     * 不能被磁盘快照盖掉。顺序保持「磁盘在前、恢复期间新增的在后」，与 `enqueue` 的追加语义一致。
+     */
+    private fun finishRestore(stored: List<DownloadTask>) {
+        _tasks.update { current -> mergeRestored(stored, current) }
+        val replay = synchronized(persistGate) {
+            restored = true
+            persistDeferred
+        }
+        _loaded.value = true
+        if (replay) persist()
+    }
+
+    private fun mergeRestored(stored: List<DownloadTask>, current: List<DownloadTask>): List<DownloadTask> {
+        if (stored.isEmpty()) return current
+        if (current.isEmpty()) return stored
+        // 同歌同音质在恢复期间已被用户重新入队，磁盘里的旧记录让位，避免出现两条等价下载项。
+        val taken = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}" }
+        return stored.filter { taken.add("${it.songKey}|${it.quality}") } + current
     }
 
     private fun restoreTasks(): List<DownloadTask> {

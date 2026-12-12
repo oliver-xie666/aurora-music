@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -166,7 +167,14 @@ fun DownloadManagerScreen(
                     )
                 }
                 if (filtered.isEmpty()) {
-                    item(key = "empty") { DownloadEmptyState(state.downloadFilter) }
+                    // 恢复未完成时列表本来就是空的，不能据此判断「没有下载」。
+                    item(key = "empty") {
+                        if (state.downloadRestoring) {
+                            DownloadRestoringState()
+                        } else {
+                            DownloadEmptyState(state.downloadFilter)
+                        }
+                    }
                 } else {
                     items(items = filtered, key = { it.id }, contentType = { "download_row" }) { task ->
                         DownloadRow(
@@ -1052,6 +1060,32 @@ private fun DownloadCover(task: DownloadTask) {
                 modifier = Modifier.size(22.dp)
             )
         }
+    }
+}
+
+/**
+ * 下载记录还在从磁盘恢复。
+ *
+ * 队列可能有两千余条、持久化过 1 MB，解析放在后台线程；这段时间里列表是空的，
+ * 但那是「还没读出来」而不是「没有下载」，两者不能共用同一个空态。
+ */
+@Composable
+private fun DownloadRestoringState() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(24.dp),
+            color = AuroraTheme.colors.accentPrimary,
+            strokeWidth = 2.dp
+        )
+        Text(
+            "正在读取下载记录",
+            color = AuroraTheme.colors.textSecondary,
+            fontSize = 13.sp
+        )
     }
 }
 
