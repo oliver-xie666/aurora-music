@@ -3,7 +3,7 @@
 > **状态**：已实现
 > **负责人**：oliverbroken
 > **关联**：Issue #IL1F0M / 功能分支 `feature/v1.0.0-player-album-cover`
-> **最后验证**：2026-12-10，OPPO PKJ110（Android 16 / API 36，1080×2376）真机通过：底部播放栏圆盘显示当前曲真实封面，切歌（青花瓷 → 发如雪 → 蒲公英的约定 → 兰亭序）时圆盘与标题同步更换；全屏播放器黑胶盘心为同一封面，暂停冻结、续播继续旋转（取证 `test-results/adb/2026-12-10-issues/` 与第 8 节）
+> **最后验证**：2026-12-11，OPPO PKJ110 / Android 16 —— 黑胶盘心封面由 90dp 放大到 200dp（占 260dp 盘面的 77%），封面/盘面比从 34.5% 提升到 76.9%，纹路环带收窄到外侧 30dp；无封面时回落渐变盘心无空洞，自转、切歌、歌词切换动画与放大前一致（IL1ZD0，取证 `test-results/adb/2026-12-11-issues/IL1ZD0-fullplayer-before.png`、`IL1ZD0-fullplayer-after.png`、`IL1ZD0-lyrics-toggle.png`）。此前 2026-12-10，OPPO PKJ110（Android 16 / API 36，1080×2376）真机通过：底部播放栏圆盘显示当前曲真实封面，切歌（青花瓷 → 发如雪 → 蒲公英的约定 → 兰亭序）时圆盘与标题同步更换；全屏播放器黑胶盘心为同一封面，暂停冻结、续播继续旋转（取证 `test-results/adb/2026-12-10-issues/` 与第 8 节）
 
 ## 1. 一句话说明
 
