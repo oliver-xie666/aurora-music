@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,20 +51,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.data.repository.DebugLogStore
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 发现页：顶部平台切换 + 三列歌单网格。
@@ -206,18 +205,21 @@ private fun copyDiscoveryLog(context: Context) {
     Toast.makeText(context, "发现页调试日志已复制", Toast.LENGTH_SHORT).show()
 }
 
+/** 三列网格里单个歌单卡封面的标称边长，仅用于估算取图尺寸档位。 */
+private val PlaylistCoverDp = 110.dp
+
 /**
  * 发现页歌单卡片：封面固定正方形，标题固定两行高度，播放量固定一行，
  * 保证同一行卡片等高。
+ *
+ * 封面统一走 CoverLoader：8s 超时、LRU 缓存、按目标尺寸降采样。请求尺寸按三列网格估算
+ * （360dp 宽设备上单元格约 108dp，取 110dp 略留余量），与 [PlaylistCoverDp] 保持一致。
  */
 @Composable
 private fun PlaylistCard(playlist: PlaylistRecommendation, onClick: () -> Unit) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl) {
-        value = if (playlist.coverUrl.isBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                java.net.URL(playlist.coverUrl.replace("{size}", "400")).openStream().use(BitmapFactory::decodeStream)
-            }.getOrNull()
-        }
+    val coverSizePx = with(LocalDensity.current) { PlaylistCoverDp.roundToPx() }
+    val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl, coverSizePx) {
+        value = CoverLoader.load(url = playlist.coverUrl, sizePx = coverSizePx)
     }
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)

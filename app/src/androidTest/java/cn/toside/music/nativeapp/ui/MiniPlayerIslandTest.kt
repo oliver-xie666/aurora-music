@@ -1,8 +1,11 @@
 package cn.toside.music.nativeapp.ui
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
@@ -70,6 +73,23 @@ class MiniPlayerIslandTest {
 
         composeRule.runOnIdle {
             assertEquals(listOf(PlaybackIntent.Previous, PlaybackIntent.Next), intents)
+        }
+    }
+
+    /**
+     * 三枚触控控件必须达到无障碍最小触控区（Material 3 为 48dp）：
+     * 底栏只有 58dp 高，若按钮按图标 20dp / 视觉 32dp 给命中区，
+     * 单手握持时极易点空或点错相邻控件。
+     */
+    @Test
+    fun transportButtonsMeetMinimumTouchTarget() {
+        render(mutableListOf())
+
+        // 播放中显示的是「暂停」图标，三枚控件的描述因此是 上一首 / 暂停 / 下一首。
+        listOf("上一首", "暂停", "下一首").forEach { label ->
+            composeRule.onNodeWithContentDescription(label)
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
         }
     }
 }

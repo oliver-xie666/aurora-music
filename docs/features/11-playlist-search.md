@@ -3,7 +3,7 @@
 > **状态**：已确认
 > **负责人**：项目作者
 > **关联**：Issue #IL1F2U、`features/02-discovery-and-playlist.md`
-> **最后验证**：2026-12-08 / PKJ110（OPPO，Android 16 / API 36，1080×2376）/ 通过（见第 8 节与 `test-results/adb/2026-12-08-playlist-search/REPORT.md`）
+> **最后验证**：2026-12-11 / PKJ110（OPPO，Android 16 / API 36，1080×2376 @420dpi）/ 通过 —— 切分类口径统一：`SwitchSearchCategory` 携带输入框当前值，未回车直接点「歌单/单曲」时请求关键词与输入一致（第 4 步复现路径实测，取证 `test-results/adb/2026-12-11-issues/IL1ZB0-1..3-*.png`）；分类 chip 与热门标签命中区补到 48dp，视觉尺寸未变（`IL1ZB5-*`）。2026-12-10 改解析失败语义与凭据收敛，闸门①②通过，接口行为未变，见第 10 节；2026-12-08 五平台真机验收见第 8 节）
 
 ## 1. 一句话说明
 
@@ -123,3 +123,31 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 
 - **已知风险**：五平台接口均为非官方公开接口，酷我/酷狗/QQ/咪咕依赖特定 UA 或签名，平台侧变更即失效；QQ 匿名可用性依赖 `zzcSign`，若失效需回退。
 - **回滚方式**：歌单分类可整块隐藏，只保留歌曲搜索；数据层方法独立，不影响现有歌曲搜索与发现页。
+
+## 10. 解析失败与「无结果」分离（2026-12-10）
+
+**问题**：`parsePlaylistSearchResponse` 原先 `catch (_: Exception) { return emptyList() }`，
+把「JSON 结构不认识」「平台返回错误码」「网关回了 HTML」全部折叠成空列表。
+界面于是显示「未检索到相关歌单」，用户会以为关键词没命中而反复换词，排障时也拿不到可追溯的线索。
+
+**契约**（`SourceRepositoryTest.malformedPlaylistSearchResponseFailsInsteadOfLookingEmpty` 守护）：
+
+| 响应形态 | 处理 |
+| --- | --- |
+| 不是合法 JSON（HTML、空串、截断包） | 抛 `IllegalStateException("歌单搜索解析失败（平台）：响应不是合法 JSON")` |
+| 缺少约定容器（`result.playlists` / `abslist` / `data.info` / `SearchCgiService` 等） | 抛 `IllegalStateException("…：缺少 xxx")` |
+| 平台错误码（酷狗 `status≠1`、QQ `code≠0`、咪咕 `code≠000000`） | 抛 `IllegalStateException("…：code=…")` |
+| 结构正确但列表为空 | 返回空列表（UI 显示「未检索到相关歌单」） |
+
+异常由 `searchPlaylistResult` 转成 `Result.failure`，ViewModel 落到 `playlistSearchError`，
+搜索页显示「歌单搜索失败」并提供重试入口（既有 UI，无需改动）。
+
+**凭据收敛**：QQ 的 `guid/wid`、咪咕的 `deviceId` / 签名盐 / 渠道号 / UA 原先在「歌曲搜索」与
+「歌单搜索」两处各写一份，任一入口漏改就会导致另一入口静默失效。现统一到
+`data/repository/UnofficialSearchAuth.kt`，QQ 的 `comm` 参数块也由 `qqComm()` 单点构造。
+取值变化（设备指纹被平台封禁时需更换）会让 `playlistSearchRequestsMatchProviders`
+与歌曲搜索的对应断言一起失败，从而强制重新真机验收。
+
+**未变的部分**：请求 URL、参数、签名算法、解析字段映射与 UI 全部不变，本次不涉及真机行为变化，
+故未重跑五平台真机验收；闸门① `testDebugUnitTest`、闸门② `assembleDebug` 已通过。
+

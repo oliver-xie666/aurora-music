@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import io.mockk.every
 import org.junit.Before
 import org.junit.Test
+import org.junit.Assert.assertThrows
 
 class SourceRepositoryTest {
 
@@ -284,9 +285,15 @@ class SourceRepositoryTest {
     }
 
     @Test
-    fun malformedSearchResponseReturnsNoResults() {
-        assertThat(repository.parseSearchResponse("not json", SourceType.KW)).isEmpty()
-        assertThat(repository.parseSearchResponse("{}", SourceType.WY)).isEmpty()
+    fun malformedSearchResponseThrowsInsteadOfReturningEmpty() {
+        // 契约变更（#IL1Z89）：非法 JSON 与缺容器不再伪装成空结果，改为抛解析失败。
+        assertFailsWithSearchError("not json", SourceType.KW)
+        assertFailsWithSearchError("{}", SourceType.WY)
+    }
+
+    private fun assertFailsWithSearchError(json: String, source: SourceType) {
+        val thrown = runCatching { repository.parseSearchResponse(json, source) }
+        assertThat(thrown.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
     }
 
     @Test
@@ -566,11 +573,45 @@ class SourceRepositoryTest {
         assertThat(kw[0].description).isEqualTo("第一行\n第二行")
     }
 
+    /**
+     * 解析失败必须抛出来，不能伪装成「无结果」。
+     *
+     * 平台改版、风控或网关异常时返回的往往是 HTML、空包或换了字段名，
+     * 若一律吞成 emptyList，界面会显示「未检索到相关歌单」，
+     * 用户会以为关键词没结果、反复换词，排障时也看不到任何异常痕迹。
+     */
     @Test
-    fun malformedPlaylistSearchResponseReturnsNoResults() {
-        assertThat(repository.parsePlaylistSearchResponse("not json", SourceType.KW)).isEmpty()
-        assertThat(repository.parsePlaylistSearchResponse("{}", SourceType.WY)).isEmpty()
-        assertThat(repository.parsePlaylistSearchResponse("", SourceType.MG)).isEmpty()
+    fun malformedPlaylistSearchResponseFailsInsteadOfLookingEmpty() {
+        assertThrows(IllegalStateException::class.java) {
+            repository.parsePlaylistSearchResponse("not json", SourceType.KW)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            repository.parsePlaylistSearchResponse("{}", SourceType.WY)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            repository.parsePlaylistSearchResponse("", SourceType.MG)
+        }
+        // 业务码非成功也算失败：酷狗 status=0、QQ code≠0、咪咕 code≠000000。
+        assertThrows(IllegalStateException::class.java) {
+            repository.parsePlaylistSearchResponse("""{"status":0,"data":{"info":[]}}""", SourceType.KG)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            repository.parsePlaylistSearchResponse(
+                """{"music.search.SearchCgiService":{"code":1000,"data":{}}}""",
+                SourceType.TX
+            )
+        }
+    }
+
+    /** 结构合法、平台也确实没有歌单时，才算「无结果」，不能当失败处理。 */
+    @Test
+    fun emptyPlaylistSearchEnvelopeReturnsNoResults() {
+        assertThat(
+            repository.parsePlaylistSearchResponse("""{"result":{"playlists":[]}}""", SourceType.WY)
+        ).isEmpty()
+        assertThat(
+            repository.parsePlaylistSearchResponse("""{"status":1,"data":{"info":[]}}""", SourceType.KG)
+        ).isEmpty()
     }
 
     @Test

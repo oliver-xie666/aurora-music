@@ -7,6 +7,7 @@ import cn.toside.music.nativeapp.data.ProcessScope
 import cn.toside.music.nativeapp.data.download.DownloadRepository
 import cn.toside.music.nativeapp.data.download.DownloadRepositoryHolder
 import cn.toside.music.nativeapp.data.download.DownloadService
+import cn.toside.music.nativeapp.data.download.DownloadServicePolicy
 import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
@@ -141,6 +142,14 @@ class PlaybackViewModel @JvmOverloads constructor(
                 syncDownloadService(tasks)
             }
         }
+        // 恢复在后台线程跑，首帧读到的往往是空表；把「还在载入」如实告诉界面，
+        // 否则下载页会先闪一次空态再跳出上百条记录。
+        _uiState.update { it.copy(downloadRestoring = !downloadRepository.loaded.value) }
+        viewModelScope.launch {
+            downloadRepository.loaded.collect { loaded ->
+                _uiState.update { it.copy(downloadRestoring = !loaded) }
+            }
+        }
     }
 
     private fun qualityString(): String = when (settingsRepository.settings.value.preferredQuality) {
@@ -263,7 +272,7 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             is PlaybackIntent.PerformSearch -> performSearch(intent.query)
             is PlaybackIntent.PerformPlaylistSearch -> performPlaylistSearch(intent.query)
-            is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category)
+            is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category, intent.query)
             is PlaybackIntent.ImportSourceUrl -> importSourceUrl(intent.url, intent.onSuccess)
             is PlaybackIntent.ImportLocalScript -> importLocalScript(intent.script, intent.onSuccess)
             is PlaybackIntent.ActivateSource -> activateSource(intent.id)
@@ -379,8 +388,8 @@ class PlaybackViewModel @JvmOverloads constructor(
     /** 有排队或下载中的任务时保活前台服务，全部结束后由服务自行退出。 */
     private fun syncDownloadService(tasks: List<DownloadTask>) {
         val context = runCatching { AuroraApplication.instance }.getOrNull() ?: return
-        val hasActive = tasks.any { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
-        if (!hasActive) return
+        val hasActive = tasks.any { it.status.isActive }
+        if (!DownloadServicePolicy.needsStart(hasActive, DownloadService.isRunning)) return
         runCatching {
             androidx.core.content.ContextCompat.startForegroundService(
                 context,
@@ -549,10 +558,11 @@ class PlaybackViewModel @JvmOverloads constructor(
     }
 
     /** 切换搜索分类；已有查询词时按新分类立即重发，与切平台 tab 的口径一致。 */
-    private fun switchSearchCategory(category: SearchCategory) {
+    private fun switchSearchCategory(category: SearchCategory, inputQuery: String? = null) {
         if (_uiState.value.searchCategory == category) return
         _uiState.update { it.copy(searchCategory = category) }
-        val query = _uiState.value.searchQuery
+        // 优先用输入框当前值：用户可能改了词但没回车，此时旧 searchQuery 已与界面不一致。
+        val query = inputQuery?.takeIf { it.isNotBlank() } ?: _uiState.value.searchQuery
         if (query.isNotBlank()) {
             if (category == SearchCategory.PLAYLIST) performPlaylistSearch(query) else performSearch(query)
         }

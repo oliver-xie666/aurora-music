@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +58,7 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /**
  * Screen 02: Universal Cross-Source Search Screen.
- * 支持「单曲 / 歌单」分类切换；歌单搜索见 docs/features/09-playlist-search.md。
+ * 支持「单曲 / 歌单」分类切换；歌单搜索见 docs/features/11-playlist-search.md。
  * Search currently uses the native KW/WY adapters; custom-source search is not wired yet.
  * Fully supports dynamic themes and 120Hz smooth list recycling.
  */
@@ -108,7 +111,7 @@ fun UniversalSearchScreen(
         // 单曲 / 歌单分类切换
         SearchCategoryTabs(
             selected = uiState.searchCategory,
-            onSelect = { playbackViewModel.onIntent(PlaybackIntent.SwitchSearchCategory(it)) }
+            onSelect = { playbackViewModel.onIntent(PlaybackIntent.SwitchSearchCategory(it, query)) }
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -162,7 +165,6 @@ fun UniversalSearchScreen(
                         query = tag
                         playbackViewModel.onIntent(PlaybackIntent.PerformSearch(tag))
                     },
-                    onNavigateToSettings = onNavigateToSettings,
                     playbackViewModel = playbackViewModel
                 )
             }
@@ -175,6 +177,9 @@ fun UniversalSearchScreen(
     }
 }
 
+/** Material 无障碍最小触控目标。视觉尺寸可以更小，但命中区不应低于此值。 */
+private val TouchTargetSize = 48.dp
+
 /** 分类切换 chip：单曲 / 歌单。 */
 @Composable
 private fun SearchCategoryTabs(
@@ -186,20 +191,29 @@ private fun SearchCategoryTabs(
             val isSelected = category == selected
             Box(
                 modifier = Modifier
+                    .height(TouchTargetSize)
+                    .defaultMinSize(minWidth = TouchTargetSize)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        if (isSelected) AuroraTheme.colors.accentPrimary
-                        else AuroraTheme.colors.cardBackground
-                    )
                     .clickable { onSelect(category) }
-                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                    .semantics { contentDescription = "切换到${category.label}" },
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = category.label,
-                    color = if (isSelected) Color.Black else AuroraTheme.colors.textSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (isSelected) AuroraTheme.colors.accentPrimary
+                            else AuroraTheme.colors.cardBackground
+                        )
+                        .padding(horizontal = 18.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = category.label,
+                        color = if (isSelected) Color.Black else AuroraTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
             }
         }
     }
@@ -211,7 +225,6 @@ private fun LazyListScope.songSearchContent(
     query: String,
     hotTags: List<String>,
     onTagClick: (String) -> Unit,
-    onNavigateToSettings: () -> Unit,
     playbackViewModel: PlaybackViewModel
 ) {
     // Hot tags & Initial guidance when query is empty
@@ -304,21 +317,21 @@ private fun LazyListScope.songSearchContent(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "未在当前音源找到与 \"${uiState.searchQuery}\" 相关的结果。\n请尝试切换上方平台源，或前往设置检查音源脚本是否正常。",
+                        text = "未在当前平台找到与 \"${uiState.searchQuery}\" 相关的结果。\n请检查网络后重试，或切换上方平台源。",
                         color = AuroraTheme.colors.textSecondary,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         lineHeight = 18.sp
                     )
                     Button(
-                        onClick = onNavigateToSettings,
+                        onClick = { playbackViewModel.onIntent(PlaybackIntent.PerformSearch(uiState.searchQuery)) },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = AuroraTheme.colors.accentPrimary,
                             contentColor = Color.Black
                         ),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("前往设置检查音源", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("重试", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -596,43 +609,61 @@ private fun SongSearchRow(song: SongItem, playbackViewModel: PlaybackViewModel) 
             }
         }
 
-        // Insert Next Button
-        IconButton(
-            onClick = { playbackViewModel.onIntent(PlaybackIntent.InsertNext(song)) },
-            modifier = Modifier.size(32.dp)
+        // 三个按钮统一 48dp 命中区（Material 最小触控目标），视觉尺寸维持原样；
+        // 描述挂在外层可点节点上，读屏与 uiautomator 量到的都是真实触控区。
+        Box(
+            modifier = Modifier
+                .size(TouchTargetSize)
+                .clip(CircleShape)
+                .clickable { playbackViewModel.onIntent(PlaybackIntent.InsertNext(song)) }
+                .semantics { contentDescription = "添加到下一首" },
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = AppIcons.Add,
-                contentDescription = "添加到下一首",
+                contentDescription = null,
                 tint = AuroraTheme.colors.textSecondary,
                 modifier = Modifier.size(20.dp)
             )
         }
 
-        // Play Button
-        IconButton(
-            onClick = { playbackViewModel.onIntent(PlaybackIntent.Play(song)) },
+        Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(TouchTargetSize)
                 .clip(CircleShape)
-                .background(AuroraTheme.colors.cardBackground)
-                .border(0.5.dp, AuroraTheme.colors.borderGlass, CircleShape)
+                .clickable { playbackViewModel.onIntent(PlaybackIntent.Play(song)) }
+                .semantics { contentDescription = "播放" },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = AppIcons.PlayArrow,
-                contentDescription = "播放",
-                tint = AuroraTheme.colors.textPrimary,
-                modifier = Modifier.size(18.dp)
-            )
+            // 圆盘本体仍是 32dp，点圆盘外沿同样生效。
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(AuroraTheme.colors.cardBackground)
+                    .border(0.5.dp, AuroraTheme.colors.borderGlass, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppIcons.PlayArrow,
+                    contentDescription = null,
+                    tint = AuroraTheme.colors.textPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
-        IconButton(
-            onClick = { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) },
-            modifier = Modifier.size(28.dp)
+        Box(
+            modifier = Modifier
+                .size(TouchTargetSize)
+                .clip(CircleShape)
+                .clickable { playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song)) }
+                .semantics { contentDescription = "更多操作" },
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = AppIcons.MoreVert,
-                contentDescription = "更多操作",
+                contentDescription = null,
                 tint = AuroraTheme.colors.textTertiary,
                 modifier = Modifier.size(16.dp)
             )

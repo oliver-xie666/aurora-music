@@ -768,22 +768,19 @@ class SourceRepository(
         if (query.isBlank()) return@withContext Result.success(emptyList())
         val request = buildSearchRequest(query, source)
             ?: return@withContext Result.failure(IllegalArgumentException("暂不支持 ${source.displayName} 搜索"))
-        try {
+        guardSearchResult("Search", query) {
             val songs = httpClient.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "搜索请求失败：HTTP ${response.code}" }
                 val json = response.body?.string() ?: error("搜索响应为空")
                 parseSearchResponse(json, source)
             }
             Result.success(songs)
-        } catch (e: Exception) {
-            Log.e("SourceRepository", "Search failed for query: $query", e)
-            Result.failure(e)
         }
     }
 
     /**
      * 歌单搜索：与 [searchMusicResult] 同构，按平台返回歌单列表。
-     * 接口与字段见 docs/features/09-playlist-search.md。
+     * 接口与字段见 docs/features/11-playlist-search.md。
      */
     suspend fun searchPlaylistResult(
         query: String,
@@ -792,16 +789,13 @@ class SourceRepository(
         if (query.isBlank()) return@withContext Result.success(emptyList())
         val request = buildPlaylistSearchRequest(query, source)
             ?: return@withContext Result.failure(IllegalArgumentException("暂不支持 ${source.displayName} 歌单搜索"))
-        try {
+        guardSearchResult("Playlist search", query) {
             val playlists = httpClient.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "歌单搜索失败：HTTP ${response.code}" }
                 val json = response.body?.string() ?: error("歌单搜索响应为空")
                 parsePlaylistSearchResponse(json, source)
             }
             Result.success(playlists)
-        } catch (e: Exception) {
-            Log.e("SourceRepository", "Playlist search failed: $query", e)
-            Result.failure(e)
         }
     }
 
@@ -852,22 +846,7 @@ class SourceRepository(
         return when (source) {
             SourceType.TX -> {
                 val body = JSONObject().apply {
-                    put("comm", JSONObject().apply {
-                        put("_channelid", "0")
-                        put("_os_version", "6.2.9200-2")
-                        put("ct", "19")
-                        put("cv", "2151")
-                        put("guid", "1F70E520B2EAA7D25E11760783C53CA9")
-                        put("patch", "118")
-                        put("psrf_access_token_expiresAt", 0)
-                        put("psrf_qqaccess_token", "")
-                        put("psrf_qqopenid", "")
-                        put("psrf_qqunionid", "")
-                        put("tmeAppID", "qqmusic")
-                        put("tmeLoginType", 0)
-                        put("uin", "0")
-                        put("wid", "7223299733393904640")
-                    })
+                    put("comm", UnofficialSearchAuth.qqComm())
                     put("music.search.SearchCgiService", JSONObject().apply {
                         put("module", "music.search.SearchCgiService")
                         put("method", "DoSearchForQQMusicDesktop")
@@ -889,26 +868,26 @@ class SourceRepository(
                 val sign = AuroraCrypto.zzcSign(body)
                 val url = baseUrl.newBuilder().addQueryParameter("sign", sign).build()
                 Request.Builder().url(url)
-                    .header("User-Agent", "QQMusic 14090508(android 12)")
+                    .header("User-Agent", UnofficialSearchAuth.QQ_USER_AGENT)
                     .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
             }
             SourceType.MG -> {
                 val timestamp = System.currentTimeMillis().toString()
-                val deviceId = "963B7AA0D21511ED807EE5846EC87D20"
+                val deviceId = UnofficialSearchAuth.MG_DEVICE_ID
                 val sign = md5Hex(
-                    query + "6cdc72a439cef99a3418d2a78aa28c73" +
-                        "yyapp2d16148780a1dcc7408e06336b98cfd50" + deviceId + timestamp
+                    query + UnofficialSearchAuth.MG_SIGN_SALT_HEAD +
+                        UnofficialSearchAuth.MG_SIGN_SALT_TAIL + deviceId + timestamp
                 )
                 Request.Builder().url(baseUrl)
-                    .header("uiVersion", "A_music_3.6.1")
+                    .header("uiVersion", UnofficialSearchAuth.MG_UI_VERSION)
                     .header("deviceId", deviceId)
                     .header("timestamp", timestamp)
                     .header("sign", sign)
-                    .header("channel", "0146921")
+                    .header("channel", UnofficialSearchAuth.MG_CHANNEL)
                     .header(
                         "User-Agent",
-                        "Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 Mobile Safari/534.30"
+                        UnofficialSearchAuth.MG_USER_AGENT
                     )
                     .build()
             }
@@ -922,13 +901,34 @@ class SourceRepository(
         }
     }
 
+    /**
+     * 解析歌单搜索响应。
+     *
+     * 契约：**结构不认识、平台返回错误码、响应不是 JSON 都要抛 [IllegalStateException]**，
+     * 只有「响应结构正确、平台确实没有歌单」才返回空列表。
+     * 两者若混为一谈，UI 只能显示「未检索到相关歌单」，用户会以为关键词没命中，
+     * 平台改版或风控时也查不到任何线索。
+     */
+    /** 解析平台响应；不是合法 JSON 时立刻失败，避免被当成「没有歌单」。 */
+    private fun playlistSearchJson(json: String, source: SourceType): JSONObject =
+        try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            throw IllegalStateException("歌单搜索解析失败（${source.displayName}）：响应不是合法 JSON", e)
+        }
+
+    /** 结构不认识或平台返回错误码：抛给上层转成「搜索失败」，不伪装成空结果。 */
+    private fun malformedPlaylistSearch(source: SourceType, reason: String): Nothing =
+        throw IllegalStateException("歌单搜索解析失败（${source.displayName}）：$reason")
+
     internal fun parsePlaylistSearchResponse(json: String, source: SourceType): List<PlaylistRecommendation> {
         val results = mutableListOf<PlaylistRecommendation>()
         try {
             when (source) {
                 SourceType.WY -> {
-                    val arr = JSONObject(json).optJSONObject("result")?.optJSONArray("playlists")
-                        ?: return emptyList()
+                    val arr = playlistSearchJson(json, source)
+                        .optJSONObject("result")?.optJSONArray("playlists")
+                        ?: malformedPlaylistSearch(source, "缺少 result.playlists")
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val id = item.optString("id")
@@ -951,7 +951,8 @@ class SourceRepository(
                 SourceType.KW -> {
                     val cleaned = if (json.trimStart().startsWith("{")) json
                     else json.substringAfter("='").substringBefore("';")
-                    val arr = JSONObject(cleaned).optJSONArray("abslist") ?: return emptyList()
+                    val arr = playlistSearchJson(cleaned, source).optJSONArray("abslist")
+                        ?: malformedPlaylistSearch(source, "缺少 abslist")
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val id = item.optString("playlistid").ifBlank { item.optString("DC_TARGETID") }
@@ -972,9 +973,11 @@ class SourceRepository(
                     }
                 }
                 SourceType.KG -> {
-                    val obj = JSONObject(json)
-                    if (obj.optInt("status", -1) != 1) return emptyList()
-                    val arr = obj.optJSONObject("data")?.optJSONArray("info") ?: return emptyList()
+                    val obj = playlistSearchJson(json, source)
+                    val status = obj.optInt("status", -1)
+                    if (status != 1) malformedPlaylistSearch(source, "status=$status")
+                    val arr = obj.optJSONObject("data")?.optJSONArray("info")
+                        ?: malformedPlaylistSearch(source, "缺少 data.info")
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val id = item.optString("specialid")
@@ -995,12 +998,15 @@ class SourceRepository(
                     }
                 }
                 SourceType.TX -> {
-                    val obj = JSONObject(json)
+                    val obj = playlistSearchJson(json, source)
                     // 顶层 code 在部分镜像响应里缺失，只以 SearchCgiService.code 判定成败。
-                    val service = obj.optJSONObject("music.search.SearchCgiService") ?: return emptyList()
-                    if (service.optInt("code", -1) != 0) return emptyList()
+                    val service = obj.optJSONObject("music.search.SearchCgiService")
+                        ?: malformedPlaylistSearch(source, "缺少 SearchCgiService 节点")
+                    val code = service.optInt("code", -1)
+                    if (code != 0) malformedPlaylistSearch(source, "SearchCgiService.code=$code")
                     val arr = service.optJSONObject("data")?.optJSONObject("body")
-                        ?.optJSONObject("songlist")?.optJSONArray("list") ?: return emptyList()
+                        ?.optJSONObject("songlist")?.optJSONArray("list")
+                        ?: malformedPlaylistSearch(source, "缺少 data.body.songlist.list")
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val id = item.optString("dissid")
@@ -1021,10 +1027,11 @@ class SourceRepository(
                     }
                 }
                 SourceType.MG -> {
-                    val obj = JSONObject(json)
-                    if (obj.optString("code") != "000000") return emptyList()
+                    val obj = playlistSearchJson(json, source)
+                    val code = obj.optString("code")
+                    if (code != "000000") malformedPlaylistSearch(source, "code=$code")
                     val arr = obj.optJSONObject("songListResultData")?.optJSONArray("result")
-                        ?: return emptyList()
+                        ?: malformedPlaylistSearch(source, "缺少 songListResultData.result")
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val id = item.optString("id")
@@ -1046,8 +1053,10 @@ class SourceRepository(
                 }
                 else -> return emptyList()
             }
-        } catch (_: Exception) {
-            return emptyList()
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (e: Exception) {
+            throw IllegalStateException("歌单搜索解析失败（${source.displayName}）：${e.message.orEmpty()}", e)
         }
         // 各平台歌单名/创建者/简介里都夹带 HTML 实体（酷我 &nbsp;、&amp; 最常见），统一转纯文本再交给 UI。
         return results.map {
@@ -1793,22 +1802,7 @@ class SourceRepository(
         return when (source) {
             SourceType.TX -> {
                 val body = JSONObject().apply {
-                    put("comm", JSONObject().apply {
-                        put("_channelid", "0")
-                        put("_os_version", "6.2.9200-2")
-                        put("ct", "19")
-                        put("cv", "2151")
-                        put("guid", "1F70E520B2EAA7D25E11760783C53CA9")
-                        put("patch", "118")
-                        put("psrf_access_token_expiresAt", 0)
-                        put("psrf_qqaccess_token", "")
-                        put("psrf_qqopenid", "")
-                        put("psrf_qqunionid", "")
-                        put("tmeAppID", "qqmusic")
-                        put("tmeLoginType", 0)
-                        put("uin", "0")
-                        put("wid", "7223299733393904640")
-                    })
+                    put("comm", UnofficialSearchAuth.qqComm())
                     put("music.search.SearchCgiService", JSONObject().apply {
                         put("module", "music.search.SearchCgiService")
                         put("method", "DoSearchForQQMusicDesktop")
@@ -1826,7 +1820,7 @@ class SourceRepository(
                 val sign = AuroraCrypto.zzcSign(body)
                 val url = baseUrl.newBuilder().addQueryParameter("sign", sign).build()
                 Request.Builder().url(url)
-                    .header("User-Agent", "QQMusic 14090508(android 12)")
+                    .header("User-Agent", UnofficialSearchAuth.QQ_USER_AGENT)
                     .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
                     .build()
             }
@@ -1835,15 +1829,18 @@ class SourceRepository(
                 .build()
             SourceType.MG -> {
                 val timestamp = System.currentTimeMillis().toString()
-                val deviceId = "963B7AA0D21511ED807EE5846EC87D20"
-                val sign = md5Hex(query + "6cdc72a439cef99a3418d2a78aa28c73" + "yyapp2d16148780a1dcc7408e06336b98cfd50" + deviceId + timestamp)
+                val deviceId = UnofficialSearchAuth.MG_DEVICE_ID
+                val sign = md5Hex(
+                    query + UnofficialSearchAuth.MG_SIGN_SALT_HEAD +
+                        UnofficialSearchAuth.MG_SIGN_SALT_TAIL + deviceId + timestamp
+                )
                 Request.Builder().url(baseUrl)
-                    .header("uiVersion", "A_music_3.6.1")
+                    .header("uiVersion", UnofficialSearchAuth.MG_UI_VERSION)
                     .header("deviceId", deviceId)
                     .header("timestamp", timestamp)
                     .header("sign", sign)
-                    .header("channel", "0146921")
-                    .header("User-Agent", "Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 Mobile Safari/534.30")
+                    .header("channel", UnofficialSearchAuth.MG_CHANNEL)
+                    .header("User-Agent", UnofficialSearchAuth.MG_USER_AGENT)
                     .build()
             }
             else -> Request.Builder().url(baseUrl)
@@ -1863,15 +1860,37 @@ class SourceRepository(
         return parsed
     }
 
+    /** 解析平台响应；不是合法 JSON 时立刻失败，避免被当成「没有搜到歌曲」。 */
+    private fun searchJson(json: String, source: SourceType): JSONObject =
+        try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            throw IllegalStateException("搜索解析失败（${source.displayName}）：响应不是合法 JSON", e)
+        }
+
+    /** 结构不认识或平台返回错误码：抛给上层转成「搜索失败」，不伪装成空搜索结果。 */
+    private fun malformedSearch(source: SourceType, reason: String): Nothing =
+        throw IllegalStateException("搜索解析失败（${source.displayName}）：$reason")
+
+    /**
+     * 解析单曲搜索响应。
+     *
+     * 契约与 [parsePlaylistSearchResponse] 一致：**非法 JSON、缺少容器、平台错误码都要抛
+     * [IllegalStateException]**，只有「结构正确、平台确实没有命中」才返回空列表。
+     * 两者若混为一谈，平台改版、限流或 WAF 拦截都会显示成「未检索到相关曲目」，
+     * 用户和开发者都无法区分「关键词无命中」与「接口已失效」。
+     */
     internal fun parseSearchResponse(json: String, source: SourceType): List<SongItem> {
         val results = mutableListOf<SongItem>()
         try {
             when (source) {
                 SourceType.WY -> {
-                    val resultObj = JSONObject(json).optJSONObject("result") ?: return emptyList()
-                    val songsArr = resultObj.optJSONArray("songs") ?: return emptyList()
+                    val resultObj = searchJson(json, source).optJSONObject("result")
+                        ?: malformedSearch(source, "缺少 result")
+                    val songsArr = resultObj.optJSONArray("songs")
+                        ?: malformedSearch(source, "缺少 result.songs")
                     for (i in 0 until songsArr.length()) {
-                        val s = songsArr.getJSONObject(i)
+                        val s = songsArr.optJSONObject(i) ?: continue
                         val id = s.optString("id")
                         val name = s.optString("name")
                         val singer = decodeDisplayText(firstArrayName(s.optJSONArray("artists") ?: s.optJSONArray("ar")))
@@ -1897,9 +1916,10 @@ class SourceRepository(
                 }
                 SourceType.KW -> {
                     val cleaned = if (json.startsWith("{")) json else json.substringAfter("='").substringBefore("';")
-                    val abslist = JSONObject(cleaned).optJSONArray("abslist") ?: return emptyList()
+                    val abslist = searchJson(cleaned, source).optJSONArray("abslist")
+                        ?: malformedSearch(source, "缺少 abslist")
                     for (i in 0 until abslist.length()) {
-                        val item = abslist.getJSONObject(i)
+                        val item = abslist.optJSONObject(i) ?: continue
                         val id = item.optString("DC_TARGETID", item.optString("MUSICRID", "").replace("MUSIC_", ""))
                         val name = item.optString("SONGNAME", "未知曲目").replace("&nbsp;", " ")
                         val singer = decodeDisplayText(item.optString("ARTIST", "未知歌手"))
@@ -1922,12 +1942,14 @@ class SourceRepository(
                     }
                 }
                 SourceType.KG -> {
-                    val obj = JSONObject(json)
-                    if (obj.optInt("error_code", -1) != 0) return emptyList()
-                    val list = obj.optJSONObject("data")?.optJSONArray("lists") ?: return emptyList()
+                    val obj = searchJson(json, source)
+                    val errorCode = obj.optInt("error_code", -1)
+                    if (errorCode != 0) malformedSearch(source, "error_code=$errorCode")
+                    val list = obj.optJSONObject("data")?.optJSONArray("lists")
+                        ?: malformedSearch(source, "缺少 data.lists")
                     val seen = HashSet<String>()
                     for (i in 0 until list.length()) {
-                        val item = list.getJSONObject(i)
+                        val item = list.optJSONObject(i) ?: continue
                         val id = item.optString("Audioid")
                         if (id.isBlank() || !seen.add(id)) continue
                         val suffix = item.optString("Suffix")
@@ -1951,13 +1973,17 @@ class SourceRepository(
                     }
                 }
                 SourceType.TX -> {
-                    val obj = JSONObject(json)
-                    if (obj.optInt("code", -1) != 0) return emptyList()
-                    val service = obj.optJSONObject("music.search.SearchCgiService") ?: obj.optJSONObject("req") ?: return emptyList()
-                    if (service.optInt("code", -1) != 0) return emptyList()
-                    val list = service.optJSONObject("data")?.optJSONObject("body")?.optJSONObject("song")?.optJSONArray("list") ?: return emptyList()
+                    val obj = searchJson(json, source)
+                    val code = obj.optInt("code", -1)
+                    if (code != 0) malformedSearch(source, "code=$code")
+                    val service = obj.optJSONObject("music.search.SearchCgiService") ?: obj.optJSONObject("req")
+                        ?: malformedSearch(source, "缺少 music.search.SearchCgiService")
+                    val serviceCode = service.optInt("code", -1)
+                    if (serviceCode != 0) malformedSearch(source, "service.code=$serviceCode")
+                    val list = service.optJSONObject("data")?.optJSONObject("body")?.optJSONObject("song")?.optJSONArray("list")
+                        ?: malformedSearch(source, "缺少 data.body.song.list")
                     for (i in 0 until list.length()) {
-                        val item = list.getJSONObject(i)
+                        val item = list.optJSONObject(i) ?: continue
                         val id = item.optString("id", item.optString("mid"))
                         val name = item.optString("title")
                         val singer = decodeDisplayText(firstArrayName(item.optJSONArray("singer")))
@@ -1973,9 +1999,11 @@ class SourceRepository(
                     }
                 }
                 SourceType.MG -> {
-                    val obj = JSONObject(json)
-                    if (obj.optString("code") != "000000") return emptyList()
-                    val groups = obj.optJSONObject("songResultData")?.optJSONArray("resultList") ?: return emptyList()
+                    val obj = searchJson(json, source)
+                    val code = obj.optString("code")
+                    if (code != "000000") malformedSearch(source, "code=$code")
+                    val groups = obj.optJSONObject("songResultData")?.optJSONArray("resultList")
+                        ?: malformedSearch(source, "缺少 songResultData.resultList")
                     val seen = HashSet<String>()
                     for (i in 0 until groups.length()) {
                         val group = groups.optJSONArray(i) ?: continue
@@ -1999,8 +2027,11 @@ class SourceRepository(
                 }
                 SourceType.CUSTOM -> Unit
             }
-        } catch (e: Throwable) {
-            Log.e("SourceRepository", "Failed to parse search response", e)
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (e: Exception) {
+            // 兜底：条目字段异常同样视为「解析失败」，不再静默返回已收集的部分结果。
+            malformedSearch(source, e.message ?: e::class.simpleName.orEmpty())
         }
         return results
     }
@@ -2364,4 +2395,23 @@ internal object AuroraCrypto {
 
     private fun md5(text: String): String =
         ByteString.of(*MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))).hex()
+}
+
+/**
+ * 搜索请求的异常收敛：普通异常折叠成 [Result.failure]，协程取消原样抛出。
+ *
+ * 用单个 `catch (e: Exception)` 包住整个请求会把 [CancellationException] 一起吞掉，
+ * 请求被新请求作废或 ViewModel 销毁后协程无法立即退出，结构化并发失效（Issue #IL1ZB6）。
+ */
+internal inline fun <T> guardSearchResult(
+    label: String,
+    query: String,
+    block: () -> Result<T>
+): Result<T> = try {
+    block()
+} catch (cancel: kotlinx.coroutines.CancellationException) {
+    throw cancel
+} catch (e: Exception) {
+    Log.e("SourceRepository", "$label failed: $query", e)
+    Result.failure(e)
 }

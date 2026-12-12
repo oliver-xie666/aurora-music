@@ -1,7 +1,6 @@
 package cn.toside.music.nativeapp.ui.screens.playlist
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -53,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
@@ -73,8 +74,6 @@ import cn.toside.music.nativeapp.ui.screens.download.DownloadBatch
 import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 全屏歌单详情页。
@@ -372,21 +371,22 @@ private fun DetailTopBar(
     }
 }
 
+/** 头图边长。取图与布局共用一份，避免改了尺寸仍按旧尺寸请求。 */
+private val HeroCoverSize = 168.dp
+
 @Composable
 private fun PlaylistHero(playlist: OpenedPlaylist) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl) {
-        value = if (playlist.coverUrl.isBlank()) null else withContext(Dispatchers.IO) {
-            runCatching {
-                java.net.URL(playlist.coverUrl.replace("{size}", "500")).openStream().use(BitmapFactory::decodeStream)
-            }.getOrNull()
-        }
+    // 头图统一走 CoverLoader：8s 超时、LRU 缓存、降采样，离开页面时随协程一并取消。
+    val coverSizePx = with(LocalDensity.current) { HeroCoverSize.roundToPx() }
+    val bitmap by produceState<Bitmap?>(initialValue = null, playlist.coverUrl, coverSizePx) {
+        value = CoverLoader.load(url = playlist.coverUrl, sizePx = coverSizePx)
     }
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.size(168.dp).clip(RoundedCornerShape(20.dp))
+            modifier = Modifier.size(HeroCoverSize).clip(RoundedCornerShape(20.dp))
                 .background(AuroraTheme.colors.cardBackground)
                 .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(20.dp))
         ) {

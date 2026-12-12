@@ -55,7 +55,7 @@ data class PlaybackUiState(
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val searchQuery: String = "",
-    // 歌单搜索（docs/features/09-playlist-search.md）
+    // 歌单搜索（docs/features/11-playlist-search.md）
     val searchCategory: SearchCategory = SearchCategory.SONG,
     val playlistSearchResults: List<PlaylistRecommendation> = emptyList(),
     val isSearchingPlaylists: Boolean = false,
@@ -69,6 +69,8 @@ data class PlaybackUiState(
     // 下载
     val downloadsUnlocked: Boolean = false,
     val downloadTasks: List<DownloadTask> = emptyList(),
+    /** 下载记录还在从磁盘恢复；下载页此时应显示载入中，而不是「还没有下载」。 */
+    val downloadRestoring: Boolean = false,
     val downloadFilter: DownloadFilter = DownloadFilter.ALL,
     val isDownloadManagerOpen: Boolean = false,
     /** 同时下载数量上限，来自设置。 */
