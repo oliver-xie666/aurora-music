@@ -7,6 +7,7 @@ import cn.toside.music.nativeapp.data.ProcessScope
 import cn.toside.music.nativeapp.data.download.DownloadRepository
 import cn.toside.music.nativeapp.data.download.DownloadRepositoryHolder
 import cn.toside.music.nativeapp.data.download.DownloadService
+import cn.toside.music.nativeapp.data.download.DownloadServicePolicy
 import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
@@ -139,6 +140,14 @@ class PlaybackViewModel @JvmOverloads constructor(
             downloadRepository.tasks.collect { tasks ->
                 _uiState.update { it.copy(downloadTasks = tasks) }
                 syncDownloadService(tasks)
+            }
+        }
+        // 恢复在后台线程跑，首帧读到的往往是空表；把「还在载入」如实告诉界面，
+        // 否则下载页会先闪一次空态再跳出上百条记录。
+        _uiState.update { it.copy(downloadRestoring = !downloadRepository.loaded.value) }
+        viewModelScope.launch {
+            downloadRepository.loaded.collect { loaded ->
+                _uiState.update { it.copy(downloadRestoring = !loaded) }
             }
         }
     }
@@ -379,8 +388,8 @@ class PlaybackViewModel @JvmOverloads constructor(
     /** 有排队或下载中的任务时保活前台服务，全部结束后由服务自行退出。 */
     private fun syncDownloadService(tasks: List<DownloadTask>) {
         val context = runCatching { AuroraApplication.instance }.getOrNull() ?: return
-        val hasActive = tasks.any { it.status == DownloadStatus.WAITING || it.status == DownloadStatus.RUNNING }
-        if (!hasActive) return
+        val hasActive = tasks.any { it.status.isActive }
+        if (!DownloadServicePolicy.needsStart(hasActive, DownloadService.isRunning)) return
         runCatching {
             androidx.core.content.ContextCompat.startForegroundService(
                 context,

@@ -30,13 +30,19 @@ Gitee 上 9 个 open issue（IL1Z89 / IL1Z8F / IL1ZB0 / IL1ZB2 / IL1ZB5 / IL1ZB6
 
 当前环境没有 Gitee 私人令牌，Gitee REST API 的写操作（评论、关闭 issue、合并 PR）无法执行，以下动作需要人工完成或先提供令牌。
 
-### 3.1 合并 PR（最高优先级）
+### 3.1 合并 PR（已完成）
 
-`gitee/develop/v1` 现状**带有一个崩溃缺陷**：批量下载连续入队时，队列持久化占用主线程，挤占 `startForegroundService()` 之后的 `startForeground()` 时间窗，触发 `ForegroundServiceDidNotStartInTimeException`。修复在 PR #16，未合入。三条 PR 是叠栈，必须按序合并：
+2026-12-12 已在 Gitee 网页端按序合并，全部落入 `develop/v1`：
 
-1. #16 `bugfix/v1.0.0-download-service-fgs-timeout` → `develop/v1`
-2. #17 `refactor/v1.0.0-async-restore-download-queue` → #16 的分支
-3. #18 `feat/v1.0.0-download-queue-retention` → #17 的分支
+| PR | 结果 | 合并时间 |
+| --- | --- | --- |
+| !16 `bugfix/v1.0.0-download-service-fgs-timeout` | merged | 12:16:39 |
+| !17 `refactor/v1.0.0-async-restore-download-queue` | merged（目标分支先由 #16 分支改为 `develop/v1`） | 12:18:53 |
+| !18 `feat/v1.0.0-download-queue-retention` | merged（目标分支先由 #17 分支改为 `develop/v1`） | 12:20:34 |
+
+原始状态是三条 PR 首尾叠栈（#17 以 #16 分支为基线、#18 以 #17 分支为基线），直接合并会把改动落回旧分支而非集成分支，因此先把 #17、#18 的目标分支改为 `develop/v1` 再合并；#16 合入后其提交已在集成分支中，改基线不丢提交。
+
+合并前置条件：代码审查规则要求「评审 1 人 / 测试 1 人」，需在 PR「文件」页签的「代码评审」面板提交「通过」并勾选审查与测试两项；仅在评论页点击「审查通过」「测试通过」不解除合并门禁（页面仍显示「暂不能合并」）。
 
 ### 3.2 关闭九个 issue
 

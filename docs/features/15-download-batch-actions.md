@@ -84,6 +84,6 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 9. 风险与回滚
 
-- **已知缺陷（未修复，优先级最高）**：批量下载会在短时间内连续发起多次入队，队列持久化若在主线程执行，会挤占 `startForegroundService()` 之后的 `startForeground()` 时间窗，真机上触发 `ForegroundServiceDidNotStartInTimeException` 崩溃。修复在 PR #16（`bugfix/v1.0.0-download-service-fgs-timeout`）——把持久化移到 worker dispatcher，并保证进入前台路径无条件调用 `startForeground()`；**该 PR 尚未合入**，故本分支现状仍带此缺陷。合入前不要把批量操作当作稳定路径。
+- **已修复的历史缺陷**：批量下载会在短时间内连续发起多次入队，队列持久化若在主线程执行（实测 2268 条任务、1.28 MB prefs，O(n²) 串行化、ANR 超 5 s），会挤占 `startForegroundService()` 之后的 `startForeground()` 时间窗，真机上触发 `ForegroundServiceDidNotStartInTimeException` 崩溃。修复为 !16（`bugfix/v1.0.0-download-service-fgs-timeout`，2026-12-12 合入 `develop/v1`）：持久化移到 worker dispatcher，进入前台路径无条件调用 `startForeground()`，服务停止时清理等待记录。真机复测 1134 条队列无 ANR、无 FGS 超时，回归用例 `DownloadRepositoryPersistTest`、`DownloadServicePolicyTest`（见 `features/05-song-download.md` 的 2026-12-11 复测记录）。
 - 批量删除不可撤销，只能重下；确认框是唯一防线
 - 回滚方式：去掉顶栏批量入口（`onBatchToggle`）即可退回单条操作，领域层 `DownloadBatchPolicy` 无副作用可保留
