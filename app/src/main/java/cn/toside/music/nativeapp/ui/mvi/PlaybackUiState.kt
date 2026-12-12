@@ -7,6 +7,7 @@ import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.DownloadTask
+import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
 import cn.toside.music.nativeapp.domain.model.LyricLine
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
@@ -66,6 +67,8 @@ data class PlaybackUiState(
     val isImportingSource: Boolean = false,
     val sourceImportError: String? = null,
     val favoriteSongs: List<SongItem> = emptyList(),
+    /** 收藏的歌单本体（最近收藏在前），与 [favoriteSongs] 是两个独立维度。 */
+    val favoritePlaylists: List<FavoritePlaylist> = emptyList(),
     // 下载
     val downloadsUnlocked: Boolean = false,
     val downloadTasks: List<DownloadTask> = emptyList(),

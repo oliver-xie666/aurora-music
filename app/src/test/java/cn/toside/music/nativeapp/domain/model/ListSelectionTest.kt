@@ -8,13 +8,13 @@ import org.junit.Test
  *
  * 断言的是用户可观察的行为：长按进入多选、点谁选谁、全选/全不选、退出后清空。
  */
-class SongSelectionTest {
+class ListSelectionTest {
 
     private val allIndices = listOf(0, 1, 2, 3)
 
     @Test
     fun testInitialStateIsInactiveAndEmpty() {
-        val selection = SongSelection()
+        val selection = ListSelection()
 
         assertThat(selection.isActive).isFalse()
         assertThat(selection.count).isEqualTo(0)
@@ -23,7 +23,7 @@ class SongSelectionTest {
 
     @Test
     fun testLongPressStartsSelectionAndSelectsRow() {
-        val selection = SongSelection().toggle(2)
+        val selection = ListSelection().toggle(2)
 
         assertThat(selection.isActive).isTrue()
         assertThat(selection.contains(2)).isTrue()
@@ -32,7 +32,7 @@ class SongSelectionTest {
 
     @Test
     fun testToggleDeselectsOnlyTheTappedRow() {
-        val selection = SongSelection().toggle(1).toggle(3).toggle(1)
+        val selection = ListSelection().toggle(1).toggle(3).toggle(1)
 
         assertThat(selection.isActive).isTrue()
         assertThat(selection.contains(1)).isFalse()
@@ -42,7 +42,7 @@ class SongSelectionTest {
 
     @Test
     fun testSelectAllThenClearAllStaysInSelectionMode() {
-        val selected = SongSelection().selectAll(allIndices)
+        val selected = ListSelection().selectAll(allIndices)
         assertThat(selected.isActive).isTrue()
         assertThat(selected.isAllSelected(allIndices)).isTrue()
         assertThat(selected.count).isEqualTo(4)
@@ -55,7 +55,7 @@ class SongSelectionTest {
 
     @Test
     fun testToggleAllAlternatesBetweenAllAndNone() {
-        val all = SongSelection().toggleAll(allIndices)
+        val all = ListSelection().toggleAll(allIndices)
         assertThat(all.isAllSelected(allIndices)).isTrue()
 
         val none = all.toggleAll(allIndices)
@@ -71,13 +71,13 @@ class SongSelectionTest {
 
     @Test
     fun testEmptyListIsNeverAllSelected() {
-        assertThat(SongSelection().selectAll(emptyList()).isAllSelected(emptyList())).isFalse()
-        assertThat(SongSelection().isPartiallySelected(emptyList())).isFalse()
+        assertThat(ListSelection().selectAll(emptyList()).isAllSelected(emptyList())).isFalse()
+        assertThat(ListSelection().isPartiallySelected(emptyList())).isFalse()
     }
 
     @Test
     fun testExitClearsEverything() {
-        val selection = SongSelection().selectAll(allIndices).exit()
+        val selection = ListSelection().selectAll(allIndices).exit()
 
         assertThat(selection.isActive).isFalse()
         assertThat(selection.count).isEqualTo(0)
@@ -86,12 +86,12 @@ class SongSelectionTest {
     @Test
     fun testPickReturnsOnlySelectedRowsInListOrder() {
         val songs = listOf("a", "b", "c", "d")
-        val selection = SongSelection().toggle(3).toggle(1)
+        val selection = ListSelection().toggle(3).toggle(1)
 
         assertThat(selection.pick(songs)).containsExactly("b", "d").inOrder()
-        assertThat(SongSelection().pick(songs)).isEmpty()
+        assertThat(ListSelection().pick(songs)).isEmpty()
 
         // 下标越界不应崩溃：歌单可能在选中后刷新。
-        assertThat(SongSelection(selectedIndices = setOf(99)).pick(songs)).isEmpty()
+        assertThat(ListSelection(selectedIndices = setOf(99)).pick(songs)).isEmpty()
     }
 }
