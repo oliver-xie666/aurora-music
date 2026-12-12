@@ -21,7 +21,7 @@ Gitee 上 9 个 open issue（IL1Z89 / IL1Z8F / IL1ZB0 / IL1ZB2 / IL1ZB5 / IL1ZB6
 ## 2. 本轮已处置
 
 - 本地 `develop/v1` 快进至 `gitee/develop/v1`（此前落后 18 个提交，工作副本不含这九项修复）
-- 闸门①实测：`./gradlew testDebugUnitTest` 通过，mobile 与 tvcar 各 240 项用例、0 失败
+- 闸门①实测：`./gradlew testDebugUnitTest` 通过，mobile 与 tvcar 各 240 项用例、0 失败（当日收尾复测升至各 264 项，见第 5 节）
 - 补 `docs/features/15-download-batch-actions.md`，`docs/README.md` 索引加第 15 行
 - 补 `02` / `05` / `11` / `14` 四篇的「最后验证」行为 2026-12-11，并按 AGENTS.md §7 写清取证路径
 - 本地试合三条待合 PR 分支：`#16 → #17 → #18` 依次 `--no-ff` 合并**无冲突**（临时分支已删除，未推送）
@@ -74,4 +74,4 @@ Gitee 未按 `fixes #编号` 自动关联，原因是这九次合并为本地 `m
 
 ## 5. 附带发现
 
-AGENTS.md §4 写的「单测基线 141 项」已过期，当前实测 mobile / tvcar 各 240 项。硬约束文件未擅自改动，待确认后更新。
+AGENTS.md §4 写的「单测基线 141 项」已过期。2026-12-12 收尾时把基线更新为 **264 项**（mobile / tvcar 各 264、0 失败），比上午实测的 240 项多 24 项，来自 !16 / !17 / !18 新增的下载队列持久化与淘汰用例。
