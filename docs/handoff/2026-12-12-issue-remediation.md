@@ -25,10 +25,12 @@ Gitee 上 9 个 open issue（IL1Z89 / IL1Z8F / IL1ZB0 / IL1ZB2 / IL1ZB5 / IL1ZB6
 - 补 `docs/features/15-download-batch-actions.md`，`docs/README.md` 索引加第 15 行
 - 补 `02` / `05` / `11` / `14` 四篇的「最后验证」行为 2026-12-11，并按 AGENTS.md §7 写清取证路径
 - 本地试合三条待合 PR 分支：`#16 → #17 → #18` 依次 `--no-ff` 合并**无冲突**（临时分支已删除，未推送）
+- !19 `chore/v1.0.0-issue-remediation-docs` 评审通过并合入 `develop/v1`（文档补齐与 05 冲突解决），源分支已随合并删除
+- !16 / !17 / !18 三条叠栈 PR 已按序合入 `develop/v1`（详见 3.1）
 
-## 3. 待处置（必须在 Gitee 上操作）
+## 3. Gitee 侧处置（已全部执行完毕）
 
-当前环境没有 Gitee 私人令牌，Gitee REST API 的写操作（评论、关闭 issue、合并 PR）无法执行，以下动作需要人工完成或先提供令牌。
+当前环境没有 Gitee 私人令牌，REST API 的写操作不可用；以下动作全部通过 WorkBuddy 内置浏览器在网页端手工完成（用户已登录）。
 
 ### 3.1 合并 PR（已完成）
 
@@ -44,17 +46,27 @@ Gitee 上 9 个 open issue（IL1Z89 / IL1Z8F / IL1ZB0 / IL1ZB2 / IL1ZB5 / IL1ZB6
 
 合并前置条件：代码审查规则要求「评审 1 人 / 测试 1 人」，需在 PR「文件」页签的「代码评审」面板提交「通过」并勾选审查与测试两项；仅在评论页点击「审查通过」「测试通过」不解除合并门禁（页面仍显示「暂不能合并」）。
 
-### 3.2 关闭九个 issue
+### 3.2 关闭九个 issue（已完成）
 
-Gitee 按 `fixes #编号` 的提交信息无法自动关联（这九次是本地 merge 后直推，未经 PR），需逐条回帖后手动关闭。建议回帖模板：
+2026-12-12 已在 Gitee 网页端逐条回帖并置为「已完成」，`GET /issues?state=open` 返回 0 条。回帖统一给出提交、合并提交、改动要点、单测结论、真机取证路径与功能文档位置。
 
-> 已在 `develop/v1` 修复并合入，提交 `<hash>`，合并提交 `<merge-hash>`。真机取证：`test-results/adb/2026-12-11-issues/<截图>`。功能文档：`docs/features/<NN>-<name>.md` 的「最后验证」行。
+| Issue | 提交 | 合并 | 取证 | 文档 |
+| --- | --- | --- | --- | --- |
+| IL1Z89 | `cc50700` | `8d5405a` | `IL1Z89-migu.png`、`IL1Z89-offline-error.png` | `11-playlist-search.md` 第 10 节 |
+| IL1Z8F | `942bb5f` | `6e941da` | `IL1Z8F-empty-after.png` | `11-playlist-search.md` |
+| IL1ZB0 | `08abba4` | `e505dc9` | `IL1ZB0-1..3-*.png` | `11-playlist-search.md` |
+| IL1ZB2 | `855c946` | `ac77160` | `IL1ZB2-*.png`（5 张） | `02-discovery-and-playlist.md`、`14-player-album-cover.md` |
+| IL1ZB5 | `c3831a9` | `3fda7d6` | `IL1ZB5-*.png`（4 张） | `11-playlist-search.md` |
+| IL1ZB6 | `b1fbd88` | `e8333c7` | `IL1ZB6-search-love.png` | `11-playlist-search.md` |
+| IL1ZD0 | `3de30f0` | `6f9dbb8` | `IL1ZD0-*.png`（3 张） | `14-player-album-cover.md` |
+| IL20UI | `4108f47` | `a7cf4bb` | `IL20UI-*.png`（8 张） | `15-download-batch-actions.md`、`05-song-download.md` |
+| IL214X | `39f94d7` | `cab8cab` | `IL214X-*.png`（4 张） | 本文（跨页布局，无独立功能文档；修复点为 `AppNavigation` 的 Scaffold `contentWindowInsets`） |
 
-逐条对应：IL1Z89 → `cc50700` / `8d5405a` / `IL1Z89-*.png` / `02`；IL1Z8F → `942bb5f` / `6e941da` / `IL1Z8F-empty-after.png` / `02`；IL1ZB0 → `08abba4` / `e505dc9` / `IL1ZB0-1..3-*.png` / `11`；IL1ZB2 → `855c946` / `ac77160` / `IL1ZB2-*.png` / `02`；IL1ZB5 → `c3831a9` / `3fda7d6` / `IL1ZB5-*.png` / `11`；IL1ZB6 → `b1fbd88` / `e8333c7` / `IL1ZB6-search-love.png` / `02`；IL1ZD0 → `3de30f0` / `6f9dbb8` / `IL1ZD0-*.png` / `14`；IL20UI → `4108f47` / `a7cf4bb` / `IL20UI-*.png` / `15`；IL214X → `39f94d7` / `cab8cab` / `IL214X-*.png` / 本文（暂无独立功能文档，修复点为 `AppNavigation` 的 Scaffold `contentWindowInsets`，四页回归截图齐备）。
+Gitee 未按 `fixes #编号` 自动关联，原因是这九次合并为本地 `merge --no-ff` 后直推，未经 PR；后续此类改动应走 PR，以便 issue 自动关联。
 
-### 3.3 发布
+### 3.3 发布（待决策）
 
-`gitee/develop/v1` 领先 `gitee/main` 27 个提交（上次发布 PR #9，2026-12-10），九个修复均未进入 `main`。建议在 #16/#17/#18 合入并复测后再开 `develop/v1 → main` 的 PR。
+`gitee/develop/v1` 领先 `gitee/main` 27 个提交以上（上次发布 PR #9，2026-12-10），九个修复与 !16/!17/!18 的下载稳定性改动均未进入 `main`。建议在真机复测通过后再开 `develop/v1 → main` 的 PR，不在无人复核的情况下直接推进发布。
 
 ## 4. 流程缺口（本轮只记录，不改流程）
 
