@@ -4,6 +4,9 @@ import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
+import cn.toside.music.nativeapp.domain.model.SourceType
+import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
+import cn.toside.music.nativeapp.data.repository.toFavoritePlaylist
 import cn.toside.music.nativeapp.domain.player.PlaybackQueueManager
 import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
@@ -193,6 +196,82 @@ class PlaybackViewModelTest {
         viewModel.onIntent(PlaybackIntent.ToggleLike("1"))
         testDispatcher.scheduler.advanceUntilIdle()
         assertThat(viewModel.uiState.value.favoriteSongs).isEmpty()
+    }
+
+    /**
+     * 需求核心：歌单详情页的收藏按钮收藏的是「歌单」这个分类项，
+     * 不再把歌单里的歌批量塞进收藏曲目。
+     */
+    @Test
+    fun favoritingPlaylistSavesPlaylistInsteadOfItsSongs() = runTest(testDispatcher) {
+        val playlist = cn.toside.music.nativeapp.data.repository.OpenedPlaylist(
+            title = "夜跑低音",
+            source = cn.toside.music.nativeapp.domain.model.SourceType.TX,
+            id = "10086",
+            songs = listOf(
+                SongItem(id = "a", name = "Track A", singer = "X", durationMs = 1_000L),
+                SongItem(id = "b", name = "Track B", singer = "Y", durationMs = 2_000L)
+            )
+        )
+
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(playlist))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.favoritePlaylists).hasSize(1)
+        assertThat(state.favoritePlaylists.single().id).isEqualTo("10086")
+        assertThat(state.favoritePlaylists.single().title).isEqualTo("夜跑低音")
+        assertThat(state.favoritePlaylists.single().songCount).isEqualTo(2)
+        assertThat(state.favoriteSongs).isEmpty()
+
+        // 再点一次即取消收藏，收藏曲目仍然不受影响。
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(playlist))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoritePlaylists).isEmpty()
+        assertThat(viewModel.uiState.value.favoriteSongs).isEmpty()
+    }
+
+    @Test
+    fun batchRemoveFavoriteSongsKeepsTheUnselectedOnes() = runTest(testDispatcher) {
+        sampleSongs.forEach { viewModel.settingsRepository.toggleFavorite(it) }
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoriteSongs).hasSize(3)
+
+        viewModel.onIntent(PlaybackIntent.RemoveFavoriteSongs(listOf(sampleSongs[1])))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.favoriteSongs.map { it.id })
+            .containsExactly("1", "3").inOrder()
+
+        // 再删一首，确认可以连续批量操作。
+        viewModel.onIntent(PlaybackIntent.RemoveFavoriteSongs(listOf(sampleSongs[2])))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoriteSongs.map { it.id }).containsExactly("1")
+    }
+
+    @Test
+    fun batchRemoveFavoritePlaylistsLeavesSongsUntouched() = runTest(testDispatcher) {
+        sampleSongs.forEach { viewModel.settingsRepository.toggleFavorite(it) }
+        val first = OpenedPlaylist(
+            title = "夜跑低音",
+            source = SourceType.TX,
+            id = "10086",
+            songs = listOf(sampleSongs.first())
+        )
+        val second = OpenedPlaylist(title = "清晨民谣", source = SourceType.KW, id = "20010")
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(first))
+        viewModel.onIntent(PlaybackIntent.ToggleFavoritePlaylist(second))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.favoritePlaylists).hasSize(2)
+
+        viewModel.onIntent(
+            PlaybackIntent.RemoveFavoritePlaylists(listOf(first.toFavoritePlaylist()))
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.favoritePlaylists.map { it.id }).containsExactly("20010")
+        // 批量取消收藏歌单不得顺带动收藏曲目。
+        assertThat(viewModel.uiState.value.favoriteSongs).hasSize(3)
     }
 
     @Test

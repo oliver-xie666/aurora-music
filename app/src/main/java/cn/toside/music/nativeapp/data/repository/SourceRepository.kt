@@ -81,7 +81,12 @@ data class OpenedPlaylist(
     val coverUrl: String = "",
     val description: String = "",
     val playCount: Long = 0L,
-    val songs: List<SongItem> = emptyList()
+    val songs: List<SongItem> = emptyList(),
+    /**
+     * 平台侧歌单 ID（已从链接规整）。
+     * 收藏歌单只需存这个 ID 就能重新打开，不必把整份曲目落盘。
+     */
+    val id: String = ""
 )
 
 enum class SourceOrigin(val label: String) {
@@ -1098,11 +1103,13 @@ class SourceRepository(
                 Result.failure(IllegalStateException("歌单已打开，但平台没有返回歌曲"))
             } else {
                 val merged = mergePlaylistSeed(result, seed)
+                // 各平台 fetcher 拿不到规整后的 ID，统一在这里补：收藏歌单要用它重新打开。
+                val withId = merged.copy(id = id)
                 Result.success(
-                    if (merged.title.isBlank()) {
-                        merged.copy(title = "${source.displayName}歌单 $id")
+                    if (withId.title.isBlank()) {
+                        withId.copy(title = "${source.displayName}歌单 $id")
                     } else {
-                        merged
+                        withId
                     }
                 )
             }

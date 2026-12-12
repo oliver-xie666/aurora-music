@@ -12,7 +12,7 @@
 
 统一用 `SharedPreferences` 存 key-value，复杂结构序列化成 JSON 字符串：
 
-- `aurora_settings_prefs`：`favorite_songs`（JSON 数组）、`theme_mode`、`pref_quality`、`download_folder`、`installed_sources`、`active_source_id`
+- `aurora_settings_prefs`：`favorite_songs`（JSON 数组）、`favorite_playlists`（JSON 数组，收藏歌单，与 `favorite_songs` 相互独立）、`theme_mode`、`pref_quality`、`download_folder`、`installed_sources`、`active_source_id`
 - `aurora_download_prefs`：下载任务队列
 - 大文件走文件系统：`filesDir/sources/<uuid>.js`（脚本）、`filesDir/latest_crash.txt`（崩溃现场）
 
