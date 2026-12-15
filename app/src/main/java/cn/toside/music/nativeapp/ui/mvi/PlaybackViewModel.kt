@@ -8,6 +8,7 @@ import cn.toside.music.nativeapp.data.download.DownloadRepository
 import cn.toside.music.nativeapp.data.download.DownloadRepositoryHolder
 import cn.toside.music.nativeapp.data.download.DownloadService
 import cn.toside.music.nativeapp.data.download.DownloadServicePolicy
+import cn.toside.music.nativeapp.data.download.LocalFileResolver
 import cn.toside.music.nativeapp.data.engine.QuickJsSourceEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngine
 import cn.toside.music.nativeapp.data.player.PlaybackEngineHolder
@@ -18,6 +19,7 @@ import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.data.repository.toFavoritePlaylist
 import cn.toside.music.nativeapp.domain.download.DownloadFolder
+import cn.toside.music.nativeapp.domain.download.LocalDownloadIndex
 import cn.toside.music.nativeapp.domain.download.DownloadGroup
 import cn.toside.music.nativeapp.domain.download.PlaylistDownloadBatch
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
@@ -30,6 +32,8 @@ import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.domain.player.PlaybackQueueManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -37,6 +41,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -58,7 +63,15 @@ class PlaybackViewModel @JvmOverloads constructor(
     val settingsRepository: SettingsRepository = SettingsRepository(
         context = runCatching { AuroraApplication.instance }.getOrNull()
     ),
-    engine: PlaybackEngine? = null
+    engine: PlaybackEngine? = null,
+    /** 测试可注入仓库，便于构造「已完成且文件还在」的任务验证跳过逻辑。 */
+    private val downloadRepositoryOverride: DownloadRepository? = null,
+    /** 文件可读性判定；默认走 [LocalFileResolver]，测试可注入。 */
+    private val localFileAvailability: (DownloadTask) -> Boolean = { task ->
+        LocalFileResolver.isAvailable(runCatching { AuroraApplication.instance }.getOrNull(), task)
+    },
+    /** 索引计算的调度器，默认 IO；测试可注入测试调度器避免异步竞态。 */
+    private val indexDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlaybackUiState(isLoadingRecommendations = true))
@@ -84,7 +97,7 @@ class PlaybackViewModel @JvmOverloads constructor(
 
     init {
         val appContext = runCatching { AuroraApplication.instance }.getOrNull()
-        downloadRepository = DownloadRepository(
+        downloadRepository = downloadRepositoryOverride ?: DownloadRepository(
             context = appContext,
             sourceRepository = sourceRepository,
             // 下载必须活到进程结束：挂在 viewModelScope 上会在退出界面时被取消。
@@ -156,8 +169,20 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
+            // 文件可读性检查走 IO；只在「已完成任务」的签名变化时重算，避免每次进度 tick
+            // 都对上千条已完成记录重复 openFileDescriptor。
+            var lastSignature: List<String> = emptyList()
+            var lastIndex = LocalDownloadIndex()
             downloadRepository.tasks.collect { tasks ->
-                _uiState.update { it.copy(downloadTasks = tasks) }
+                val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
+                val signature = completed.map { "${it.id}|${it.contentUri}|${it.tempPath}|${it.folder}" }
+                if (signature != lastSignature) {
+                    lastIndex = withContext(indexDispatcher) {
+                        LocalDownloadIndex.of(completed) { localFileAvailability(it) }
+                    }
+                    lastSignature = signature
+                }
+                _uiState.update { it.copy(downloadTasks = tasks, localDownloadIndex = lastIndex) }
                 syncDownloadService(tasks)
             }
         }
@@ -304,7 +329,8 @@ class PlaybackViewModel @JvmOverloads constructor(
                 _uiState.update { it.copy(activeSourcePackage = null, isImportingSource = false, sourceImportError = null) }
             }
             is PlaybackIntent.OpenSongActions -> _uiState.update { it.copy(songActionTarget = intent.song) }
-            is PlaybackIntent.EnqueueDownload -> enqueueDownload(intent.songs, intent.quality)
+            is PlaybackIntent.EnqueueDownload ->
+                enqueueDownload(intent.songs, intent.quality, intent.skipDownloaded)
             is PlaybackIntent.PrepareFavoritePlaylistDownload ->
                 prepareFavoritePlaylistDownload(intent.playlists)
             is PlaybackIntent.EnqueueFavoritePlaylistDownload ->
@@ -363,27 +389,25 @@ class PlaybackViewModel @JvmOverloads constructor(
         DebugLogStore.add("DOWNLOAD", "本地播放：${task.song.name}")
     }
 
-    /** 文件可能被用户在文件管理器里删掉，播放前先确认可读。 */
-    private fun resolveLocalUri(context: android.content.Context?, task: DownloadTask): String? {
-        val raw = task.contentUri.ifBlank { task.tempPath }
-        if (raw.isBlank()) return null
-        if (raw.startsWith("content://")) {
-            val readable = runCatching {
-                context?.contentResolver?.openFileDescriptor(android.net.Uri.parse(raw), "r")?.use { true }
-            }.getOrNull() == true
-            return raw.takeIf { readable }
-        }
-        val path = if (raw.startsWith("file://")) android.net.Uri.parse(raw).path.orEmpty() else raw
-        val file = java.io.File(path)
-        return if (file.isFile && file.length() > 0L) android.net.Uri.fromFile(file).toString() else null
-    }
+    /** 文件可能被用户在文件管理器里删掉，播放前先确认可读；与已下载标记共用同一套判定。 */
+    private fun resolveLocalUri(context: android.content.Context?, task: DownloadTask): String? =
+        LocalFileResolver.uriOrNull(context, task)
 
-    private fun enqueueDownload(songs: List<SongItem>, quality: AudioQuality) {
+    private fun enqueueDownload(songs: List<SongItem>, quality: AudioQuality, skipDownloaded: Boolean) {
         if (!_uiState.value.downloadsUnlocked) {
             viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("下载功能尚未解锁")) }
             return
         }
-        val added = downloadRepository.enqueue(songs, quality)
+        val candidates = if (skipDownloaded) {
+            _uiState.value.localDownloadIndex.withoutDownloaded(songs)
+        } else {
+            songs
+        }
+        if (candidates.isEmpty()) {
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("所选歌曲都已下载，无需重复添加")) }
+            return
+        }
+        val added = downloadRepository.enqueue(candidates, quality)
         viewModelScope.launch {
             val message = if (added > 0) {
                 "已加入下载队列：$added 首 · ${quality.tag}"
@@ -394,8 +418,12 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
-    /** 单张歌单回源的结果：成功带分组，失败带可读原因，二者互斥。 */
-    private data class PlaylistResolveOutcome(val group: DownloadGroup? = null, val failure: String? = null)
+    /** 单张歌单回源的结果：成功带分组，失败带可读原因，二者互斥；skipped 是本地已下载的曲目数。 */
+    private data class PlaylistResolveOutcome(
+        val group: DownloadGroup? = null,
+        val failure: String? = null,
+        val skipped: Int = 0
+    )
 
     /**
      * 收藏歌单长按「下载」：收藏记录只有歌单元信息，先回源把每张歌单的曲目取回来。
@@ -429,13 +457,14 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             try {
                 val root = settingsRepository.settings.value.downloadFolder
+                val index = _uiState.value.localDownloadIndex
                 val gate = Semaphore(PLAYLIST_PREPARE_CONCURRENCY)
                 val done = java.util.concurrent.atomic.AtomicInteger(0)
                 val outcomes = coroutineScope {
                     playlists.map { playlist ->
                         async {
                             gate.withPermit {
-                                val outcome = resolvePlaylistGroup(playlist, root)
+                                val outcome = resolvePlaylistGroup(playlist, root, index)
                                 if (requestId == playlistDownloadRequestId) {
                                     _uiState.update {
                                         it.copy(
@@ -454,6 +483,7 @@ class PlaybackViewModel @JvmOverloads constructor(
                 if (requestId != playlistDownloadRequestId) return@launch
                 val groups = outcomes.mapNotNull { it.group }
                 val failures = outcomes.mapNotNull { it.failure }
+                val skipped = outcomes.sumOf { it.skipped }
                 val batch = PlaylistDownloadBatch.of(groups, "下载 ${groups.size} 张歌单")
                 DebugLogStore.add(
                     "DOWNLOAD",
@@ -461,11 +491,25 @@ class PlaybackViewModel @JvmOverloads constructor(
                 )
                 _uiState.update { it.copy(pendingPlaylistDownload = batch) }
                 if (batch == null) {
-                    val reason = failures.firstOrNull() ?: "没有可下载的歌曲"
-                    _uiEffect.emit(PlaybackEffect.ShowToast("歌单下载准备失败：$reason"))
-                } else if (failures.isNotEmpty()) {
-                    _uiEffect.emit(PlaybackEffect.ShowToast("已完成 ${groups.size}/$total 张歌单，${failures.size} 张解析失败"))
-                    DebugLogStore.add("DOWNLOAD", "部分收藏歌单未解析：${failures.joinToString("；")}")
+                    val message = if (skipped > 0 && failures.isEmpty()) {
+                        "所选歌曲都已下载，无需重复添加"
+                    } else {
+                        "歌单下载准备失败：${failures.firstOrNull() ?: "没有可下载的歌曲"}"
+                    }
+                    _uiEffect.emit(PlaybackEffect.ShowToast(message))
+                } else if (failures.isNotEmpty() || skipped > 0) {
+                    _uiEffect.emit(
+                        PlaybackEffect.ShowToast(
+                            buildString {
+                                append("已准备 ${groups.size}/$total 张歌单")
+                                if (skipped > 0) append("，跳过 $skipped 首已下载")
+                                if (failures.isNotEmpty()) append("，${failures.size} 张解析失败")
+                            }
+                        )
+                    )
+                    if (failures.isNotEmpty()) {
+                        DebugLogStore.add("DOWNLOAD", "部分收藏歌单未解析：${failures.joinToString("；")}")
+                    }
                 }
             } finally {
                 // 正常结束与异常结束都要收掉进度；取消路径的 requestId 已失效，由取消意图统一清状态。
@@ -480,7 +524,8 @@ class PlaybackViewModel @JvmOverloads constructor(
 
     private suspend fun resolvePlaylistGroup(
         playlist: FavoritePlaylist,
-        root: String
+        root: String,
+        index: LocalDownloadIndex
     ): PlaylistResolveOutcome {
         val seed = PlaylistRecommendation(
             id = playlist.id,
@@ -502,13 +547,18 @@ class PlaybackViewModel @JvmOverloads constructor(
         return result.fold(
             onSuccess = { detail ->
                 val title = detail.title.ifBlank { playlist.title }
+                val candidates = index.withoutDownloaded(detail.songs)
+                val skipped = detail.songs.size - candidates.size
                 val group = DownloadGroup.forPlaylist(
                     playlist = playlist.copy(title = title),
-                    songs = detail.songs,
+                    songs = candidates,
                     baseFolder = root
                 )
-                if (group != null) PlaylistResolveOutcome(group = group)
-                else PlaylistResolveOutcome(failure = "《$title》没有可下载的歌曲")
+                when {
+                    group != null -> PlaylistResolveOutcome(group = group, skipped = skipped)
+                    skipped > 0 -> PlaylistResolveOutcome(skipped = skipped)
+                    else -> PlaylistResolveOutcome(failure = "《$title》没有可下载的歌曲")
+                }
             },
             onFailure = { error ->
                 PlaylistResolveOutcome(failure = "《${playlist.title}》：${error.message ?: "解析失败"}")
@@ -540,9 +590,14 @@ class PlaybackViewModel @JvmOverloads constructor(
             viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("下载功能尚未解锁")) }
             return
         }
+        // 面板打开期间可能有别的路径完成了下载，入队前再按最新索引过一次。
+        val index = _uiState.value.localDownloadIndex
         var added = 0
         groups.forEach { group ->
-            added += downloadRepository.enqueue(group.songs, quality, folder = group.folder)
+            val candidates = index.withoutDownloaded(group.songs)
+            if (candidates.isNotEmpty()) {
+                added += downloadRepository.enqueue(candidates, quality, folder = group.folder)
+            }
         }
         _uiState.update { it.copy(pendingPlaylistDownload = null) }
         viewModelScope.launch {

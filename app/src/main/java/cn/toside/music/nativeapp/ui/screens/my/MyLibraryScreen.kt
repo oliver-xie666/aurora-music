@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
+import cn.toside.music.nativeapp.domain.download.DownloadFolder
+import cn.toside.music.nativeapp.domain.download.LocalDownloadIndex
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
 import cn.toside.music.nativeapp.domain.model.ListSelection
@@ -59,6 +61,9 @@ import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
 import cn.toside.music.nativeapp.ui.screens.download.DownloadBatch
 import cn.toside.music.nativeapp.ui.theme.AppIcons
 import cn.toside.music.nativeapp.ui.theme.AuroraTheme
+
+/** 本地已下载标记的绿色，用于收藏曲目行小勾与歌单卡片角标。 */
+internal val LocalDownloadedGreen = Color(0xFF34C759)
 
 /** 「我的」页的两个收藏分类。 */
 private enum class MyLibraryCategory(
@@ -96,6 +101,7 @@ fun MyLibraryScreen(
     val likedSongs = uiState.favoriteSongs
     val favoritePlaylists = uiState.favoritePlaylists
     val completedDownloads = uiState.downloadTasks.count { it.status == DownloadStatus.COMPLETED }
+    val localDownloads = uiState.localDownloadIndex
     val defaultQuality = playbackViewModel.settingsRepository.settings.value.preferredQuality
 
     // 分类选择跨配置变更保留，避免转屏后跳回「收藏曲目」。
@@ -181,6 +187,7 @@ fun MyLibraryScreen(
             when (category) {
                 MyLibraryCategory.SONGS -> SongsTab(
                     likedSongs = likedSongs,
+                    localDownloads = localDownloads,
                     downloadsUnlocked = uiState.downloadsUnlocked,
                     selection = songSelection,
                     onPlayAt = { index ->
@@ -201,11 +208,30 @@ fun MyLibraryScreen(
                         playbackViewModel.onIntent(PlaybackIntent.OpenSongActions(song))
                     },
                     onEnterSelection = { songSelection = ListSelection(isActive = true) },
-                    onDownloadAll = { downloadBatch = DownloadBatch.of(likedSongs) }
+                    onDownloadAll = {
+                        // 本地已有可读副本的曲目不再进入下载列表，面板里的曲目数也应是过滤后的真实数量。
+                        val candidates = localDownloads.withoutDownloaded(likedSongs)
+                        downloadBatch = DownloadBatch.of(candidates)
+                        if (candidates.isEmpty()) {
+                            // 全部已下载：仍走一次入队意图，借 ViewModel 的提示告知无需重复添加。
+                            playbackViewModel.onIntent(
+                                PlaybackIntent.EnqueueDownload(
+                                    emptyList(),
+                                    defaultQuality,
+                                    skipDownloaded = true
+                                )
+                            )
+                        }
+                    }
                 )
 
                 MyLibraryCategory.PLAYLISTS -> PlaylistsTab(
                     playlists = favoritePlaylists,
+                    downloadedCountFor = { playlist ->
+                        localDownloads.countForFolder(
+                            DownloadFolder.forPlaylist(uiState.downloadFolder, playlist.title)
+                        )
+                    },
                     selection = playlistSelection,
                     onCardClick = { index, playlist ->
                         if (playlistSelection.isActive) {
@@ -224,15 +250,23 @@ fun MyLibraryScreen(
 
         // 批量动作条浮在内容之上，播放中要避开底部迷你播放器。
         if (selection.isActive) {
+            val downloadablePickedSongs = localDownloads.withoutDownloaded(pickedSongs)
             val actions = if (isSongsTab) {
                 listOf(
                     SelectionAction(
-                        label = if (pickedSongs.isNotEmpty()) "下载 ${pickedSongs.size}" else "下载",
-                        enabled = pickedSongs.isNotEmpty() && uiState.downloadsUnlocked,
+                        label = when {
+                            pickedSongs.isEmpty() -> "下载"
+                            downloadablePickedSongs.isEmpty() -> "已全部下载"
+                            else -> "下载 ${downloadablePickedSongs.size}"
+                        },
+                        enabled = downloadablePickedSongs.isNotEmpty() && uiState.downloadsUnlocked,
                         color = AuroraTheme.colors.accentPrimary,
-                        description = "下载所选项"
+                        description = "下载所选项，跳过本地已下载的歌曲"
                     ) {
-                        downloadBatch = DownloadBatch.of(pickedSongs, DownloadBatch.TITLE_SELECTED)
+                        downloadBatch = DownloadBatch.of(
+                            downloadablePickedSongs,
+                            DownloadBatch.TITLE_SELECTED
+                        )
                         exitSelection()
                     },
                     SelectionAction(
@@ -299,7 +333,9 @@ fun MyLibraryScreen(
                 bottomInset = if (uiState.currentSong != null) 72.dp else 0.dp,
                 onDismiss = { downloadBatch = null },
                 onConfirm = { quality ->
-                    playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(batch.songs, quality))
+                    playbackViewModel.onIntent(
+                        PlaybackIntent.EnqueueDownload(batch.songs, quality, skipDownloaded = true)
+                    )
                     downloadBatch = null
                 }
             )
@@ -575,6 +611,7 @@ private fun CategoryTab(
 @Composable
 private fun ColumnScope.SongsTab(
     likedSongs: List<SongItem>,
+    localDownloads: LocalDownloadIndex,
     downloadsUnlocked: Boolean,
     selection: ListSelection,
     onPlayAt: (Int) -> Unit,
@@ -675,6 +712,7 @@ private fun ColumnScope.SongsTab(
                 contentType = { _, _ -> "song_row" }
             ) { index, song ->
                 val isSelected = selection.contains(index)
+                val isDownloaded = localDownloads.isDownloaded(song)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -692,14 +730,27 @@ private fun ColumnScope.SongsTab(
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = song.name,
-                            color = AuroraTheme.colors.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = song.name,
+                                color = AuroraTheme.colors.textPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            // 本地已有可读副本：歌名旁打绿勾，批量下载时这些曲目会被跳过。
+                            if (isDownloaded) {
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Icon(
+                                    imageVector = AppIcons.Check,
+                                    contentDescription = "已下载",
+                                    tint = LocalDownloadedGreen,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = "${song.singer} • ${song.album.ifEmpty { "单曲" }}",
                             color = AuroraTheme.colors.textSecondary,
@@ -772,6 +823,7 @@ private fun ColumnScope.SongsTab(
 @Composable
 private fun ColumnScope.PlaylistsTab(
     playlists: List<FavoritePlaylist>,
+    downloadedCountFor: (FavoritePlaylist) -> Int,
     selection: ListSelection,
     onCardClick: (Int, FavoritePlaylist) -> Unit,
     onCardLongClick: (Int) -> Unit,
@@ -825,6 +877,7 @@ private fun ColumnScope.PlaylistsTab(
                         val index = rowIndex * 2 + column
                         FavoritePlaylistCard(
                             playlist = playlist,
+                            downloadedCount = downloadedCountFor(playlist),
                             onClick = { onCardClick(index, playlist) },
                             onLongClick = { onCardLongClick(index) },
                             isSelecting = selecting,

@@ -60,7 +60,12 @@ sealed interface PlaybackIntent {
     data class RemoveSource(val id: String) : PlaybackIntent
     // 下载
     data class OpenSongActions(val song: SongItem?) : PlaybackIntent
-    data class EnqueueDownload(val songs: List<SongItem>, val quality: AudioQuality) : PlaybackIntent
+    data class EnqueueDownload(
+        val songs: List<SongItem>,
+        val quality: AudioQuality,
+        /** 「我的」页发起的批量下载要跳过本地已有可读副本的曲目。 */
+        val skipDownloaded: Boolean = false
+    ) : PlaybackIntent
     /** 长按收藏歌单：回源解析每张歌单的曲目，准备「每歌单一个目录」的下载批次。 */
     data class PrepareFavoritePlaylistDownload(val playlists: List<FavoritePlaylist>) : PlaybackIntent
     data class EnqueueFavoritePlaylistDownload(
