@@ -4,7 +4,8 @@
 > **负责人**：项目作者
 > **关联**：`features/02-discovery-and-playlist.md`（歌单详情与解析）、`features/12-liked-songs-download-all.md`（收藏曲目「下载全部」）
 > **最后验证**：2026-12-11，OPPO PKJ110（Android 16 / API 36，1080×2376）真机通过（收藏 / 取消收藏主链路）：收藏前「155 首曲目 · 0 张歌单」；酷我歌单《回忆杀！林忆莲的金曲回响》点红心后 Toast「已收藏歌单《回忆杀！林忆莲的金曲回响》」、红心变实心、歌单内单曲红心仍为空心；「我的」页变为「155 首曲目 · 1 张歌单」，收藏曲目条数未变；点收藏卡可重新打开同一歌单且红心为实心；再点红心 Toast「已取消收藏歌单」，回到「155 首曲目 · 0 张歌单」；force-stop 重启后收藏歌单仍为 1，验证落盘。取证 `test-results/adb/2026-12-11-favorite-playlist/`
-> **批量态（长按进入）**：2026-12-11 真机（OPPO PKJ110 / Android 16）通过——长按卡片进入并选中（封面左上角绿色勾选圈 + 卡片描边高亮）、顶部「已选 1 张 / 全不选」、底部只有「取消收藏 1 / 取消」，无下载按钮。取证 `test-results/adb/2026-12-11-library-batch/`。
+> **批量态（长按进入）**：2026-12-11 真机（OPPO PKJ110 / Android 16）通过——长按卡片进入并选中（封面左上角绿色勾选圈 + 卡片描边高亮）、顶部「已选 1 张 / 全不选」、底部只有「取消收藏 1 / 取消」，无下载按钮。取证 `test-results/adb/2026-12-11-library-batch/`。**该记录对应下载按钮加入前的版本。**
+> **补充（2026-12-15，Issue #IL31JE）**：批量动作条在「取消收藏」旁增加「下载 N」；确认音质后回源拉取每张歌单曲目并各建独立文件夹。单测 + 双变体构建通过，真机待验。
 
 ## 1. 一句话说明
 
@@ -20,9 +21,9 @@
 ## 3. 非目标（这次不做）
 
 - 不做歌单重命名、排序、自定义封面；收藏列表按收藏时间倒序（最近在前）。
-- 不把歌单曲目快照落盘：歌单内容会变，打开时以平台详情为准。
-- 不做收藏歌单的批量下载（歌单要回源拉曲目才能下，收藏页不发网络请求）。
-- 批量态只做「取消收藏」，不做歌单重命名 / 排序。
+- 不把歌单曲目快照落盘：歌单内容会变，打开时以平台详情为准；批量下载也只在确认时回源拉最新曲目。
+- 批量态只做「下载」与「取消收藏」，不做歌单重命名 / 排序，也不做跨歌单合并下载（每张歌单各自成组、各自目录）。
+- 下载解析与既有下载队列的能力边界不变：不做后台断网自动续传、不做打包压缩（见 `features/05-song-download.md`）。
 - 不改 `favorite_songs` 既有 key 与 JSON 结构，也不做数据迁移：旧收藏曲目原样保留。
 
 ## 4. 用户可见行为
@@ -35,10 +36,12 @@
 | 4 | 回到「我的」→「收藏歌单」 | 该歌单出现在最前面，曲目数为收藏时的数量 |
 | 5 | 点卡片 | 回源打开该平台的原歌单（标题/封面/曲目以平台返回为准） |
 | 6 | 在详情页再点红心 | Toast「已取消收藏歌单」；红心变空心；「收藏歌单」里消失，「收藏曲目」仍然不变 |
-| 7 | 长按任意一张收藏歌单卡片 | 进入批量态并选中该卡：封面左上角出现勾选圈、卡片描边变强调色，分类胶囊保留、下方出现「已选 1 张 / 全选」条，底部浮出「取消收藏 1 / 取消」 |
+| 7 | 长按任意一张收藏歌单卡片 | 进入批量态并选中该卡：封面左上角出现勾选圈、卡片描边变强调色，分类胶囊保留、下方出现「已选 1 张 / 全选」条，底部浮出「下载 1 / 取消收藏 1 / 取消」 |
 | 8 | 批量态下点其它卡片 | 切换该卡勾选，不再打开歌单；点「全选 / 全不选」整体切换 |
-| 9 | 点「取消收藏 N」 | 一次写盘移除勾选的歌单，Toast「已取消收藏 N 张歌单」，退出批量态；收藏曲目不受影响 |
-| 10 | 批量态下按返回键 / 点顶部关闭 | 只退出批量态，仍停在「我的」页 |
+| 9 | 点「下载 N」 | 退出批量态并回源解析这 N 张歌单；解析中按钮显示「解析中…」；完成后弹出音质面板（标题「下载 N 张歌单」） |
+| 10 | 音质面板选档确认 | 每张歌单的曲目各自入队、各落到 `下载根目录/<歌单名>/`；Toast「已加入下载队列：X 首 · N 张歌单 · <音质>」，已在队列中的曲目被去重跳过 |
+| 11 | 点「取消收藏 N」 | 一次写盘移除勾选的歌单，Toast「已取消收藏 N 张歌单」，退出批量态；收藏曲目不受影响 |
+| 12 | 批量态下按返回键 / 点顶部关闭 | 只退出批量态，仍停在「我的」页 |
 
 **边界**：
 
@@ -49,6 +52,9 @@
 - 批量态下分类胶囊常驻，可直接切分类；两个分类各自持有一份勾选状态，切到另一侧不会丢当前侧的勾选，底部动作条只跟随当前分类显示或隐藏。
 - 转屏会重建 Activity，勾选不跨配置保留（退出批量态）；分类选择用 `rememberSaveable`，不受影响。
 - 长按进入批量与歌单详情页、下载管理的多选手势一致，「批量」文字入口保留，便于发现。
+- 下载功能未解锁、未选中歌单或正在解析时，「下载」按钮不可用；解锁口令逻辑与「收藏曲目」的「下载全部」共用。
+- 某张歌单回源失败或没有可用曲目只记日志 / Toast，不影响同批其它歌单；全部失败时提示「歌单下载准备失败：<首个原因>」且不弹音质面板。
+- 下载目录在确认音质时按歌单名冻结并写进任务记录；此后修改全局下载目录、暂停、重试、重启都不会改变既定目录（见 `features/05-song-download.md`）。
 
 ## 5. 数据与接口
 
@@ -69,6 +75,10 @@
 - `ui/screens/playlist/PlaylistDetailScreen.kt`：红心态改由 `favoritePlaylists` 判定（`source + id`），与歌单内单曲的喜欢态彻底解耦。
 - `ui/screens/my/MyLibraryScreen.kt`：下载入口上移到分类之前（不随分类消失），下面按 `MyLibraryCategory` 切换两个 `LazyColumn`；歌单网格按两列成对渲染，奇数补空位。
 - `ui/screens/my/FavoritePlaylistCard.kt`（新增）：歌单卡片与空态占位，封面复用 `CoverLoader` 的尺寸档位缓存。
+- `domain/download/DownloadGroup.kt`（新增）：纯 Kotlin 分组模型。`forPlaylist()` 用 `DownloadFolder.forPlaylist()` 生成目录，空曲目返回 null；`PlaylistDownloadBatch.songs` 提供音质面板用的扁平视图，`groups` 保留各自的 `folder`。
+- `ui/mvi/PlaybackViewModel.kt#prepareFavoritePlaylistDownload()`：以 `settingsRepository.settings.value.downloadFolder` 为根目录，用收藏记录构造 `PlaylistRecommendation` 作 seed 逐张调 `sourceRepository.openPlaylist()`；`playlistDownloadRequestId` 做请求淘汰，避免连点造成旧结果覆盖新结果。成功后把 `PlaylistDownloadBatch` 写入 `PlaybackUiState.pendingPlaylistDownload`。
+- `ui/mvi/PlaybackViewModel.kt#enqueueFavoritePlaylistDownload()`：按组调 `downloadRepository.enqueue(group.songs, quality, folder = group.folder)`，保证每组只写自己的目录。
+- `ui/screens/my/MyLibraryScreen.kt`：歌单批量动作条在「取消收藏」前插入「下载 N」；`pendingPlaylistDownload` 复用 `DownloadAllSheet` 做音质确认，`onConfirm` 转发 `EnqueueFavoritePlaylistDownload`。
 
 ## 7. 验收条件
 
@@ -79,9 +89,13 @@
 - [x] 点击收藏卡片能打开原歌单详情，标题与曲目数与收藏时一致或更新为平台最新。
 - [x] 空收藏歌单时显示占位卡，不显示空白列表。
 - [x] 「收藏曲目」分类的「下载全部」、播放、长按菜单、取消收藏与改造前一致（回归）。
-- [x] 长按任意歌单卡进入批量态并选中该卡，顶部显示「已选 1 张」、底部只有「取消收藏 1 / 取消」。
+- [x] 长按任意歌单卡进入批量态并选中该卡，顶部显示「已选 1 张」、底部只有「取消收藏 1 / 取消」（下载按钮加入前的 2026-12-11 版本）。
 - [x] 批量态下分类胶囊保留、可点胶囊切分类；切到另一侧再切回来，原分类勾选仍在，退出批量只清当前分类。
 - [x] 批量态下按返回键只退出批量，仍停在「我的」页。
+- [ ] 收藏歌单批量态底部同时出现「下载 N」与「取消收藏 N」，下载按钮在「取消收藏」之前；未解锁下载时置灰。
+- [ ] 勾选 2 张歌单点「下载 2」，音质面板标题为「下载 2 张歌单」且曲目数为两张之和；确认后两张歌单各自生成 `<根目录>/<歌单名>/` 文件夹，文件不混放。
+- [ ] 解析中显示「解析中…」；单张歌单解析失败时其余歌单仍可下载；全部失败时不弹音质面板并给出原因。
+- [ ] 歌单任务暂停 / 重启 / 重试后仍落在原歌单目录；改全局下载目录不影响已入队任务。
 
 ## 8. 怎么测
 
@@ -90,6 +104,8 @@
 - `app/src/test/java/cn/toside/music/nativeapp/domain/model/FavoritePlaylistTest.kt` —— 5 项：key 带平台、新收藏插到最前、再收藏即移除、跨平台同 ID 互不覆盖、移除一个平台不影响另一个。
 - `app/src/test/java/cn/toside/music/nativeapp/data/repository/FavoritePlaylistJsonTest.kt` —— 5 项：编码解码往返等值、空列表、损坏 JSON 退化为空、缺 id 的脏数据跳过、未知来源回落 KW 不丢记录。
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/PlaybackViewModelTest.kt#favoritingPlaylistSavesPlaylistInsteadOfItsSongs` —— 收藏歌单后 `favoritePlaylists` +1 且 `favoriteSongs` 为空；再收藏即清空，`favoriteSongs` 仍为空（需求第 2/3 条的行为断言）。
+- `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/FavoritePlaylistDownloadTest.kt`（Issue #IL31JE）—— 3 项：准备批次时每张歌单按标题生成独立 folder、确认音质后按组带 folder 入队、下载未解锁时不准备批次。
+- `app/src/test/java/cn/toside/music/nativeapp/domain/download/DownloadGroupTest.kt` —— 4 项：目录拼接、空标题兜底名、空歌单不产生分组、批次扁平视图保留分组目录。
 
 **真机步骤**
 
@@ -102,6 +118,7 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 2. 「我的」页记下收藏曲目数 → 打开任一歌单详情 → 点红心 → 回「我的」核对：曲目数不变、收藏歌单 +1。
 3. 点歌单卡片 → 能打开详情且红心为实心 → 再点红心 → 回「我的」确认收藏歌单为空、曲目数仍不变。
 4. 杀进程重进 → 收藏歌单仍在 → 回归「收藏曲目」的下载全部 / 播放 / 取消收藏。
+5. **（#IL31JE 真机待验）** 收藏 2 张歌单 → 长按进入批量态 → 全选 → 点「下载 2」→ 选音质确认 → 下载完成后 `adb shell ls /sdcard/Music/Aurora/<歌单名>` 核对每张歌单的文件只在自己目录内；暂停一条再继续、杀进程重启后复核目录不变。
 
 **取证**：`adb logcat -d | grep AURORA_LOG`；截图归档 `test-results/adb/2026-12-11-favorite-playlist/`（`my-songs.png` / `my-playlists.png` / `detail-favorited.png` / `my-playlists-after-unfavorite.png`）。
 
@@ -110,4 +127,6 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 - **语义变更**：历史上点过该按钮的用户，其收藏曲目里已混入整张歌单的歌；本次不做清理，避免误删用户的真实收藏。如需清理应另开分支并提供确认弹窗。
 - **回源成本**：点卡片才发一次详情请求，纯浏览不联网；平台改版导致详情失败时走既有 `openPlaylist` 失败提示。
 - **prefs 体积**：每条记录约 300 字节，百张歌单仍在数十 KB 量级，与 `favorite_songs` 同属可接受范围。
-- **回滚**：删除 `MyLibraryScreen` 的分类切换与 `FavoritePlaylistCard`，把 `PlaylistDetailScreen` 的 `onToggleFavorite` 换回旧的 `CollectPlaylist(songs)` 即可；`favorite_playlists` key 残留不影响旧版本运行。
+- **回源成本上升**：批量下载会为每张选中歌单发一次详情请求（纯浏览仍不联网）。N 张歌单串行解析，平台限流时可能出现部分失败；已做单张失败隔离与请求淘汰，但大批量（数十张）耗时仍取决于上游响应。
+- **目录名冲突**：两张歌单同名或清洗后同名会落到同一文件夹，与"不与其他歌混在一起"的诉求有边界冲突；当前按歌单名建目录，未追加平台 / ID 后缀。若真机发现重名频繁，需在 `DownloadFolder.forPlaylist` 里补唯一化。
+- **回滚**：删除 `MyLibraryScreen` 的分类切换与 `FavoritePlaylistCard`，把 `PlaylistDetailScreen` 的 `onToggleFavorite` 换回旧的 `CollectPlaylist(songs)` 即可；`favorite_playlists` key 残留不影响旧版本运行。撤销本次下载能力只需移除批量动作条的「下载 N」与 `pendingPlaylistDownload` 面板分支，`DownloadTask.folder` 缺省空串使旧行为自动恢复。

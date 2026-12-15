@@ -55,7 +55,10 @@ class DownloadRepository(
     /** 并发上限来源；默认读常量，应用侧注入设置值。 */
     private val concurrencyProvider: () -> Int = { DOWNLOAD_CONCURRENCY },
     /** 落盘目录来源；目录变化时重建发布器。 */
-    private val folderProvider: () -> String = { DownloadFolder.DEFAULT }
+    private val folderProvider: () -> String = { DownloadFolder.DEFAULT },
+    /** 发布器工厂；测试用它验证每个任务按自己的 folder 落盘。 */
+    private val publisherFactory: (android.content.Context, String) -> AudioFilePublisher =
+        { ctx, folder -> AudioFilePublisher(ctx, folder) }
 ) {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
@@ -70,8 +73,10 @@ class DownloadRepository(
      */
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
-    private var currentFolder: String = folderProvider()
-    private var publisher: AudioFilePublisher? = context?.let { AudioFilePublisher(it, currentFolder) }
+    private var currentFolder: String =
+        runCatching { DownloadFolder.normalize(folderProvider()) }.getOrNull() ?: DownloadFolder.DEFAULT
+    /** 发布器按目录缓存：歌单任务与全局任务可同时下载到不同位置。 */
+    private val publishers = ConcurrentHashMap<String, AudioFilePublisher>()
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val scheduling = AtomicBoolean(false)
     /** 封面补全是后台锦上添花，避免用户反复进出页面时重复触发。 */
@@ -107,21 +112,27 @@ class DownloadRepository(
      *
      * 去重与追加必须在同一次 CAS 里完成：读快照再写回会让并发的 enqueue 互相覆盖。
      */
-    fun enqueue(songs: List<SongItem>, quality: AudioQuality): Int {
+    fun enqueue(
+        songs: List<SongItem>,
+        quality: AudioQuality,
+        folder: String? = null
+    ): Int {
         if (songs.isEmpty()) return 0
         val now = System.currentTimeMillis()
+        val targetFolder = folder?.let { DownloadFolder.normalize(it) }.orEmpty()
         var addedCount = 0
         _tasks.update { current ->
-            val existing = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}" }
+            val existing = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}|${it.folder}" }
             val added = songs.mapNotNull { song ->
-                val key = "${song.source}:${song.id}|$quality"
+                val key = "${song.source}:${song.id}|$quality|${targetFolder}"
                 if (!existing.add(key)) return@mapNotNull null
                 DownloadTask(
-                    id = "${song.source}_${song.id}_${quality.name}_$now",
+                    id = "${song.source}_${song.id}_${quality.name}_${targetFolder.hashCode()}_$now",
                     song = song,
                     quality = quality,
                     status = DownloadStatus.WAITING,
-                    createdAt = now
+                    createdAt = now,
+                    folder = targetFolder
                 )
             }
             addedCount = added.size
@@ -171,7 +182,7 @@ class DownloadRepository(
         runCatching { tempFileFor(id).delete() }
 
         val duplicate = _tasks.value.firstOrNull {
-            it.id != id && it.songKey == task.songKey && it.quality == quality
+            it.id != id && it.songKey == task.songKey && it.quality == quality && it.folder == task.folder
         }
         if (duplicate != null) {
             // 目标音质已有记录，这条让位，避免同一首歌出现两条等价下载项。
@@ -296,12 +307,20 @@ class DownloadRepository(
      * 并发提高要让等待任务立刻有机会启动。
      */
     fun refreshSettings() {
-        val folder = runCatching { folderProvider() }.getOrDefault(DownloadFolder.DEFAULT)
-        if (folder != currentFolder) {
-            currentFolder = folder
-            publisher = context?.let { AudioFilePublisher(it, folder) }
-        }
+        val folder = runCatching { DownloadFolder.normalize(folderProvider()) }.getOrNull()
+            ?: DownloadFolder.DEFAULT
+        if (folder != currentFolder) currentFolder = folder
+        // 发布器按目录缓存，旧目录的缓存保留给仍在队列里的历史任务。
         schedule()
+    }
+
+    /** 空 folder 的任务沿用设置目录；歌单任务使用入队时冻结的目录。 */
+    private fun publisherFor(folder: String): AudioFilePublisher? {
+        val effective = if (folder.isBlank()) currentFolder else folder
+        val normalized = runCatching { DownloadFolder.normalize(effective) }.getOrNull()
+            ?: DownloadFolder.DEFAULT
+        val ctx = context ?: return null
+        return publishers.getOrPut(normalized) { publisherFactory(ctx, normalized) }
     }
 
     private val concurrency: Int
@@ -345,6 +364,7 @@ class DownloadRepository(
 
     private suspend fun runTask(task: DownloadTask) {
         val tempFile = tempFileFor(task.id)
+        val taskPublisher = publisherFor(task.folder)
         val primaryUrl = resolveUrl(task)
         if (primaryUrl == null) {
             markFailed(task.id, "音源未返回可用地址，可稍后重试或改用其它音质")
@@ -405,9 +425,9 @@ class DownloadRepository(
 
         val fileName = DownloadNaming.dedupe(
             DownloadNaming.buildFileName(task.song, extension),
-            publisher?.let { it::isNameTaken } ?: { false }
+            taskPublisher?.let { it::isNameTaken } ?: { false }
         )
-        val published = publisher?.publish(tempFile, fileName, DownloadNaming.mimeType(extension))
+        val published = taskPublisher?.publish(tempFile, fileName, DownloadNaming.mimeType(extension))
         if (published == null) {
             markFailed(task.id, "文件保存失败，请检查存储空间")
             return
@@ -604,8 +624,8 @@ class DownloadRepository(
         if (stored.isEmpty()) return current
         if (current.isEmpty()) return stored
         // 同歌同音质在恢复期间已被用户重新入队，磁盘里的旧记录让位，避免出现两条等价下载项。
-        val taken = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}" }
-        return stored.filter { taken.add("${it.songKey}|${it.quality}") } + current
+        val taken = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}|${it.folder}" }
+        return stored.filter { taken.add("${it.songKey}|${it.quality}|${it.folder}") } + current
     }
 
     private fun restoreTasks(): List<DownloadTask> {
@@ -638,6 +658,7 @@ class DownloadRepository(
         put("createdAt", createdAt)
         put("completedAt", completedAt)
         put("song", song.toJson())
+        put("folder", folder)
     }
 
     private fun JSONObject.toTask(): DownloadTask? {
@@ -657,7 +678,8 @@ class DownloadRepository(
             tempPath = optString("tempPath"),
             error = optString("error").takeIf(String::isNotBlank),
             createdAt = optLong("createdAt"),
-            completedAt = optLong("completedAt")
+            completedAt = optLong("completedAt"),
+            folder = DownloadFolder.normalize(optString("folder")).orEmpty()
         )
     }
 

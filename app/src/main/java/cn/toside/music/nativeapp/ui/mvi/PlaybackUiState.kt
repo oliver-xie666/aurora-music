@@ -5,6 +5,7 @@ import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
+import cn.toside.music.nativeapp.domain.download.PlaylistDownloadBatch
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
@@ -81,7 +82,11 @@ data class PlaybackUiState(
     /** 下载目录（相对外部存储），来自设置。 */
     val downloadFolder: String = "Music/Aurora",
     /** 长按歌曲后弹出的操作面板所针对的歌曲。 */
-    val songActionTarget: SongItem? = null
+    val songActionTarget: SongItem? = null,
+    /** 收藏歌单解析完成后、等待选音质的下载批次。 */
+    val pendingPlaylistDownload: PlaylistDownloadBatch? = null,
+    /** 正在回源读取收藏歌单里的曲目。 */
+    val isPreparingPlaylistDownload: Boolean = false
 ) {
     val isPlaying: Boolean
         get() = playerStatus == PlayerStatus.PLAYING

@@ -2,6 +2,7 @@ package cn.toside.music.nativeapp.ui.mvi
 
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
+import cn.toside.music.nativeapp.domain.download.DownloadGroup
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
@@ -60,6 +61,13 @@ sealed interface PlaybackIntent {
     // 下载
     data class OpenSongActions(val song: SongItem?) : PlaybackIntent
     data class EnqueueDownload(val songs: List<SongItem>, val quality: AudioQuality) : PlaybackIntent
+    /** 长按收藏歌单：回源解析每张歌单的曲目，准备「每歌单一个目录」的下载批次。 */
+    data class PrepareFavoritePlaylistDownload(val playlists: List<FavoritePlaylist>) : PlaybackIntent
+    data class EnqueueFavoritePlaylistDownload(
+        val groups: List<DownloadGroup>,
+        val quality: AudioQuality
+    ) : PlaybackIntent
+    data object DismissFavoritePlaylistDownload : PlaybackIntent
     data class PauseDownload(val id: String) : PlaybackIntent
     data class ResumeDownload(val id: String) : PlaybackIntent
     data class RetryDownload(val id: String) : PlaybackIntent
