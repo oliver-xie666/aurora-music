@@ -72,6 +72,16 @@ class LocalDownloadIndexTest {
     }
 
     @Test
+    fun downloadedCountMatchesSongsPresentInTheList() {
+        val index = LocalDownloadIndex(songKeys = setOf("kw:s1", "kw:s2"))
+        val songs = listOf(song("s1"), song("s2"), song("s3"))
+
+        assertThat(index.downloadedCount(songs)).isEqualTo(2)
+        assertThat(index.downloadedCount(listOf(song("s3")))).isEqualTo(0)
+        assertThat(index.downloadedCount(emptyList())).isEqualTo(0)
+    }
+
+    @Test
     fun withoutDownloadedKeepsSelectionOrderAndSkipsOnlyLocalSongs() {
         val index = LocalDownloadIndex(songKeys = setOf("kw:s2", "kw:s4"))
         val songs = listOf(song("s1"), song("s2"), song("s3"), song("s4"), song("s5"))

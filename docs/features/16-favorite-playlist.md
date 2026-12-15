@@ -104,7 +104,8 @@
 - [x] 解析期间显示进度卡（已完成 X / N 张 + 进度条），完成后自动消失并弹音质面板；多张歌单并发回源、结果按选择顺序（单测 4 项；2026-12-15 真机 22 张耗时 3435ms）。
 - [x] 进度卡点「取消」后，在途请求撤销、不再弹音质面板（单测 `cancelPreparationDropsLateResultsAndPanel`；2026-12-15 真机等待 20s 无晚到面板）。
 - [x] 本地已完成且文件可读时，收藏曲目行显示绿色小勾、歌单卡片显示绿色角标与「已下载 K 首」；收藏曲目「下载全部」与批量动作条按过滤后的真实曲目数展示（真机：154 首中 1 首已下载，面板「共 153 首」，选中 2 首按钮「下载 1」）。
-- [x] 收藏歌单准备与确认入队跳过本地已下载曲目、文件被删后可重新下载（`LocalDownloadIndexTest` 5 项 + `DownloadedSongSkipTest` 6 项；歌单批量跳过 Toast 真机未覆盖）。
+- [x] 收藏歌单准备与确认入队跳过本地已下载曲目、文件被删后可重新下载（`LocalDownloadIndexTest` 6 项 + `DownloadedSongSkipTest` 6 项；歌单批量跳过 Toast 真机未覆盖）。
+- [x] 从收藏歌单点进歌单详情后，已下载曲目逐行显示绿色小勾、小节显示「已下载 K 首」，点「下载全部」不重复入队（2026-12-15 真机，取证 `test-results/adb/2026-12-15-playlist-detail-downloaded-marker/`）。
 - [ ] 单张歌单解析失败时其余歌单仍可下载；全部失败时不弹音质面板并给出原因（部分失败已由单测覆盖，真机未覆盖）。
 - [ ] 歌单任务暂停 / 重启 / 重试后仍落在原歌单目录；改全局下载目录不影响已入队任务（仅验证 force-stop 重启后 `folder` 持久化，暂停/重试与改全局目录未覆盖）。
 
@@ -118,7 +119,7 @@
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/FavoritePlaylistDownloadTest.kt`（Issue #IL31JE）—— 3 项：准备批次时每张歌单按标题生成独立 folder、确认音质后按组带 folder 入队、下载未解锁时不准备批次。
 - `app/src/test/java/cn/toside/music/nativeapp/domain/download/DownloadGroupTest.kt` —— 4 项：目录拼接、空标题兜底名、空歌单不产生分组、批次扁平视图保留分组目录。
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/FavoritePlaylistDownloadProgressTest.kt` —— 4 项：多张歌单并发解析（在途峰值 > 1 且 ≤ 4、总耗时短于串行、结果保序）、准备中逐张上报进度且结束清空、取消后丢弃晚到结果与音质面板、部分失败仍按选择顺序成组。
-- `app/src/test/java/cn/toside/music/nativeapp/domain/download/LocalDownloadIndexTest.kt` —— 5 项：只索引已完成且可用的任务、按显式目录统计、同曲多目录各计一次、过滤保持选择顺序、文件不可用时不拦重新下载。
+- `app/src/test/java/cn/toside/music/nativeapp/domain/download/LocalDownloadIndexTest.kt` —— 6 项：只索引已完成且可用的任务、按显式目录统计、同曲多目录各计一次、过滤保持选择顺序、文件不可用时不拦重新下载、按歌曲列表统计已下载数量。
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/DownloadedSongSkipTest.kt` —— 6 项：界面暴露已下载标记、批量入队跳过已下载、无 flag 时保留另存音质/副本、文件被删后可重新下载、歌单准备跳过、歌单确认按最新索引再过滤。
 
 **真机步骤**
