@@ -29,8 +29,14 @@ import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
 import cn.toside.music.nativeapp.domain.player.PlaybackQueueManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -62,6 +68,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
     private var playlistDownloadRequestId = 0L
+    private var playlistDownloadJob: Job? = null
 
     /** 发现页当前取到第几页推荐歌单：下拉刷新即往后翻一页。 */
     private var discoveryPage = 1
@@ -304,6 +311,7 @@ class PlaybackViewModel @JvmOverloads constructor(
                 enqueueFavoritePlaylistDownload(intent.groups, intent.quality)
             PlaybackIntent.DismissFavoritePlaylistDownload ->
                 _uiState.update { it.copy(pendingPlaylistDownload = null) }
+            PlaybackIntent.CancelFavoritePlaylistDownload -> cancelFavoritePlaylistDownload()
             is PlaybackIntent.PauseDownload -> downloadRepository.pause(intent.id)
             is PlaybackIntent.ResumeDownload -> downloadRepository.resume(intent.id)
             is PlaybackIntent.RetryDownload -> downloadRepository.retry(intent.id)
@@ -386,11 +394,19 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
+    /** 单张歌单回源的结果：成功带分组，失败带可读原因，二者互斥。 */
+    private data class PlaylistResolveOutcome(val group: DownloadGroup? = null, val failure: String? = null)
+
     /**
      * 收藏歌单长按「下载」：收藏记录只有歌单元信息，先回源把每张歌单的曲目取回来。
      *
      * 每张歌单单独成组，目录在此时按歌单名冻结；后续用户改全局下载目录不会影响
      * 这批已确认的任务。失败歌单只提示，不让整批下载被一张失效歌单拖垮。
+     *
+     * 选十几二十张时若逐张串行回源，总耗时随张数线性增长（每张一次网络请求），
+     * 用户会干等很久且看不到任何反馈。这里用有上限的并发把在途请求压到
+     * [PLAYLIST_PREPARE_CONCURRENCY] 路（避免打爆平台接口），并逐张上报进度；
+     * 结果按选择顺序汇总，保证目录与曲目顺序稳定。
      */
     private fun prepareFavoritePlaylistDownload(playlists: List<FavoritePlaylist>) {
         if (playlists.isEmpty()) return
@@ -399,57 +415,118 @@ class PlaybackViewModel @JvmOverloads constructor(
             return
         }
         val requestId = ++playlistDownloadRequestId
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(isPreparingPlaylistDownload = true, pendingPlaylistDownload = null)
-            }
-            val root = settingsRepository.settings.value.downloadFolder
-            val groups = mutableListOf<DownloadGroup>()
-            val failures = mutableListOf<String>()
-            for (playlist in playlists) {
-                if (requestId != playlistDownloadRequestId) return@launch
-                val seed = PlaylistRecommendation(
-                    id = playlist.id,
-                    name = playlist.title,
-                    description = playlist.description,
-                    coverUrl = playlist.coverUrl,
-                    playCount = playlist.playCount,
-                    source = playlist.source,
-                    songCount = playlist.songCount
-                )
-                val result = runCatching {
-                    sourceRepository.openPlaylist(playlist.source, playlist.id, seed)
-                }.getOrElse { Result.failure(it) }
-                result.fold(
-                    onSuccess = { detail ->
-                        val title = detail.title.ifBlank { playlist.title }
-                        val group = DownloadGroup.forPlaylist(
-                            playlist = playlist.copy(title = title),
-                            songs = detail.songs,
-                            baseFolder = root
-                        )
-                        if (group != null) groups += group
-                        else failures += "《$title》没有可下载的歌曲"
-                    },
-                    onFailure = { error ->
-                        failures += "《${playlist.title}》：${error.message ?: "解析失败"}"
-                    }
-                )
-            }
-            if (requestId != playlistDownloadRequestId) return@launch
-            val batch = PlaylistDownloadBatch.of(groups, "下载 ${groups.size} 张歌单")
+        playlistDownloadJob?.cancel()
+        playlistDownloadJob = viewModelScope.launch {
+            val total = playlists.size
+            val startedAt = System.currentTimeMillis()
+            DebugLogStore.add("DOWNLOAD", "开始准备收藏歌单下载：$total 张")
             _uiState.update {
                 it.copy(
-                    isPreparingPlaylistDownload = false,
-                    pendingPlaylistDownload = batch
+                    isPreparingPlaylistDownload = true,
+                    pendingPlaylistDownload = null,
+                    playlistDownloadProgress = PlaylistDownloadProgress(done = 0, total = total)
                 )
             }
-            if (batch == null) {
-                val reason = failures.firstOrNull() ?: "没有可下载的歌曲"
-                _uiEffect.emit(PlaybackEffect.ShowToast("歌单下载准备失败：$reason"))
-            } else if (failures.isNotEmpty()) {
-                DebugLogStore.add("DOWNLOAD", "部分收藏歌单未解析：${failures.joinToString("；")}")
+            try {
+                val root = settingsRepository.settings.value.downloadFolder
+                val gate = Semaphore(PLAYLIST_PREPARE_CONCURRENCY)
+                val done = java.util.concurrent.atomic.AtomicInteger(0)
+                val outcomes = coroutineScope {
+                    playlists.map { playlist ->
+                        async {
+                            gate.withPermit {
+                                val outcome = resolvePlaylistGroup(playlist, root)
+                                if (requestId == playlistDownloadRequestId) {
+                                    _uiState.update {
+                                        it.copy(
+                                            playlistDownloadProgress = PlaylistDownloadProgress(
+                                                done = done.incrementAndGet(),
+                                                total = total
+                                            )
+                                        )
+                                    }
+                                }
+                                outcome
+                            }
+                        }
+                    }.awaitAll()
+                }
+                if (requestId != playlistDownloadRequestId) return@launch
+                val groups = outcomes.mapNotNull { it.group }
+                val failures = outcomes.mapNotNull { it.failure }
+                val batch = PlaylistDownloadBatch.of(groups, "下载 ${groups.size} 张歌单")
+                DebugLogStore.add(
+                    "DOWNLOAD",
+                    "收藏歌单准备完成：${groups.size}/$total 张，耗时 ${System.currentTimeMillis() - startedAt}ms"
+                )
+                _uiState.update { it.copy(pendingPlaylistDownload = batch) }
+                if (batch == null) {
+                    val reason = failures.firstOrNull() ?: "没有可下载的歌曲"
+                    _uiEffect.emit(PlaybackEffect.ShowToast("歌单下载准备失败：$reason"))
+                } else if (failures.isNotEmpty()) {
+                    _uiEffect.emit(PlaybackEffect.ShowToast("已完成 ${groups.size}/$total 张歌单，${failures.size} 张解析失败"))
+                    DebugLogStore.add("DOWNLOAD", "部分收藏歌单未解析：${failures.joinToString("；")}")
+                }
+            } finally {
+                // 正常结束与异常结束都要收掉进度；取消路径的 requestId 已失效，由取消意图统一清状态。
+                if (requestId == playlistDownloadRequestId) {
+                    _uiState.update {
+                        it.copy(isPreparingPlaylistDownload = false, playlistDownloadProgress = null)
+                    }
+                }
             }
+        }
+    }
+
+    private suspend fun resolvePlaylistGroup(
+        playlist: FavoritePlaylist,
+        root: String
+    ): PlaylistResolveOutcome {
+        val seed = PlaylistRecommendation(
+            id = playlist.id,
+            name = playlist.title,
+            description = playlist.description,
+            coverUrl = playlist.coverUrl,
+            playCount = playlist.playCount,
+            source = playlist.source,
+            songCount = playlist.songCount
+        )
+        // runCatching 会把 CancellationException 也包成失败，协程取消必须原样抛出，
+        // 否则点「取消」后整批还会在后台继续回源。
+        val result = runCatching {
+            sourceRepository.openPlaylist(playlist.source, playlist.id, seed)
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            Result.failure(error)
+        }
+        return result.fold(
+            onSuccess = { detail ->
+                val title = detail.title.ifBlank { playlist.title }
+                val group = DownloadGroup.forPlaylist(
+                    playlist = playlist.copy(title = title),
+                    songs = detail.songs,
+                    baseFolder = root
+                )
+                if (group != null) PlaylistResolveOutcome(group = group)
+                else PlaylistResolveOutcome(failure = "《$title》没有可下载的歌曲")
+            },
+            onFailure = { error ->
+                PlaylistResolveOutcome(failure = "《${playlist.title}》：${error.message ?: "解析失败"}")
+            }
+        )
+    }
+
+    /** 放弃当前准备：取消在途请求、递增 requestId 丢弃晚到结果、清掉进度与待确认面板。 */
+    private fun cancelFavoritePlaylistDownload() {
+        ++playlistDownloadRequestId
+        playlistDownloadJob?.cancel()
+        playlistDownloadJob = null
+        _uiState.update {
+            it.copy(
+                isPreparingPlaylistDownload = false,
+                playlistDownloadProgress = null,
+                pendingPlaylistDownload = null
+            )
         }
     }
 
@@ -780,5 +857,8 @@ class PlaybackViewModel @JvmOverloads constructor(
 
         /** 下载功能的解锁口令。 */
         const val DOWNLOAD_UNLOCK_CODE = "666"
+
+        /** 批量准备收藏歌单时同时在途的回源请求数：并发提速，同时避免触发平台限流。 */
+        const val PLAYLIST_PREPARE_CONCURRENCY = 4
     }
 }

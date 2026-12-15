@@ -68,6 +68,8 @@ sealed interface PlaybackIntent {
         val quality: AudioQuality
     ) : PlaybackIntent
     data object DismissFavoritePlaylistDownload : PlaybackIntent
+    /** 准备阶段耗时过长时允许中途放弃，不等整批歌单全部回源。 */
+    data object CancelFavoritePlaylistDownload : PlaybackIntent
     data class PauseDownload(val id: String) : PlaybackIntent
     data class ResumeDownload(val id: String) : PlaybackIntent
     data class RetryDownload(val id: String) : PlaybackIntent
