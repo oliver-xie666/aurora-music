@@ -50,6 +50,26 @@ class DownloadFolderTest {
         assertThat(DownloadFolder.presets.first()).isEqualTo(DownloadFolder.DEFAULT)
         assertThat(DownloadFolder.presets).contains(DownloadFolder.DEFAULT)
     }
+
+    @Test
+    fun playlistFolderAppendsSanitizedTitleToConfiguredRoot() {
+        assertThat(DownloadFolder.forPlaylist("Music/Aurora", "周杰伦 / 精选:"))
+            .isEqualTo("Music/Aurora/周杰伦 精选")
+    }
+
+    @Test
+    fun playlistFolderUsesDefaultRootForInvalidConfiguredRoot() {
+        assertThat(DownloadFolder.forPlaylist("", "周末循环"))
+            .isEqualTo("${DownloadFolder.DEFAULT}/周末循环")
+        assertThat(DownloadFolder.forPlaylist("Music/../Aurora", "周末循环"))
+            .isEqualTo("${DownloadFolder.DEFAULT}/周末循环")
+    }
+
+    @Test
+    fun playlistFolderFallsBackWhenTitleHasNoUsableCharacters() {
+        assertThat(DownloadFolder.forPlaylist("Music/Aurora", " / \\ : *? "))
+            .isEqualTo("Music/Aurora/未命名歌单")
+    }
 }
 
 class DownloadQualityPolicyTest {

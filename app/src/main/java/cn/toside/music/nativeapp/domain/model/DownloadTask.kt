@@ -37,7 +37,9 @@ data class DownloadTask(
     val tempPath: String = "",
     val error: String? = null,
     val createdAt: Long = 0L,
-    val completedAt: Long = 0L
+    val completedAt: Long = 0L,
+    /** 任务专属落盘目录；空串表示沿用设置里的全局目录。 */
+    val folder: String = ""
 ) {
     val progressRatio: Float
         get() = when {

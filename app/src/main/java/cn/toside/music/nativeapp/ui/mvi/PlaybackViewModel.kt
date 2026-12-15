@@ -18,6 +18,8 @@ import cn.toside.music.nativeapp.data.repository.SettingsRepository
 import cn.toside.music.nativeapp.data.repository.SourceRepository
 import cn.toside.music.nativeapp.data.repository.toFavoritePlaylist
 import cn.toside.music.nativeapp.domain.download.DownloadFolder
+import cn.toside.music.nativeapp.domain.download.DownloadGroup
+import cn.toside.music.nativeapp.domain.download.PlaylistDownloadBatch
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
@@ -59,6 +61,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     private var playlistSearchRequestId = 0L
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
+    private var playlistDownloadRequestId = 0L
 
     /** 发现页当前取到第几页推荐歌单：下拉刷新即往后翻一页。 */
     private var discoveryPage = 1
@@ -294,6 +297,12 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             is PlaybackIntent.OpenSongActions -> _uiState.update { it.copy(songActionTarget = intent.song) }
             is PlaybackIntent.EnqueueDownload -> enqueueDownload(intent.songs, intent.quality)
+            is PlaybackIntent.PrepareFavoritePlaylistDownload ->
+                prepareFavoritePlaylistDownload(intent.playlists)
+            is PlaybackIntent.EnqueueFavoritePlaylistDownload ->
+                enqueueFavoritePlaylistDownload(intent.groups, intent.quality)
+            PlaybackIntent.DismissFavoritePlaylistDownload ->
+                _uiState.update { it.copy(pendingPlaylistDownload = null) }
             is PlaybackIntent.PauseDownload -> downloadRepository.pause(intent.id)
             is PlaybackIntent.ResumeDownload -> downloadRepository.resume(intent.id)
             is PlaybackIntent.RetryDownload -> downloadRepository.retry(intent.id)
@@ -369,6 +378,98 @@ class PlaybackViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val message = if (added > 0) {
                 "已加入下载队列：$added 首 · ${quality.tag}"
+            } else {
+                "这些歌曲已在下载列表中"
+            }
+            _uiEffect.emit(PlaybackEffect.ShowToast(message))
+        }
+    }
+
+    /**
+     * 收藏歌单长按「下载」：收藏记录只有歌单元信息，先回源把每张歌单的曲目取回来。
+     *
+     * 每张歌单单独成组，目录在此时按歌单名冻结；后续用户改全局下载目录不会影响
+     * 这批已确认的任务。失败歌单只提示，不让整批下载被一张失效歌单拖垮。
+     */
+    private fun prepareFavoritePlaylistDownload(playlists: List<FavoritePlaylist>) {
+        if (playlists.isEmpty()) return
+        if (!_uiState.value.downloadsUnlocked) {
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("下载功能尚未解锁")) }
+            return
+        }
+        val requestId = ++playlistDownloadRequestId
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isPreparingPlaylistDownload = true, pendingPlaylistDownload = null)
+            }
+            val root = settingsRepository.settings.value.downloadFolder
+            val groups = mutableListOf<DownloadGroup>()
+            val failures = mutableListOf<String>()
+            for (playlist in playlists) {
+                if (requestId != playlistDownloadRequestId) return@launch
+                val seed = PlaylistRecommendation(
+                    id = playlist.id,
+                    name = playlist.title,
+                    description = playlist.description,
+                    coverUrl = playlist.coverUrl,
+                    playCount = playlist.playCount,
+                    source = playlist.source,
+                    songCount = playlist.songCount
+                )
+                val result = runCatching {
+                    sourceRepository.openPlaylist(playlist.source, playlist.id, seed)
+                }.getOrElse { Result.failure(it) }
+                result.fold(
+                    onSuccess = { detail ->
+                        val title = detail.title.ifBlank { playlist.title }
+                        val group = DownloadGroup.forPlaylist(
+                            playlist = playlist.copy(title = title),
+                            songs = detail.songs,
+                            baseFolder = root
+                        )
+                        if (group != null) groups += group
+                        else failures += "《$title》没有可下载的歌曲"
+                    },
+                    onFailure = { error ->
+                        failures += "《${playlist.title}》：${error.message ?: "解析失败"}"
+                    }
+                )
+            }
+            if (requestId != playlistDownloadRequestId) return@launch
+            val batch = PlaylistDownloadBatch.of(groups, "下载 ${groups.size} 张歌单")
+            _uiState.update {
+                it.copy(
+                    isPreparingPlaylistDownload = false,
+                    pendingPlaylistDownload = batch
+                )
+            }
+            if (batch == null) {
+                val reason = failures.firstOrNull() ?: "没有可下载的歌曲"
+                _uiEffect.emit(PlaybackEffect.ShowToast("歌单下载准备失败：$reason"))
+            } else if (failures.isNotEmpty()) {
+                DebugLogStore.add("DOWNLOAD", "部分收藏歌单未解析：${failures.joinToString("；")}")
+            }
+        }
+    }
+
+    /** 音质面板确认后按分组入队：每组一首或多首都带自己的 folder。 */
+    private fun enqueueFavoritePlaylistDownload(groups: List<DownloadGroup>, quality: AudioQuality) {
+        if (groups.isEmpty()) {
+            _uiState.update { it.copy(pendingPlaylistDownload = null) }
+            return
+        }
+        if (!_uiState.value.downloadsUnlocked) {
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("下载功能尚未解锁")) }
+            return
+        }
+        var added = 0
+        groups.forEach { group ->
+            added += downloadRepository.enqueue(group.songs, quality, folder = group.folder)
+        }
+        _uiState.update { it.copy(pendingPlaylistDownload = null) }
+        viewModelScope.launch {
+            val message = if (added > 0) {
+                "已加入下载队列：$added 首 · ${groups.size} 张歌单 · ${quality.tag}"
             } else {
                 "这些歌曲已在下载列表中"
             }

@@ -248,6 +248,23 @@ fun MyLibraryScreen(
             } else {
                 listOf(
                     SelectionAction(
+                        label = when {
+                            uiState.isPreparingPlaylistDownload -> "解析中…"
+                            pickedPlaylists.isNotEmpty() -> "下载 ${pickedPlaylists.size}"
+                            else -> "下载"
+                        },
+                        enabled = pickedPlaylists.isNotEmpty() &&
+                            uiState.downloadsUnlocked &&
+                            !uiState.isPreparingPlaylistDownload,
+                        color = AuroraTheme.colors.accentPrimary,
+                        description = "下载所选歌单，每张歌单独立文件夹"
+                    ) {
+                        playbackViewModel.onIntent(
+                            PlaybackIntent.PrepareFavoritePlaylistDownload(pickedPlaylists)
+                        )
+                        exitSelection()
+                    },
+                    SelectionAction(
                         label = if (pickedPlaylists.isNotEmpty()) "取消收藏 ${pickedPlaylists.size}" else "取消收藏",
                         enabled = pickedPlaylists.isNotEmpty(),
                         color = Color(0xFFFF8A80),
@@ -283,6 +300,24 @@ fun MyLibraryScreen(
                 onConfirm = { quality ->
                     playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(batch.songs, quality))
                     downloadBatch = null
+                }
+            )
+        }
+
+        // 收藏歌单的长按下载是另一条路径：曲目先回源解析，再按歌单分组入队。
+        uiState.pendingPlaylistDownload?.let { batch ->
+            DownloadAllSheet(
+                songs = batch.songs,
+                title = batch.title,
+                defaultQuality = defaultQuality,
+                bottomInset = if (uiState.currentSong != null) 72.dp else 0.dp,
+                onDismiss = {
+                    playbackViewModel.onIntent(PlaybackIntent.DismissFavoritePlaylistDownload)
+                },
+                onConfirm = { quality ->
+                    playbackViewModel.onIntent(
+                        PlaybackIntent.EnqueueFavoritePlaylistDownload(batch.groups, quality)
+                    )
                 }
             )
         }
