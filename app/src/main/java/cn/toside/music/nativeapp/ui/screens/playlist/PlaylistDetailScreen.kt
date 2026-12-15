@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.image.CoverLoader
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
+import cn.toside.music.nativeapp.domain.download.LocalDownloadIndex
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.ListSelection
@@ -71,6 +72,7 @@ import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
 import cn.toside.music.nativeapp.ui.screens.download.DownloadBatch
+import cn.toside.music.nativeapp.ui.screens.my.LocalDownloadedGreen
 import cn.toside.music.nativeapp.ui.player.MiniPlayerIsland
 import cn.toside.music.nativeapp.ui.components.SelectionCheckbox
 import cn.toside.music.nativeapp.ui.theme.AppIcons
@@ -105,6 +107,8 @@ fun PlaylistDetailScreen(
     // 收藏态看「歌单」是否在收藏歌单里，与歌单内每首歌是否被收藏无关。
     val isFavorite = state.favoritePlaylists.any { it.source == playlist.source && it.id == playlist.id }
     val defaultQuality = playbackViewModel.settingsRepository.settings.value.preferredQuality
+    val localDownloads = state.localDownloadIndex
+    val downloadedCount = localDownloads.downloadedCount(playlist.songs)
 
     // 多选状态跟歌单实例绑定：换一张歌单自动清空，不会把上一张的选择带过来。
     var selection by remember(playlist) { mutableStateOf(ListSelection()) }
@@ -133,11 +137,22 @@ fun PlaylistDetailScreen(
         if (playlist.songs.isNotEmpty()) selection = ListSelection(isActive = true)
     }
     val onDownload: () -> Unit = {
-        // 空歌单 / 一首没勾时 DownloadBatch.of 返回 null，面板不会弹出来。
-        downloadRequest = if (selection.isActive) {
-            DownloadBatch.of(selection.pick(playlist.songs), title = "下载选择")
-        } else {
-            DownloadBatch.of(playlist.songs)
+        val picked = if (selection.isActive) selection.pick(playlist.songs) else playlist.songs
+        // 与收藏列表一致：本地已有可读副本的曲目不再重复入队，面板计数按过滤后展示。
+        val candidates = localDownloads.withoutDownloaded(picked)
+        downloadRequest = DownloadBatch.of(
+            candidates,
+            title = if (selection.isActive) "下载选择" else "下载全部"
+        )
+        if (picked.isNotEmpty() && candidates.isEmpty()) {
+            // 所选都已在本地：借入队意图的提示告知无需重复添加。
+            playbackViewModel.onIntent(
+                PlaybackIntent.EnqueueDownload(
+                    emptyList(),
+                    defaultQuality,
+                    skipDownloaded = true
+                )
+            )
         }
     }
 
@@ -198,6 +213,7 @@ fun PlaylistDetailScreen(
                             Column(Modifier.weight(0.58f).fillMaxHeight()) {
                                 SectionHeader(
                                     count = playlist.songs.size,
+                                    downloadedCount = downloadedCount,
                                     showSelectEntry = !selection.isActive,
                                     onEnterSelection = enterSelection
                                 )
@@ -209,6 +225,7 @@ fun PlaylistDetailScreen(
                                         songs = playlist.songs,
                                         currentKey = currentKey,
                                         likedKeys = likedKeys,
+                                        localDownloads = localDownloads,
                                         selection = selection,
                                         onSelectionChange = { selection = it },
                                         onPlayAt = playAt,
@@ -238,6 +255,7 @@ fun PlaylistDetailScreen(
                             item(key = "section") {
                                 SectionHeader(
                                     count = playlist.songs.size,
+                                    downloadedCount = downloadedCount,
                                     showSelectEntry = !selection.isActive,
                                     onEnterSelection = enterSelection
                                 )
@@ -246,6 +264,7 @@ fun PlaylistDetailScreen(
                                 songs = playlist.songs,
                                 currentKey = currentKey,
                                 likedKeys = likedKeys,
+                                localDownloads = localDownloads,
                                 selection = selection,
                                 onSelectionChange = { selection = it },
                                 onPlayAt = playAt,
@@ -284,7 +303,9 @@ fun PlaylistDetailScreen(
                 bottomInset = if (state.currentSong != null) 72.dp else 0.dp,
                 onDismiss = { downloadRequest = null },
                 onConfirm = { quality ->
-                    playbackViewModel.onIntent(PlaybackIntent.EnqueueDownload(request.songs, quality))
+                    playbackViewModel.onIntent(
+                        PlaybackIntent.EnqueueDownload(request.songs, quality, skipDownloaded = true)
+                    )
                     downloadRequest = null
                     if (selection.isActive) selection = selection.exit()
                 }
@@ -298,6 +319,7 @@ private fun LazyListScope.songListItems(
     songs: List<SongItem>,
     currentKey: String?,
     likedKeys: Set<String>,
+    localDownloads: LocalDownloadIndex,
     selection: ListSelection,
     onSelectionChange: (ListSelection) -> Unit,
     onPlayAt: (Int) -> Unit,
@@ -313,6 +335,7 @@ private fun LazyListScope.songListItems(
             song = song,
             isPlaying = currentKey == "${song.source}:${song.id}",
             isLiked = "${song.source}:${song.id}" in likedKeys,
+            isDownloaded = localDownloads.isDownloaded(song),
             isSelecting = selection.isActive,
             isSelected = selection.contains(index),
             onClick = { onPlayAt(index) },
@@ -552,7 +575,12 @@ private fun ActionRow(
 }
 
 @Composable
-private fun SectionHeader(count: Int, showSelectEntry: Boolean, onEnterSelection: () -> Unit) {
+private fun SectionHeader(
+    count: Int,
+    downloadedCount: Int = 0,
+    showSelectEntry: Boolean,
+    onEnterSelection: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -560,6 +588,22 @@ private fun SectionHeader(count: Int, showSelectEntry: Boolean, onEnterSelection
         Text("歌曲", color = AuroraTheme.colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(8.dp))
         Text("$count", color = AuroraTheme.colors.textTertiary, fontSize = 11.sp)
+        if (downloadedCount > 0) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                imageVector = AppIcons.Check,
+                contentDescription = null,
+                tint = LocalDownloadedGreen,
+                modifier = Modifier.size(11.dp)
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                "已下载 $downloadedCount 首",
+                color = LocalDownloadedGreen,
+                fontSize = 11.sp,
+                maxLines = 1
+            )
+        }
         Spacer(Modifier.weight(1f))
         if (showSelectEntry) {
             Text(
@@ -582,6 +626,7 @@ private fun SongRow(
     song: SongItem,
     isPlaying: Boolean,
     isLiked: Boolean,
+    isDownloaded: Boolean,
     isSelecting: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -610,14 +655,27 @@ private fun SongRow(
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    song.name,
-                    color = if (isPlaying) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        song.name,
+                        color = if (isPlaying) AuroraTheme.colors.accentPrimary else AuroraTheme.colors.textPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    // 本地已有可读副本：歌名旁打绿勾，与收藏曲目列表、歌单卡片角标同一套判定。
+                    if (isDownloaded) {
+                        Spacer(Modifier.width(5.dp))
+                        Icon(
+                            imageVector = AppIcons.Check,
+                            contentDescription = "已下载",
+                            tint = LocalDownloadedGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 3.dp)

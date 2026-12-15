@@ -21,6 +21,9 @@ data class LocalDownloadIndex(
 
     fun withoutDownloaded(songs: List<SongItem>): List<SongItem> = songs.filterNot(::isDownloaded)
 
+    /** 列表里已下载可读的曲目数，用于歌单详情展示「已下载 K 首」。 */
+    fun downloadedCount(songs: List<SongItem>): Int = songs.count(::isDownloaded)
+
     fun countForFolder(folder: String): Int = folderCounts[folder] ?: 0
 
     companion object {

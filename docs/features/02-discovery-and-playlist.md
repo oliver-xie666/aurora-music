@@ -31,7 +31,7 @@
 | 全部平台都空 | `"暂时没有获取到推荐歌单。音源脚本只影响播放解析，不影响这些公开歌单请求。"` |
 | 切平台 tab | 只切换展示，不重新请求（五个平台数据是一次性并发取回的） |
 | 打开歌单 | 有「打开歌单」入口：选平台 → 粘贴链接或 ID → 解析 → 进入详情 |
-| 歌单详情 | 封面 168dp + 播放量角标 `▶ x.x万` + 标题（最多 2 行）+ `平台 · N 首 · 总时长` |
+| 歌单详情 | 封面 168dp + 播放量角标 `▶ x.x万` + 标题（最多 2 行）+ `平台 · N 首 · 总时长`；本地已下载且文件可读的曲目在歌名旁显示绿色小勾，小节标题显示「✓ 已下载 K 首」 |
 | 歌单多选 | 长按歌曲或点右上「多选」进入多选，勾选后可「下载选择」只下这批歌，详见 `06-playlist-multi-select.md` |
 | 搜索 | 输入关键词 → 结果 30 条，含歌名、歌手、音质徽标（SD/SQ/HQ）、播放按钮 |
 
@@ -85,6 +85,7 @@
 - **实体清理**：`decodeEntities` 只处理 `&amp; &lt; &gt; &quot; &#39; &nbsp; &#10; &#xA; <br>`；**不处理 `\uXXXX`**，这是本轮真机歌手名出现 `\u0026` 字面量的直接原因（见 `runbooks/device-test.md` 第 8 节）。
 - **搜索失败口径**：HTTP 非 2xx → `"搜索请求失败：HTTP <code>"`；空查询返回空成功，不算错误。
 - **平台切换**：搜索页切 tab 会先 `SwitchSource` 再重发同一 query；发现页切 tab 不重发。
+- **已下载标记与跳过（2026-12-15）**：`PlaylistDetailScreen` 读取 `PlaybackUiState.localDownloadIndex`，`SongRow` 按 `isDownloaded(song)` 在歌名旁渲染绿色对勾（与收藏曲目行、歌单卡片角标同一套判定）；`SectionHeader` 用 `downloadedCount(playlist.songs)` 显示「已下载 K 首」。「下载全部 / 下载选择」先 `withoutDownloaded()` 过滤再开音质面板并传 `EnqueueDownload(skipDownloaded = true)`，所选全部已下载时提示「所选歌曲都已下载，无需重复添加」而不重复入队。
 - **已知缺陷（未修）**：`refreshLeaderboard()` 先 `page + 1` 再请求，而首屏也走同一入口，所以**首次加载请求的是 page=2**，用户看到的第一批不是最新页。页码到 `DISCOVERY_PAGE_LIMIT=5` 后回到 1。
 
 ## 7. 验收条件
@@ -96,6 +97,7 @@
 - [ ] 搜索「海阔天空」返回 30 条，含 `SQ`/`SD` 徽标，点播放能出流。
 - [ ] 搜索空关键词不发请求、不报错。
 - [ ] 歌单内「播放全部」「下载全部」入口可用（下载见 `features/05-song-download.md`）。
+- [x] 歌单详情行内显示已下载绿勾与小节「已下载 K 首」；「下载全部 / 下载选择」跳过本地已下载曲目（2026-12-15 真机：周杰伦大赏 100 首全部打勾、标题「已下载 100 首」，点「下载全部」提示无需重复添加；单测 `LocalDownloadIndexTest.downloadedCountMatchesSongsPresentInTheList`）。取证 `test-results/adb/2026-12-15-playlist-detail-downloaded-marker/`。
 - [ ] 歌单内长按歌曲进入多选，选中后「下载选择」只入队选中的歌（见 `06-playlist-multi-select.md`）。
 
 ## 8. 怎么测
