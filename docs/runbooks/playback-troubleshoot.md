@@ -65,6 +65,20 @@ ExoPlayer 起播成功会有 `AURORA_PLAYER: ✔ ExoPlayer ready. duration=...ms
 - 时间轴错位：`LyricSyncEngine` 二分查找依赖 LRC 时间戳单调递增，解析异常时先 dump 原始 LRC。
 - 双语歌词不显示：`LyricParser` 需要成对时间戳，单语 LRC 只显示原文，属预期。
 
-## 7. 记录要求
+## 7. 切换音源卡住后报「音源初始化等待超时」
+
+**现象**：设置页点另一个音源的「启用」后长时间无反馈，约 10 秒后 Toast「音源切换失败：音源初始化等待超时（10000ms）：脚本可能依赖未实现的宿主 API，或未发送 inited 事件」。
+
+**根因（2026-12-15，PKJ110 / Android 16）**：部分脚本（如「聚合API接口 (CF)」）不在 evaluate 期间同步发 `inited`，而是先请求远程配置（`/init.conf`），响应回来才 `send('inited')`。后端限流返回 HTTP 429 时，脚本拿到非预期 body 后抛未捕获的 Promise 异常，`inited` 永远不发；旧宿主只有一个 10s `withTimeoutOrNull` 干等，且该上限**短于脚本自身 HTTP 超时（默认 13s、最大 20s）**，任何异步初始化脚本都没机会完成，提示还误导成「宿主 API 未实现」。
+
+**判定**：`adb logcat -d | grep AURORA_LOG`。`[SOURCE] QuickJS 开始加载脚本` 之后若没有 `[SOURCE] 音源 inited 事件已收到`，就是初始化链路没完成；再看 `[HTTP] <host> 返回 HTTP 429` / `请求失败：...timeout` 区分限流与断连。
+
+**已修**：`QuickJsSourceEngine` 引入 `SourceInitializationGate`，把「inited」与「初始化期间 HTTP 失败」汇成同一可等待结果，失败信号让等待立刻带真实原因返回；`initTimeoutMs` 提升到 25s（> 脚本 HTTP 最大 20s）；失败/超时时取消新 runtime 的挂起请求与定时器、保留旧 runtime。修复后约 2.8 秒给出「音源初始化请求失败：api.music.lerd.dpdns.org 返回 HTTP 429（后端限流或不可用）」。取证 `test-results/adb/2026-12-15-source-init-fix/`。
+
+**注意**：429 / 后端 timeout 是上游限流，App 修不了其可用性；修的是「干等 10 秒 + 误导提示」，切换仍会失败但会立刻说明原因。换一个后端正常的音源即可。
+
+## 8. 记录要求
 
 每次排障在本文末尾追加一行：日期 / 设备与系统 / 现象 / 根因 / 是否已修。别把结论只留在聊天记录里。
+
+- 2026-12-15 / PKJ110 Android 16 / 切换音源卡约 10s 后报初始化等待超时 / 异步 inited 脚本遇后端 429，宿主 10s 超时短于脚本 HTTP 超时且无失败信号 / 已修（快速失败 + 25s 上限 + 资源清理）。
