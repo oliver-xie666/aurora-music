@@ -43,7 +43,9 @@ class PlaybackEngine(
     private val sourceRepository: SourceRepository,
     private val queueManager: PlaybackQueueManager = PlaybackQueueManager(),
     private val scope: CoroutineScope,
-    private val preferredQuality: () -> String = { "320k" }
+    private val preferredQuality: () -> String = { "320k" },
+    /** 仅用于单测注入替身；生产环境始终为 null。 */
+    private val audioPlayer: NativeAudioPlayer? = null
 ) {
     private val appContext = context?.applicationContext
     private val _state = MutableStateFlow(EngineState(playMode = queueManager.playMode))
@@ -62,9 +64,10 @@ class PlaybackEngine(
     private var playErrorRetried = false
 
     init {
-        if (appContext != null) {
-            player = NativeAudioPlayer(
-                context = appContext,
+        if (appContext != null || audioPlayer != null) {
+            val playbackContext = appContext
+            player = audioPlayer ?: NativeAudioPlayer(
+                context = requireNotNull(playbackContext) { "注入 audioPlayer 时可不传 context" },
                 onStateChanged = { state -> onPlayerStateChanged(state) },
                 onProgress = { current, duration -> onPlayerProgress(current, duration) },
                 onCompleted = { next() },
@@ -74,26 +77,35 @@ class PlaybackEngine(
     }
 
     fun setQueue(songs: List<SongItem>, startIndex: Int = 0) {
+        // 在改队列前留存「音频真正在播」的那份状态，供取链失败时整体回滚。
+        val previous = _state.value
         queueManager.setQueue(songs, startIndex)
         publishQueue()
         if (songs.isEmpty()) {
             stop()
         } else {
-            playAt(startIndex)
+            playAt(startIndex, previous)
         }
     }
 
     fun playSong(song: SongItem) {
+        val previous = _state.value
         if (!queueManager.queue.any { it.id == song.id }) {
             queueManager.insertNext(song)
         }
         val index = queueManager.queue.indexOfFirst { it.id == song.id }
-        playAt(if (index >= 0) index else 0)
+        playAt(if (index >= 0) index else 0, previous)
     }
 
     fun playAt(index: Int) {
+        playAt(index, _state.value)
+    }
+
+    private fun playAt(index: Int, previous: EngineState) {
         val song = queueManager.selectIndex(index) ?: return
         val requestId = ++playbackRequestId
+        // 取链是异步的：在链接真正交给播放器之前，底层仍是上一首在播。
+        // 失败时必须把界面回滚到这份快照，否则底栏显示新歌、音频却还是旧歌（Issue #IL31JS）。
         _state.update {
             it.copy(
                 currentSong = song,
@@ -109,6 +121,7 @@ class PlaybackEngine(
         DebugLogStore.add("PLAYER", "开始解析播放链接，song=${song.name} source=${song.source}")
 
         if (player == null) {
+            // 没有播放器就没有任何音频在播，保留失败曲目 + ERROR 让用户看到原因。
             val message = "音频播放器初始化失败"
             _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
             scope.launch { _effects.emit(message) }
@@ -141,7 +154,13 @@ class PlaybackEngine(
 
             if (url.isNullOrBlank() || player == null) {
                 val message = if (url.isNullOrBlank()) "音源未能解析播放链接，请检查音源配置" else "音频播放器初始化失败"
-                _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
+                if (player != null) {
+                    // 有真实播放器：旧歌仍在出声，界面必须回滚到它（Issue #IL31JS）。
+                    DebugLogStore.add("PLAYER", "取链失败，界面回滚到在播曲目：${previous.currentSong?.name ?: "无"}（尝试 ${song.name}）")
+                    restorePreviousPlayback(previous)
+                } else {
+                    _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
+                }
                 _effects.emit(message)
                 return@launch
             }
@@ -167,14 +186,16 @@ class PlaybackEngine(
     }
 
     fun next() {
+        val previous = _state.value
         val song = queueManager.next() ?: return
-        playAt(queueManager.currentIndex)
+        playAt(queueManager.currentIndex, previous)
         DebugLogStore.add("PLAYER", "切换下一首，song=${song.name}")
     }
 
     fun previous() {
+        val previous = _state.value
         val song = queueManager.previous() ?: return
-        playAt(queueManager.currentIndex)
+        playAt(queueManager.currentIndex, previous)
         DebugLogStore.add("PLAYER", "切换上一首，song=${song.name}")
     }
 
@@ -264,6 +285,31 @@ class PlaybackEngine(
                 queue = queueManager.queue,
                 currentIndex = queueManager.currentIndex,
                 currentSong = queueManager.currentSong
+            )
+        }
+    }
+
+    /**
+     * 取链失败后把界面回滚到「音频仍在播」的那首（Issue #IL31JS）。
+     *
+     * 播放器只有拿到 URL 才会 `play()`，失败时底层解码器仍是旧歌；因此不能把取链失败的歌
+     * 留在 `currentSong` 冒充在播。队列也一并回滚：否则底栏显示旧歌、播放队列却是新歌单，
+     * 点下一首又会从新队列开始，依旧对不上。失败原因通过 Toast 告知，不写进 errorMessage，
+     * 避免旧歌一恢复就被错误横幅盖住。
+     */
+    private fun restorePreviousPlayback(previous: EngineState) {
+        if (queueManager.queue != previous.queue) {
+            // setQueue / insertNext 改变了队列内容，整份回滚。
+            queueManager.setQueue(previous.queue, previous.currentIndex.coerceAtLeast(0))
+        } else if (previous.currentIndex in queueManager.queue.indices) {
+            // next / previous 只挪了下标：用 selectIndex 回滚，保留洗牌策略的内部顺序。
+            queueManager.selectIndex(previous.currentIndex)
+        }
+        _state.update {
+            previous.copy(
+                queue = queueManager.queue,
+                currentIndex = queueManager.currentIndex,
+                errorMessage = null
             )
         }
     }
