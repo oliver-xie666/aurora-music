@@ -6,7 +6,7 @@
 > **最后验证**：2026-12-04，OPPO PKJ110 / Android 16 —— 脚本加载、切源、取链、换源通过；**本地文件选择器完整路径未复验**（导入入口被系统中断），下次真机需补
 > **补充（2026-12-08，Issue #IL1F18）**：设置页「清理缓存」改为清内存 + 磁盘 + 换源候选 + 平台健康度并回显条数，单测与 `assembleDebug` 通过。
 > **补充（2026-12-10，Issue #IL1F18 真机闭环）**：PKJ110 / Android 16 上按钮下方显示「已缓存 62 条播放链接 · 清理后重新取链」，点击后 Toast「已清理 67 条播放链接缓存」，回显同步变为「暂无缓存的播放链接」，交互与清理均生效（取证 `test-results/adb/2026-12-10-issues/36-clear-cache-toast.png`）。
-> **补充（2026-12-15，Issue #IL31K2）**：QQ 取链新增官方 vkey 原生兜底；收藏曲目的取链关键字段（songmid / hash / copyrightId / 各音质 hash）改为随 prefs 落盘。单测 + 双变体构建通过；真机待验。
+> **补充（2026-12-15，Issue #IL31K2）**：QQ 取链新增官方 vkey 原生兜底；收藏曲目的取链关键字段（songmid / hash / copyrightId / 各音质 hash）改为随 prefs 落盘。单测 + 双变体构建通过；2026-12-15 真机（PKJ110 / Android 16）验证 QQ 歌单列表与详情（617 首）解析正常、点首曲成功播放（MediaSession PLAYING，Toast「已换源播放：网易云」），取链失败→换源链路健康。取证 `test-results/adb/2026-12-15-issues/14-qq-play.png`。**边界**：历史收藏里纯数字 id、无 meta 的 tx 曲目仍取链失败，旧数据无法补 songmid；官方 vkey 兜底命中未在本轮单独取证。
 
 ## 1. 一句话说明
 

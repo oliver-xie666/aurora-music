@@ -4,7 +4,7 @@
 > **负责人**：项目作者
 > **关联**：ADR-0001（QuickJS 取链）、`features/01-source-import-and-resolve.md`
 > **最后验证**：2026-12-04，OPPO PKJ110 / Android 16 —— 点击播放触发「已换源播放：咪咕音乐」并通过 MediaSession 确认为 PLAYING
-> **补充（2026-12-15，Issue #IL31JS）**：取链失败时界面回滚到「底层播放器仍在播」的上一首，底栏不再显示取链失败的歌；单测 + 双变体构建通过，真机待验。
+> **补充（2026-12-15，Issue #IL31JS）**：取链失败时界面回滚到「底层播放器仍在播」的上一首，底栏不再显示取链失败的歌；单测 + 双变体构建通过。2026-12-15 真机（PKJ110 / Android 16）复现通过：在播「人生路漫漫」时点必然取链失败的旧收藏曲目，底栏仍显示「人生路漫漫」、MediaSession 持续 PLAYING（position 42 s），未出现歌名错配。取证 `test-results/adb/2026-12-15-issues/16-failed-resolve-rollback.png`。
 
 ## 1. 一句话说明
 
