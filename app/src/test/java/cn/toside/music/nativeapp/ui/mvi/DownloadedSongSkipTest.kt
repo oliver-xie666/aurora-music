@@ -147,6 +147,31 @@ class DownloadedSongSkipTest {
     }
 
     @Test
+    fun refreshAfterExternalDeletionClearsMarkAndLetsBatchReDownload() = runTest(testDispatcher) {
+        var available = true
+        tasksFlow.value = listOf(completedTask("s1"))
+        val vm = viewModel(availability = { available })
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.localDownloadIndex.isDownloaded(song("s1"))).isTrue()
+
+        // 用户在文件管理器里把文件删掉后回到应用：任务表没变，标记也必须撤掉。
+        available = false
+        vm.onIntent(PlaybackIntent.RefreshLocalDownloads)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.localDownloadIndex.isDownloaded(song("s1"))).isFalse()
+
+        vm.onIntent(
+            PlaybackIntent.EnqueueDownload(
+                listOf(song("s1"), song("s2")),
+                AudioQuality.STANDARD,
+                skipDownloaded = true
+            )
+        )
+        advanceUntilIdle()
+        assertThat(enqueued.last().map { it.id }).containsExactly("s1", "s2").inOrder()
+    }
+
+    @Test
     fun favoritePlaylistPreparationSkipsAlreadyDownloadedSongs() = runTest(testDispatcher) {
         tasksFlow.value = listOf(completedTask("s1", folder = "Music/Custom/深夜电台"))
         coEvery { sourceRepository.openPlaylist(any(), any(), any()) } returns Result.success(

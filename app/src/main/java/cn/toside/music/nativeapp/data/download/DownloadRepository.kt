@@ -58,7 +58,11 @@ class DownloadRepository(
     private val folderProvider: () -> String = { DownloadFolder.DEFAULT },
     /** 发布器工厂；测试用它验证每个任务按自己的 folder 落盘。 */
     private val publisherFactory: (android.content.Context, String) -> AudioFilePublisher =
-        { ctx, folder -> AudioFilePublisher(ctx, folder) }
+        { ctx, folder -> AudioFilePublisher(ctx, folder) },
+    /** 已完成任务的本地文件是否仍可读；JVM 测试里可注入替身，避免依赖 Android Uri。 */
+    private val localFileAvailability: (DownloadTask) -> Boolean = { task ->
+        context == null || LocalFileResolver.isAvailable(context, task)
+    }
 ) {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
@@ -120,9 +124,19 @@ class DownloadRepository(
         if (songs.isEmpty()) return 0
         val now = System.currentTimeMillis()
         val targetFolder = folder?.let { DownloadFolder.normalize(it) }.orEmpty()
+        // 「已完成」记录只有在本地副本仍可读时才算真正占位；文件被用户移走或删除后，
+        // 旧记录还挂在表里，若继续按签名去重，重新下载会被误判成「已在下载列表中」。
+        val wantedKeys = songs.mapTo(mutableSetOf()) { "${it.source}:${it.id}|$quality|$targetFolder" }
+        val staleCompleted = _tasks.value.filter { task ->
+            task.status == DownloadStatus.COMPLETED &&
+                "${task.songKey}|${task.quality}|${task.folder}" in wantedKeys &&
+                !localFileAvailability(task)
+        }
+        val staleIds = staleCompleted.mapTo(mutableSetOf()) { it.id }
         var addedCount = 0
         _tasks.update { current ->
-            val existing = current.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}|${it.folder}" }
+            val kept = if (staleIds.isEmpty()) current else current.filterNot { it.id in staleIds }
+            val existing = kept.mapTo(mutableSetOf()) { "${it.songKey}|${it.quality}|${it.folder}" }
             val added = songs.mapNotNull { song ->
                 val key = "${song.source}:${song.id}|$quality|${targetFolder}"
                 if (!existing.add(key)) return@mapNotNull null
@@ -136,9 +150,11 @@ class DownloadRepository(
                 )
             }
             addedCount = added.size
-            if (added.isEmpty()) current else current + added
+            if (added.isEmpty()) kept else kept + added
         }
         if (addedCount == 0) return 0
+        // 旧任务的残留媒体索引顺手清掉，避免删除后还留一条空记录。
+        staleCompleted.forEach { deleteLocalFile(it) }
         persist()
         DebugLogStore.add("DOWNLOAD", "加入下载队列 $addedCount 首（${quality.label}）")
         schedule()

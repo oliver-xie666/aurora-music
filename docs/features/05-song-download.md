@@ -9,6 +9,7 @@
 > **补充（2026-12-15，歌单详情已下载标记）**：歌单详情页的歌曲行也接入本地已下载索引：本地已完成且文件可读的曲目在歌名旁显示绿色小勾，小节标题显示「✓ 已下载 K 首」；「下载全部 / 下载选择」按 `<source>:<songId>` 过滤本地已下载曲目，所选都已在本地时 Toast「所选歌曲都已下载，无需重复添加」、不弹音质面板。2026-12-15 真机（PKJ110 / Android 16）验证：周杰伦大赏歌单详情显示「歌曲 100 ✓ 已下载 100 首」，逐行绿勾，点「下载全部」提示无需重复添加。取证 `test-results/adb/2026-12-15-playlist-detail-downloaded-marker/`。
 > **补充（2026-12-15，已下载标记与跳过）**：本地有「已完成且文件仍可读」任务的曲目，在收藏曲目行显示绿色小勾、收藏歌单卡片显示绿色角标 +「已下载 K 首」；从「我的」页发起的收藏曲目「下载全部 / 批量下载」与收藏歌单批量准备 / 确认入队会跳过这些曲目，不重复加入下载列表（音质面板显示过滤后的真实曲目数）。判定按 `<source>:<songId>`，不区分音质；文件被外部删除后标记消失并允许重新下载。单测 + 双变体构建通过（mobile / tvcar 各 340 项、0 失败）；2026-12-15 真机（PKJ110 / Android 16）验证：下载《无人知我来时路》后歌名旁出现绿勾，「下载全部」由 154 首变 153 首，选中 2 首时批量按钮显示「下载 1」；收藏歌单卡片显示角标与「已下载 50 首」。取证 `test-results/adb/2026-12-15-downloaded-song-marker/`。
 > **补充（2026-12-15，Issue #IL31JE）**：收藏歌单支持长按批量下载，每张歌单落到以歌单名命名的独立文件夹；`DownloadTask` 新增持久化 `folder` 字段，发布器按目录缓存。单测 + 双变体构建通过；2026-12-15 真机（PKJ110 / Android 16）验证：选 2 张歌单（50 + 51 首）以 128K 入队，生成 `五月天｜耳机里单曲循环过的热血青春`（50 首）与 `青春回忆 追忆回不去的青葱岁月`（51 首），根目录当日新增 0 个文件、子目录共 101 个；`|` 清洗为空格，两目录各自保留「五月天 - 倔强.mp3」「五月天 - 温柔.mp3」；`download_tasks` 214 条中 113 条旧任务 `folder=''` 兼容回落，force-stop 重启后完整恢复。取证 `test-results/adb/2026-12-15-issues/`。**本轮未覆盖**：暂停/重试后目录不变、修改全局下载目录对已入队任务的影响。
+> **补充（2026-12-16，本地文件被移除后的标记刷新与重新下载）**：用户把已下载文件移走 / 删除后，回前台（`MainActivity.onResume` → `RefreshLocalDownloads`）即强制重查已完成任务的本地文件是否仍可读，绿勾与「已下载 K 首」当场撤掉，不再需要杀进程重启；此前标记只在完成任务签名变化时才重算。同时 `DownloadRepository.enqueue` 遇到同 `<source>:<songId>:<quality>:<folder>` 的旧 `COMPLETED` 任务会先验文件可读性，不可读则视为陈旧记录移除并重新入队，修复「面板算进这首歌、确认后却按已在队列跳过」与单曲下载提示「这些歌曲已在下载列表中」的问题。单测 + 双变体构建通过（mobile / tvcar 各 345 项、0 失败）；2026-12-16 真机（PKJ110 / Android 16）验证：删文件后回前台 49→48、绿勾消失；「下载全部」面板「共 2 首」→ Toast「已加入下载队列：2 首 · Hi-Res」，文件恢复、计数回到 50；单曲删除后「下载」→ Hi-Res Toast 1 首并恢复；多选勾选「缺失 + 已下载」2 首时「下载选择」只列「共 1 首」，确认后 Toast 1 首并恢复。取证 `test-results/adb/2026-12-16-downloaded-file-removal/`。
 
 
 ## 1. 一句话说明
@@ -55,7 +56,7 @@
 | 最终文件 | MediaStore `<folder>/<歌手> - <歌名>.<ext>`（写入后删除临时文件）；`<folder>` 缺省 `Music/Aurora`，歌单任务为 `Music/Aurora/<歌单名>` |
 | 前台服务 | `DownloadService`，`dataSync` 类型，渠道 `aurora_download`，通知 id `2026` |
 
-**去重规则**：等价判定为 `<source>:<songId>:<quality>:<folder>`，`taskId = "<source>_<songId>_<quality>_<folderHash>_<now>"`。同曲同音质且**同一目录**重复入队会被忽略；同曲不同音质允许并存；同曲同音质但目录不同也允许并存（歌单专属目录与全局目录互不干扰）。「我的」页收藏列表发起的批量下载额外按本地索引跳过 `<source>:<songId>` 已下载且文件可读的曲目（不区分音质，`EnqueueDownload.skipDownloaded = true`）；单曲下载与歌单详情页下载不传该标记，仍按上面的队列规则允许另存其他音质 / 副本。
+**去重规则**：等价判定为 `<source>:<songId>:<quality>:<folder>`，`taskId = "<source>_<songId>_<quality>_<folderHash>_<now>"`。同曲同音质且**同一目录**重复入队会被忽略；同曲不同音质允许并存；同曲同音质但目录不同也允许并存（歌单专属目录与全局目录互不干扰）。「我的」页收藏列表发起的批量下载额外按本地索引跳过 `<source>:<songId>` 已下载且文件可读的曲目（不区分音质，`EnqueueDownload.skipDownloaded = true`）；单曲下载与歌单详情页下载不传该标记，仍按上面的队列规则允许另存其他音质 / 副本。同签名的 `COMPLETED` 任务只有在本地文件仍可读时才占位；文件被移走 / 删除后，该旧记录会被移除并替换为新的 `WAITING` 任务，确保重新下载能真正入队。
 
 ## 6. 实现要点
 
@@ -70,7 +71,7 @@
 - **文件名**：`DownloadNaming.buildFileName` = `歌手 - 歌名.ext`，非法字符 `\/:*?"<>|` 与控制字符替换为空格、压空格、去首尾点、截断 80 字；扩展名优先取直链真实后缀（mp3/flac/m4a/aac/wav/ogg/ape），取不到时无损档 fallback `flac`、其余 `mp3`。
 - **目录校验**：`DownloadFolder.normalize` 统一反斜杠、去首尾斜杠、拒绝 `.`/`..` 段与空值。**已知宽松点**：前导 `/` 被裁掉后仍接受 `"/Music/Aurora"`，且不拦截 `"C:/Music"` 这类带盘符写法，界面层需要拦。
 - **任务级目录（Issue #IL31JE）**：`DownloadTask.folder` 在入队时由 `enqueue(songs, quality, folder)` 冻结并写进 `download_tasks`；空串表示沿用设置里的全局目录，旧记录没有该字段时回落空串、无需迁移。`DownloadFolder.forPlaylist()` 用 `DownloadNaming.sanitize` 清洗歌单名，在当前根目录下拼一层子目录；根目录非法回退 `Music/Aurora`，标题清洗后无可使用字符时用「未命名歌单」。发布器由单一 `publisher` 改为 `publishers: ConcurrentHashMap<String, AudioFilePublisher>`，`publisherFor(task.folder)` 按目录取用，旧目录缓存保留给队列里的历史任务；`refreshSettings()` 只更新全局目录、不再销毁已有发布器。因此目录在暂停 / 恢复 / 换音质重试 / 冷启动后始终不变。
-- **已下载索引（收藏列表标记与跳过共用）**：`domain/download/LocalDownloadIndex.kt` 纯 Kotlin 索引（`songKeys` 按 `<source>:<songId>`、`folderCounts` 按 `DownloadTask.folder`），`of(tasks, available)` 只纳入 `COMPLETED` 且文件可读的任务；`data/download/LocalFileResolver.kt` 抽出 `content://` 打开描述符 / 普通文件存在且非空的判定，与本地播放共用。`PlaybackViewModel` 在 IO 线程按「已完成任务签名变化」增量重算，避免进度 tick 反复扫描大量记录。
+- **已下载索引（收藏列表标记与跳过共用）**：`domain/download/LocalDownloadIndex.kt` 纯 Kotlin 索引（`songKeys` 按 `<source>:<songId>`、`folderCounts` 按 `DownloadTask.folder`），`of(tasks, available)` 只纳入 `COMPLETED` 且文件可读的任务；`data/download/LocalFileResolver.kt` 抽出 `content://` 打开描述符 / 普通文件存在且非空的判定，与本地播放共用。`PlaybackViewModel` 在 IO 线程按「已完成任务签名变化」增量重算，避免进度 tick 反复扫描大量记录；另暴露 `PlaybackIntent.RefreshLocalDownloads`，由 `MainActivity.onResume` 触发强制重算，覆盖任务表不变但文件被外部移走 / 删除的场景。`DownloadRepository.enqueue` 的去重同样依赖同一类可用性判定：命中同签名 `COMPLETED` 任务且文件不可读时先移除旧记录，再追加新任务。
 - **发布**：Android 10+ 走 MediaStore + `IS_PENDING`，写完清 pending 并删除 `.part`；10 以下走 `DIRECTORY_MUSIC` 冲突改名 `(1)`、`(2)`。目录不可用时逐级回退到 `Music/Aurora` → `Music`。文件名去重与最终写入都用任务自己的发布器，避免歌单文件串到全局目录。
 - **状态并发安全**：`_tasks` 的所有写入走 `MutableStateFlow.update {}`（CAS 重试）。`value` 的 setter 虽线程安全，但「读 → map → 写」不是：两个 IO 线程读到同一份快照分别写回会丢失更新，表现为任务在下载、界面停在「等待中」，且回退结果会被 persist 落库。仅 `init` 的 `restoreTasks()` 直接赋值（构造期单线程）。回归用例见 `DownloadRepositoryConcurrencyTest`，排障见 `docs/runbooks/download-queue-troubleshoot.md`。
 - **并发名额注册**：`startTask` 用 `CoroutineStart.LAZY`，先把 job 放进 `activeJobs` 再 `start()`。若在 `launch` 之后注册，协程体同步跑完时 `finally` 的 `remove` 会扑空，留下占住名额的僵尸条目，队列会永久堵死。
@@ -90,12 +91,12 @@
 - [x] 长按收藏歌单批量下载，每张歌单的文件落在 `Music/Aurora/<歌单名>/`，不与其他歌单或普通单曲混在一起（2026-12-15 真机）。
 - [ ] 歌单任务暂停 / 杀进程重启 / 重试后仍写入原歌单目录；此后修改全局下载目录不影响已入队任务（仅验证了 force-stop 重启后 `folder` 持久化与任务完整恢复，暂停/重试与改全局目录未覆盖）。
 - [x] 同一首歌同音质分属两张歌单目录时，允许各自独立入队；歌单名含 `\/:*?"<>|` 等字符时目录名被清洗（2026-12-15 真机）。
-- [x] 本地已下载且文件可读的曲目在收藏列表打绿勾 / 歌单卡片标「已下载 K 首」；收藏批量下载与「下载全部」跳过这些曲目，音质面板与批量按钮显示过滤后的真实数量（2026-12-15 真机）；文件被删后标记消失并可重新下载（单测）。
-- [x] 歌单详情行内绿勾与小节「已下载 K 首」正常显示；「下载全部 / 下载选择」跳过本地已下载曲目，全部已下载时只提示不弹面板（2026-12-15 真机）。
+- [x] 本地已下载且文件可读的曲目在收藏列表打绿勾 / 歌单卡片标「已下载 K 首」；收藏批量下载与「下载全部」跳过这些曲目，音质面板与批量按钮显示过滤后的真实数量（2026-12-15 真机）；文件被删后回前台标记立即消失，重新下载会替换旧完成任务并恢复文件（2026-12-16 真机，歌单详情单曲 / 下载全部 / 多选路径）。
+- [x] 歌单详情行内绿勾与小节「已下载 K 首」正常显示；「下载全部 / 下载选择」跳过本地已下载曲目，全部已下载时只提示不弹面板（2026-12-15 真机）；外部删除文件后回前台计数与逐行绿勾同步刷新，无需重启（2026-12-16 真机）。
 
 ## 8. 怎么测
 
-**单元测试**：`LocalDownloadIndexTest`、`DownloadedSongSkipTest`、`DownloadTaskTest`、`DownloadNamingTest`、`DownloadFolderTest`（含歌单目录拼接 / 非法根目录 / 兜底名）、`DownloadGroupTest`（分组与扁平视图）、`DownloadTaskFolderTest`（folder 落盘恢复、旧任务兼容、跨目录去重）、`DownloadRepositoryFolderPublishTest`（按任务目录选发布器）、`FavoritePlaylistDownloadTest`（回源编排与按组入队）、`DownloadRepositoryTest`、`SongDownloaderTest`（本地 `ServerSocket` 桩服务验证 Range 续传分支）。
+**单元测试**：`LocalDownloadIndexTest`、`DownloadedSongSkipTest`、`DownloadTaskTest`、`DownloadNamingTest`、`DownloadFolderTest`（含歌单目录拼接 / 非法根目录 / 兜底名）、`DownloadGroupTest`（分组与扁平视图）、`DownloadTaskFolderTest`（folder 落盘恢复、旧任务兼容、跨目录去重）、`DownloadRepositoryFolderPublishTest`（按任务目录选发布器）、`FavoritePlaylistDownloadTest`（回源编排与按组入队）、`DownloadRepositoryTest`、`DownloadRepositoryRemovedFileTest`（文件被移走 / 删除后替换陈旧完成任务、文件仍在时仍去重）、`SongDownloaderTest`（本地 `ServerSocket` 桩服务验证 Range 续传分支）。
 
 ```bash
 ./gradlew testDebugUnitTest
