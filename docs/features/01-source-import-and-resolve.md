@@ -7,6 +7,7 @@
 > **补充（2026-12-08，Issue #IL1F18）**：设置页「清理缓存」改为清内存 + 磁盘 + 换源候选 + 平台健康度并回显条数，单测与 `assembleDebug` 通过。
 > **补充（2026-12-10，Issue #IL1F18 真机闭环）**：PKJ110 / Android 16 上按钮下方显示「已缓存 62 条播放链接 · 清理后重新取链」，点击后 Toast「已清理 67 条播放链接缓存」，回显同步变为「暂无缓存的播放链接」，交互与清理均生效（取证 `test-results/adb/2026-12-10-issues/36-clear-cache-toast.png`）。
 > **补充（2026-12-15，Issue #IL31K2）**：QQ 取链新增官方 vkey 原生兜底；收藏曲目的取链关键字段（songmid / hash / copyrightId / 各音质 hash）改为随 prefs 落盘。单测 + 双变体构建通过；2026-12-15 真机（PKJ110 / Android 16）验证 QQ 歌单列表与详情（617 首）解析正常、点首曲成功播放（MediaSession PLAYING，Toast「已换源播放：网易云」），取链失败→换源链路健康。取证 `test-results/adb/2026-12-15-issues/14-qq-play.png`。**边界**：历史收藏里纯数字 id、无 meta 的 tx 曲目仍取链失败，旧数据无法补 songmid；官方 vkey 兜底命中未在本轮单独取证。
+> **补充（2026-12-15，切换音源初始化超时修复）**：修复「点启用后卡约 10 秒、随后报『音源初始化等待超时（10000ms）：脚本可能依赖未实现的宿主 API』」。根因是异步 inited 脚本要先拉远程配置，后端 429 时脚本不发 inited，而宿主 10s 上限短于脚本 HTTP 超时（默认 13s、最大 20s）且没有任何失败信号。改为 `SourceInitializationGate` 汇总 inited 与初始化 HTTP 失败、快速返回真实原因，`initTimeoutMs` 提到 25s，失败时清理新 runtime 的挂起请求并保留旧 runtime。2026-12-15 真机（PKJ110 / Android 16）复现并验证：切换「聚合API接口 (CF)」由 10s 干等变为约 2.8 秒提示「音源初始化请求失败：api.music.lerd.dpdns.org 返回 HTTP 429（后端限流或不可用）」，正常音源切换与 inited 事件照常成功。取证 `test-results/adb/2026-12-15-source-init-fix/`，排障见 `docs/runbooks/playback-troubleshoot.md` §7。
 
 ## 1. 一句话说明
 
@@ -38,6 +39,8 @@
 异常与边界：
 - 空文件 → Toast「脚本文件为空」；读取失败 → 「无法读取所选文件：<原因>」。
 - 脚本没 emit `lx.EVENT_NAMES.inited` → 「脚本执行失败或未完成音源初始化」。
+- 需要联网才发 inited 的脚本，若初始化请求失败（HTTP 429 / 5xx / 断连）→ 立即报「音源初始化请求失败：<host> 返回 HTTP <code>」或「连接失败（<原因>）」，不再干等超时；后端限流属上游问题，换音源即可。
+- 初始化请求成功但脚本仍未发 inited → 「音源初始化等待超时（25000ms）：脚本未发送 inited 事件，初始化所需的网络请求可能失败或后端不可用」。
 - 脚本执行成功但落盘失败 → 「音源已加载，但无法保存到本地管理列表」（本次仍可播，重启后丢失）。
 - 订阅 URL 非 http/https → 「仅支持 HTTP/HTTPS URL」；非 2xx → 「HTTP 请求失败: 状态码 <code>」；空响应 → 「订阅返回内容为空」。
 - 删除当前激活源后**不会自动激活**列表中的其它音源，需要用户手动启用。
@@ -74,6 +77,7 @@
 - **不可播放直链过滤**：`.mflac` / `.mgg` / `.mmp3`（含 URL decode 后判断）视为不可用。
 - **QQ 官方 vkey 兜底**：音源脚本的 QQ 后端依赖第三方代理（vkeys / ChKSz / 星海），限流或关停时会整段失败。脚本未取到链接时，用匿名 `guid=10000` 调官方 `vkey.GetVkeyServer`，从 `sip[0] + purl` 拼出直链；付费曲目返回 `result=104003`，如实留空并交给换源流程。兜底不写 URL 缓存（vkey 有时效）。解析规则见 `data/repository/QqVkeyResolver.kt`。
 - **收藏曲目的取链字段**：`favorite_songs` 的 `meta` 段保存 `songmid` / `strMediaMid` / `albumId` / `hash` / `copyrightId` / `qualityHashes` / `declaredQualities`，旧版顶层 `qualities` 继续兼容；杀进程后从收藏再播无需重新搜索即可取链。
+- **初始化门闩**：`SourceInitializationGate` 把「脚本发 inited」与「加载期间脚本发起的 HTTP 请求失败」汇成同一结果，`loadScript` 等待它而不是空等固定超时。失败信号让切换立刻带真实原因返回（不再等满 10s）；`initTimeoutMs = MAX_HTTP_TIMEOUT_MS + 5s` 保证慢但有效的异步初始化脚本有机会完成。失败/超时统一走 `failLoad()`：取消新 runtime 的挂起请求与定时器、关闭新 runtime、保留旧 runtime 与 `_isReady`，避免残留回调污染后续切换。回归用例 `SourceInitializationGateTest`。
 - **日志脱敏**：`DebugLogStore` 保留 250 条，URL 重写为 `host/[路径参数已隐藏]`，`token/cookie/authorization/password/secret` 一律打码，整体截断 1200 字。
 
 ## 7. 验收条件
@@ -90,7 +94,7 @@
 
 ## 8. 怎么测
 
-**单元测试**（`app/src/test/java/.../data/repository/SourceRepositoryTest.kt`、`data/engine/QuickJsSourceEngineTest.kt`）
+**单元测试**（`app/src/test/java/.../data/repository/SourceRepositoryTest.kt`、`data/engine/QuickJsSourceEngineTest.kt`、`data/engine/SourceInitializationGateTest.kt`）
 
 - `importedScriptsAreKeptAsSeparatePackagesWhenContextIsAvailable`、`clearActiveSourceRemovesMetadataUrlAndCachedPlaybackUrls`
 - `testResolveUrlCaching`（二次取链命中缓存，`loadScript` 后缓存失效）
@@ -98,6 +102,7 @@
 - `cacheSizeCountsEntriesThatOnlySurviveOnDisk`、`clearCacheOnEmptyCacheLeavesNothingBehind`
 - `importedUrlValidationAcceptsOnlyHttpAndHttps`、`testSubscriptionUrlEmptyByDefaultAndUpdatable`
 - `scriptRequestAndPromiseHandlerResolveMusicUrl`、`initializationMayBeDeferredBySetTimeout`、`invalidScriptIsRejected`、`closeResetsReadyState`
+- `SourceInitializationGateTest`（6 项）：inited 成功、HTTP 失败快速唤醒且不等满超时、无信号返回超时、先到先定、失败原因含 host 与状态码
 
 **真机步骤**
 

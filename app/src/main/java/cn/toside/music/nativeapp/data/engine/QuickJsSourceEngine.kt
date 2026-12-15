@@ -35,7 +35,13 @@ import cn.toside.music.nativeapp.data.repository.DebugLogStore
 /** Embedded QuickJS source engine implementing the Aurora Music source contract. */
 class QuickJsSourceEngine(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val timeoutMs: Long = 10_000L
+    private val timeoutMs: Long = 10_000L,
+    /**
+     * 等待脚本发 inited 的上限。必须大于脚本自身 HTTP 超时（最长 20s），否则任何
+     * 「先拉远程配置、再发 inited」的音源都会被宿主提前判死。配合初始化 HTTP 失败
+     * 的快速失败信号，正常情况不会真的等满这个窗口。
+     */
+    private val initTimeoutMs: Long = MAX_HTTP_TIMEOUT_MS + 5_000L
 ) : SourceEngine {
     private val mutex = Mutex()
     private val loadMutex = Mutex()
@@ -66,12 +72,14 @@ class QuickJsSourceEngine(
     private val httpCalls = ConcurrentHashMap<String, Call>()
     private val timerJobs = ConcurrentHashMap<String, Job>()
     private val pendingRequests = ConcurrentHashMap<String, CompletableDeferred<String>>()
+    /** 加载中 runtime 发起的请求 / 定时器，失败时要连回调一起清掉，避免污染旧 runtime。 */
+    private val initRequestIds = ConcurrentHashMap.newKeySet<String>()
+    private val initTimerIds = ConcurrentHashMap.newKeySet<String>()
     private var quickJs: QuickJs? = null
     @Volatile private var loadingQuickJs: QuickJs? = null
-    @Volatile private var initializationSignal: CompletableDeferred<Unit>? = null
+    @Volatile private var initializationGate: SourceInitializationGate? = null
 
     @Volatile private var _isReady = false
-    @Volatile private var _initialized = false
     @Volatile private var _runtimeAvailable = false
     @Volatile var lastLoadError: String? = null
         private set
@@ -97,8 +105,7 @@ class QuickJsSourceEngine(
             when (event) {
                 "inited" -> try {
                     val obj = JSONObject(dataJson)
-                    _initialized = true
-                    initializationSignal?.complete(Unit)
+                    initializationGate?.inited()
                     _currentSourceName = obj.optString("name", "自定义音源")
                     val sources = obj.opt("sources")
                     val sourceIds = when (sources) {
@@ -122,6 +129,8 @@ class QuickJsSourceEngine(
 
         override fun httpRequest(reqId: String, url: String, optionsJson: String) {
             try {
+                // 加载新脚本期间发起的请求属于初始化链路；失败要立刻唤醒 loadScript。
+                if (loadingQuickJs != null) initRequestIds.add(reqId)
                 val options = JSONObject(optionsJson)
                 val request = Request.Builder().url(url).apply {
                     // 对齐音源脚本 request.js：所有请求带浏览器 UA 与 Accept，否则音源后端按未授权/未知客户端处理。
@@ -162,6 +171,10 @@ class QuickJsSourceEngine(
                         httpCalls.remove(reqId)
                         // 网络层失败同样要留痕，否则脚本只会报“接口均失败”，看不出是断连还是超时。
                         DebugLogStore.add("HTTP", "${call.request().url.host} 请求失败：${e::class.java.simpleName}: ${e.message}")
+                        reportInitHttpFailure(
+                            reqId,
+                            SourceInitializationGate.networkFailureReason(call.request().url.host, e::class.java.simpleName)
+                        )
                         // 音源脚本把错误交给 callback 第一个参数，脚本普遍读 err.message。
                         val message = e.message ?: "Request failed"
                         completeHttp(
@@ -174,6 +187,7 @@ class QuickJsSourceEngine(
                     override fun onResponse(call: Call, response: Response) {
                         httpCalls.remove(reqId)
                         response.use {
+                            if (it.isSuccessful) initRequestIds.remove(reqId)
                             val headers = JSONObject()
                             it.headers.names().forEach { name -> headers.put(name, it.header(name)) }
                             val body = try { it.body?.string().orEmpty() } catch (e: IOException) { "" }
@@ -183,6 +197,12 @@ class QuickJsSourceEngine(
                                 DebugLogStore.add(
                                     "HTTP",
                                     "${it.request.url.host} 返回 HTTP ${it.code}，响应片段：${body.take(160).replace("\n", " ")}"
+                                )
+                                // 远程配置类脚本（如 CF 聚合源）要等这个请求回来才发 inited；
+                                // 后端 429 / 5xx 时脚本只会抛未捕获异常，宿主必须自己判定快速失败。
+                                reportInitHttpFailure(
+                                    reqId,
+                                    SourceInitializationGate.httpFailureReason(it.request.url.host, it.code)
                                 )
                             }
                             // 对齐音源脚本 fetchData：合法 JSON 文本解析为对象再交给脚本。
@@ -199,6 +219,10 @@ class QuickJsSourceEngine(
                 })
             } catch (e: Exception) {
                 val message = e.message ?: "Invalid request"
+                reportInitHttpFailure(
+                    reqId,
+                    SourceInitializationGate.networkFailureReason("初始化请求", message)
+                )
                 completeHttp(
                     reqId,
                     JSONObject().put("message", message).put("error", message),
@@ -210,8 +234,14 @@ class QuickJsSourceEngine(
 
         override fun httpCancel(reqId: String) { httpCalls.remove(reqId)?.cancel() }
 
+        /** 初始化阶段的请求失败立刻唤醒等待；非初始化请求只走普通回调。 */
+        private fun reportInitHttpFailure(reqId: String, reason: String) {
+            if (initRequestIds.remove(reqId)) initializationGate?.fail(reason)
+        }
+
         override fun scheduleTimer(timerId: String, delayMs: Long) {
             timerJobs.remove(timerId)?.cancel()
+            if (loadingQuickJs != null) initTimerIds.add(timerId)
             timerJobs[timerId] = scope.launch {
                 delay(delayMs.coerceIn(0L, 60_000L))
                 try {
@@ -241,14 +271,13 @@ class QuickJsSourceEngine(
 
     override suspend fun loadScript(scriptContent: String): Boolean = withContext(dispatcher) {
         loadMutex.withLock {
-            withTimeoutOrNull(timeoutMs) {
+            withTimeoutOrNull(initTimeoutMs) {
                 var candidate: QuickJs? = null
+                val gate = SourceInitializationGate()
                 try {
-                    _initialized = false
                     lastLoadError = null
                     lastRuntimeLog = null
-                    val initialized = CompletableDeferred<Unit>()
-                    initializationSignal = initialized
+                    initializationGate = gate
                     DebugLogStore.add("SOURCE", "QuickJS 开始加载脚本")
                     candidate = mutex.withLock {
                         QuickJs.create(dispatcher).also { runtime ->
@@ -260,45 +289,71 @@ class QuickJsSourceEngine(
                             runtime.evaluate<Any?>(scriptContent)
                         }
                     }
-                    // Wait without holding the JS mutex so a deferred inited callback can execute.
-                    if (!_initialized) initialized.await()
-                    DebugLogStore.add("SOURCE", "音源 inited 事件已收到")
-                    mutex.withLock {
-                        val previous = quickJs
-                        quickJs = candidate
-                        loadingQuickJs = null
-                        initializationSignal = null
-                        _runtimeAvailable = true
-                        _isReady = true
-                        candidate = null
-                        previous?.close()
+                    // 不持 JS 锁等待：延迟的 inited（setTimeout / HTTP 回调）需要能进 runtime。
+                    // 失败信号来自初始化期间的 HTTP 回调，会让这里立刻带着真实原因返回。
+                    when (val outcome = gate.await(initTimeoutMs)) {
+                        SourceInitializationGate.Outcome.Success -> {
+                            DebugLogStore.add("SOURCE", "音源 inited 事件已收到")
+                            mutex.withLock {
+                                val previous = quickJs
+                                quickJs = candidate
+                                loadingQuickJs = null
+                                initializationGate = null
+                                _runtimeAvailable = true
+                                _isReady = true
+                                candidate = null
+                                previous?.close()
+                            }
+                            clearInitResources()
+                            true
+                        }
+                        is SourceInitializationGate.Outcome.Failure -> {
+                            failLoad(outcome.reason, candidate)
+                            false
+                        }
+                        SourceInitializationGate.Outcome.Timeout -> {
+                            failLoad(timeoutReason(), candidate)
+                            false
+                        }
                     }
-                    true
                 } catch (error: Throwable) {
-                    lastLoadError = "${error::class.java.simpleName}: ${error.message ?: "脚本执行异常"}" +
+                    val reason = "${error::class.java.simpleName}: ${error.message ?: "脚本执行异常"}" +
                         (lastRuntimeLog?.let { "（脚本日志：$it）" } ?: "")
-                    DebugLogStore.add("SOURCE", "QuickJS 初始化异常：$lastLoadError")
-                    mutex.withLock {
-                        loadingQuickJs = null
-                        initializationSignal = null
-                        candidate?.close()
-                        _runtimeAvailable = quickJs != null
-                        _isReady = quickJs != null
-                    }
+                    failLoad(reason, candidate)
                     false
                 }
             } ?: run {
-                lastLoadError = "音源初始化等待超时（${timeoutMs}ms）：脚本可能依赖未实现的宿主 API，或未发送 inited 事件"
-                mutex.withLock {
-                    loadingQuickJs?.close()
-                    loadingQuickJs = null
-                    initializationSignal = null
-                    _runtimeAvailable = quickJs != null
-                    _isReady = quickJs != null
-                }
+                failLoad(timeoutReason(), null)
                 false
             }
         }
+    }
+
+    private fun timeoutReason(): String =
+        "音源初始化等待超时（${initTimeoutMs}ms）：脚本未发送 inited 事件，初始化所需的网络请求可能失败或后端不可用"
+
+    /** 失败 / 超时后回收新 runtime 及其挂起请求与定时器，旧 runtime 保持可用。 */
+    private suspend fun failLoad(reason: String, candidate: QuickJs?) {
+        lastLoadError = reason
+        DebugLogStore.add("SOURCE", "音源脚本加载失败：$reason")
+        initRequestIds.forEach { httpCalls.remove(it)?.cancel() }
+        initRequestIds.clear()
+        initTimerIds.forEach { timerJobs.remove(it)?.cancel() }
+        initTimerIds.clear()
+        mutex.withLock {
+            val loading = loadingQuickJs
+            loadingQuickJs = null
+            initializationGate = null
+            loading?.close()
+            if (candidate != null && candidate !== loading) candidate.close()
+            _runtimeAvailable = quickJs != null
+            _isReady = quickJs != null
+        }
+    }
+
+    private fun clearInitResources() {
+        initRequestIds.clear()
+        initTimerIds.clear()
     }
 
     override suspend fun resolveUrl(source: String, songId: String, quality: String): String? =
@@ -469,12 +524,12 @@ class QuickJsSourceEngine(
         timerJobs.clear()
         try { quickJs?.close() } catch (_: Exception) { }
         quickJs = null
-        loadingQuickJs?.close()
+        try { loadingQuickJs?.close() } catch (_: Exception) { }
         loadingQuickJs = null
-        initializationSignal?.cancel()
-        initializationSignal = null
+        initializationGate = null
+        initRequestIds.clear()
+        initTimerIds.clear()
         _isReady = false
-        _initialized = false
         _runtimeAvailable = false
         lastLoadError = null
         lastRuntimeLog = null
