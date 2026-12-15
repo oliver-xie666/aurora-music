@@ -54,6 +54,7 @@ import cn.toside.music.nativeapp.ui.components.SelectionActionBar
 import cn.toside.music.nativeapp.ui.components.SelectionCheckbox
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
+import cn.toside.music.nativeapp.ui.mvi.PlaylistDownloadProgress
 import cn.toside.music.nativeapp.ui.screens.download.DownloadAllSheet
 import cn.toside.music.nativeapp.ui.screens.download.DownloadBatch
 import cn.toside.music.nativeapp.ui.theme.AppIcons
@@ -304,6 +305,16 @@ fun MyLibraryScreen(
             )
         }
 
+        // 选十几二十张歌单时回源要发很多次请求，模态进度卡明确告知在干活，并允许中途放弃。
+        uiState.playlistDownloadProgress?.let { progress ->
+            PlaylistDownloadProgressOverlay(
+                progress = progress,
+                onCancel = {
+                    playbackViewModel.onIntent(PlaybackIntent.CancelFavoritePlaylistDownload)
+                }
+            )
+        }
+
         // 收藏歌单的长按下载是另一条路径：曲目先回源解析，再按歌单分组入队。
         uiState.pendingPlaylistDownload?.let { batch ->
             DownloadAllSheet(
@@ -319,6 +330,86 @@ fun MyLibraryScreen(
                         PlaybackIntent.EnqueueFavoritePlaylistDownload(batch.groups, quality)
                     )
                 }
+            )
+        }
+    }
+}
+
+/**
+ * 批量下载收藏歌单的准备进度卡。
+ *
+ * 每张歌单都要回源取一次曲目，张数多时耗时明显；没有反馈会让用户以为卡死。
+ * 这里把已完成张数、进度条、原因说明和取消入口一次性给全，解析完成后自动消失。
+ */
+@Composable
+private fun PlaylistDownloadProgressOverlay(
+    progress: PlaylistDownloadProgress,
+    onCancel: () -> Unit
+) {
+    BackHandler { onCancel() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AuroraTheme.colors.overlayMask),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(AuroraTheme.colors.surfaceGlass)
+                .border(0.8.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(20.dp))
+                .padding(horizontal = 22.dp, vertical = 22.dp)
+        ) {
+            Text(
+                "正在准备歌单下载",
+                color = AuroraTheme.colors.textPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "已完成 ${progress.done} / ${progress.total} 张",
+                color = AuroraTheme.colors.accentPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(AuroraTheme.colors.borderGlass)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.ratio)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(AuroraTheme.colors.accentPrimary)
+                )
+            }
+            Text(
+                "正在回源读取每张歌单的曲目，选得越多需要的请求越多",
+                color = AuroraTheme.colors.textTertiary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            Text(
+                "取消",
+                color = AuroraTheme.colors.textSecondary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AuroraTheme.colors.cardBackground)
+                    .clickable(onClick = onCancel)
+                    .padding(vertical = 10.dp)
             )
         }
     }

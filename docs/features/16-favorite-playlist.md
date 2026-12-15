@@ -6,6 +6,7 @@
 > **最后验证**：2026-12-11，OPPO PKJ110（Android 16 / API 36，1080×2376）真机通过（收藏 / 取消收藏主链路）：收藏前「155 首曲目 · 0 张歌单」；酷我歌单《回忆杀！林忆莲的金曲回响》点红心后 Toast「已收藏歌单《回忆杀！林忆莲的金曲回响》」、红心变实心、歌单内单曲红心仍为空心；「我的」页变为「155 首曲目 · 1 张歌单」，收藏曲目条数未变；点收藏卡可重新打开同一歌单且红心为实心；再点红心 Toast「已取消收藏歌单」，回到「155 首曲目 · 0 张歌单」；force-stop 重启后收藏歌单仍为 1，验证落盘。取证 `test-results/adb/2026-12-11-favorite-playlist/`
 > **批量态（长按进入）**：2026-12-11 真机（OPPO PKJ110 / Android 16）通过——长按卡片进入并选中（封面左上角绿色勾选圈 + 卡片描边高亮）、顶部「已选 1 张 / 全不选」、底部只有「取消收藏 1 / 取消」，无下载按钮。取证 `test-results/adb/2026-12-11-library-batch/`。**该记录对应下载按钮加入前的版本。**
 > **补充（2026-12-15，Issue #IL31JE）**：批量动作条在「取消收藏」旁增加「下载 N」；确认音质后回源拉取每张歌单曲目并各建独立文件夹。单测 + 双变体构建通过；2026-12-15 真机（PKJ110 / Android 16）验证：批量态「下载 2」位于「取消收藏 2」左侧，音质面板「下载 2 张歌单 / 共 101 首」，两张歌单各自落到 `<根目录>/<歌单名>/`（50 + 51 首），根目录当日新增 0 个文件。取证 `test-results/adb/2026-12-15-issues/04-longpress-selection.png`、`06-after-tap-download.png`。**本轮未覆盖**：未解锁下载时按钮置灰、解析中态与单张歌单失败隔离、暂停/重试后目录不变、改全局下载目录的影响。
+> **补充（2026-12-15，批量准备提速）**：选十几二十张歌单时，原实现逐张串行回源，且只在动作条上写「解析中…」（点按钮后动作条已退出，等于全程无提示），用户会误以为卡死。现改为最多 4 路并发 + 模态进度卡（已完成 X/N 张、进度条、取消、返回键）+ 请求淘汰，并在 `[DOWNLOAD]` 日志打准备耗时。2026-12-15 真机（PKJ110 / Android 16）验证：全选 22 张，进度卡即时出现并逐张推进，`22/22 张，耗时 3435ms` 后弹出音质面板「共 2011 首」；点「取消」后等 20s 无晚到面板、无「准备完成」日志。取证 `test-results/adb/2026-12-15-favorite-playlist-batch-progress/`。
 
 ## 1. 一句话说明
 
@@ -38,7 +39,7 @@
 | 6 | 在详情页再点红心 | Toast「已取消收藏歌单」；红心变空心；「收藏歌单」里消失，「收藏曲目」仍然不变 |
 | 7 | 长按任意一张收藏歌单卡片 | 进入批量态并选中该卡：封面左上角出现勾选圈、卡片描边变强调色，分类胶囊保留、下方出现「已选 1 张 / 全选」条，底部浮出「下载 1 / 取消收藏 1 / 取消」 |
 | 8 | 批量态下点其它卡片 | 切换该卡勾选，不再打开歌单；点「全选 / 全不选」整体切换 |
-| 9 | 点「下载 N」 | 退出批量态并回源解析这 N 张歌单；解析中按钮显示「解析中…」；完成后弹出音质面板（标题「下载 N 张歌单」） |
+| 9 | 点「下载 N」 | 退出批量态并立刻弹出「正在准备歌单下载」进度卡（已完成 X / N 张 + 进度条 + 取消），并发回源解析这 N 张歌单；全部完成后进度卡消失、弹出音质面板（标题「下载 N 张歌单」） |
 | 10 | 音质面板选档确认 | 每张歌单的曲目各自入队、各落到 `下载根目录/<歌单名>/`；Toast「已加入下载队列：X 首 · N 张歌单 · <音质>」，已在队列中的曲目被去重跳过 |
 | 11 | 点「取消收藏 N」 | 一次写盘移除勾选的歌单，Toast「已取消收藏 N 张歌单」，退出批量态；收藏曲目不受影响 |
 | 12 | 批量态下按返回键 / 点顶部关闭 | 只退出批量态，仍停在「我的」页 |
@@ -53,7 +54,8 @@
 - 转屏会重建 Activity，勾选不跨配置保留（退出批量态）；分类选择用 `rememberSaveable`，不受影响。
 - 长按进入批量与歌单详情页、下载管理的多选手势一致，「批量」文字入口保留，便于发现。
 - 下载功能未解锁、未选中歌单或正在解析时，「下载」按钮不可用；解锁口令逻辑与「收藏曲目」的「下载全部」共用。
-- 某张歌单回源失败或没有可用曲目只记日志 / Toast，不影响同批其它歌单；全部失败时提示「歌单下载准备失败：<首个原因>」且不弹音质面板。
+- 某张歌单回源失败或没有可用曲目只记日志 / Toast，不影响同批其它歌单；部分失败时 Toast「已完成 M/N 张歌单，K 张解析失败」，全部失败时提示「歌单下载准备失败：<首个原因>」且不弹音质面板。
+- 准备阶段最多 4 路请求同时在途（避免平台限流），结果按选择顺序汇总；进度卡支持「取消」与返回键，取消后在途请求一并撤销，不会再弹音质面板。
 - 下载目录在确认音质时按歌单名冻结并写进任务记录；此后修改全局下载目录、暂停、重试、重启都不会改变既定目录（见 `features/05-song-download.md`）。
 
 ## 5. 数据与接口
@@ -76,9 +78,9 @@
 - `ui/screens/my/MyLibraryScreen.kt`：下载入口上移到分类之前（不随分类消失），下面按 `MyLibraryCategory` 切换两个 `LazyColumn`；歌单网格按两列成对渲染，奇数补空位。
 - `ui/screens/my/FavoritePlaylistCard.kt`（新增）：歌单卡片与空态占位，封面复用 `CoverLoader` 的尺寸档位缓存。
 - `domain/download/DownloadGroup.kt`（新增）：纯 Kotlin 分组模型。`forPlaylist()` 用 `DownloadFolder.forPlaylist()` 生成目录，空曲目返回 null；`PlaylistDownloadBatch.songs` 提供音质面板用的扁平视图，`groups` 保留各自的 `folder`。
-- `ui/mvi/PlaybackViewModel.kt#prepareFavoritePlaylistDownload()`：以 `settingsRepository.settings.value.downloadFolder` 为根目录，用收藏记录构造 `PlaylistRecommendation` 作 seed 逐张调 `sourceRepository.openPlaylist()`；`playlistDownloadRequestId` 做请求淘汰，避免连点造成旧结果覆盖新结果。成功后把 `PlaylistDownloadBatch` 写入 `PlaybackUiState.pendingPlaylistDownload`。
+- `ui/mvi/PlaybackViewModel.kt#prepareFavoritePlaylistDownload()`：以 `settingsRepository.settings.value.downloadFolder` 为根目录，用收藏记录构造 `PlaylistRecommendation` 作 seed，在 `coroutineScope` 里并发调 `sourceRepository.openPlaylist()`，用 `Semaphore(PLAYLIST_PREPARE_CONCURRENCY = 4)` 限流，`awaitAll()` 按选择顺序汇总结果；每完成一张更新 `PlaylistDownloadProgress(done, total)`，`playlistDownloadRequestId` + `playlistDownloadJob` 做请求淘汰与取消，避免连点或晚到结果覆盖新结果。成功后把 `PlaylistDownloadBatch` 写入 `PlaybackUiState.pendingPlaylistDownload`，`finally` 收掉进度状态。
 - `ui/mvi/PlaybackViewModel.kt#enqueueFavoritePlaylistDownload()`：按组调 `downloadRepository.enqueue(group.songs, quality, folder = group.folder)`，保证每组只写自己的目录。
-- `ui/screens/my/MyLibraryScreen.kt`：歌单批量动作条在「取消收藏」前插入「下载 N」；`pendingPlaylistDownload` 复用 `DownloadAllSheet` 做音质确认，`onConfirm` 转发 `EnqueueFavoritePlaylistDownload`。
+- `ui/screens/my/MyLibraryScreen.kt`：歌单批量动作条在「取消收藏」前插入「下载 N」；`playlistDownloadProgress` 渲染模态进度卡（张数 / 进度条 / 取消 + BackHandler），`pendingPlaylistDownload` 复用 `DownloadAllSheet` 做音质确认，`onConfirm` 转发 `EnqueueFavoritePlaylistDownload`。
 
 ## 7. 验收条件
 
@@ -94,7 +96,9 @@
 - [x] 批量态下按返回键只退出批量，仍停在「我的」页。
 - [x] 收藏歌单批量态底部同时出现「下载 N」与「取消收藏 N」，下载按钮在「取消收藏」之前（2026-12-15 真机）；未解锁下载时置灰未覆盖。
 - [x] 勾选 2 张歌单点「下载 2」，音质面板标题为「下载 2 张歌单」且曲目数为两张之和；确认后两张歌单各自生成 `<根目录>/<歌单名>/` 文件夹，文件不混放（2026-12-15 真机）。
-- [ ] 解析中显示「解析中…」；单张歌单解析失败时其余歌单仍可下载；全部失败时不弹音质面板并给出原因（未覆盖）。
+- [x] 解析期间显示进度卡（已完成 X / N 张 + 进度条），完成后自动消失并弹音质面板；多张歌单并发回源、结果按选择顺序（单测 4 项；2026-12-15 真机 22 张耗时 3435ms）。
+- [x] 进度卡点「取消」后，在途请求撤销、不再弹音质面板（单测 `cancelPreparationDropsLateResultsAndPanel`；2026-12-15 真机等待 20s 无晚到面板）。
+- [ ] 单张歌单解析失败时其余歌单仍可下载；全部失败时不弹音质面板并给出原因（部分失败已由单测覆盖，真机未覆盖）。
 - [ ] 歌单任务暂停 / 重启 / 重试后仍落在原歌单目录；改全局下载目录不影响已入队任务（仅验证 force-stop 重启后 `folder` 持久化，暂停/重试与改全局目录未覆盖）。
 
 ## 8. 怎么测
@@ -106,6 +110,7 @@
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/PlaybackViewModelTest.kt#favoritingPlaylistSavesPlaylistInsteadOfItsSongs` —— 收藏歌单后 `favoritePlaylists` +1 且 `favoriteSongs` 为空；再收藏即清空，`favoriteSongs` 仍为空（需求第 2/3 条的行为断言）。
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/FavoritePlaylistDownloadTest.kt`（Issue #IL31JE）—— 3 项：准备批次时每张歌单按标题生成独立 folder、确认音质后按组带 folder 入队、下载未解锁时不准备批次。
 - `app/src/test/java/cn/toside/music/nativeapp/domain/download/DownloadGroupTest.kt` —— 4 项：目录拼接、空标题兜底名、空歌单不产生分组、批次扁平视图保留分组目录。
+- `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/FavoritePlaylistDownloadProgressTest.kt` —— 4 项：多张歌单并发解析（在途峰值 > 1 且 ≤ 4、总耗时短于串行、结果保序）、准备中逐张上报进度且结束清空、取消后丢弃晚到结果与音质面板、部分失败仍按选择顺序成组。
 
 **真机步骤**
 
@@ -127,6 +132,6 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 - **语义变更**：历史上点过该按钮的用户，其收藏曲目里已混入整张歌单的歌；本次不做清理，避免误删用户的真实收藏。如需清理应另开分支并提供确认弹窗。
 - **回源成本**：点卡片才发一次详情请求，纯浏览不联网；平台改版导致详情失败时走既有 `openPlaylist` 失败提示。
 - **prefs 体积**：每条记录约 300 字节，百张歌单仍在数十 KB 量级，与 `favorite_songs` 同属可接受范围。
-- **回源成本上升**：批量下载会为每张选中歌单发一次详情请求（纯浏览仍不联网）。N 张歌单串行解析，平台限流时可能出现部分失败；已做单张失败隔离与请求淘汰，但大批量（数十张）耗时仍取决于上游响应。
+- **回源成本上升**：批量下载会为每张选中歌单发一次详情请求（纯浏览仍不联网）。早期实现逐张串行，二十张歌单的等待时间随张数线性叠加且全程无提示，用户会误以为卡死；现改为最多 4 路并发 + 实时进度卡 + 可取消，已做单张失败隔离与请求淘汰。大批量（数十张）耗时仍取决于上游响应（OkHttp connect/read 超时各 15s），但等待过程可见、可随时放弃。
 - **目录名冲突**：两张歌单同名或清洗后同名会落到同一文件夹，与"不与其他歌混在一起"的诉求有边界冲突；当前按歌单名建目录，未追加平台 / ID 后缀。若真机发现重名频繁，需在 `DownloadFolder.forPlaylist` 里补唯一化。
 - **回滚**：删除 `MyLibraryScreen` 的分类切换与 `FavoritePlaylistCard`，把 `PlaylistDetailScreen` 的 `onToggleFavorite` 换回旧的 `CollectPlaylist(songs)` 即可；`favorite_playlists` key 残留不影响旧版本运行。撤销本次下载能力只需移除批量动作条的「下载 N」与 `pendingPlaylistDownload` 面板分支，`DownloadTask.folder` 缺省空串使旧行为自动恢复。

@@ -15,6 +15,14 @@ import cn.toside.music.nativeapp.domain.model.PlayerStatus
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
 
+/**
+ * 收藏歌单批量下载的准备进度：回源读取 N 张歌单曲目时给用户看的实时反馈。
+ * [done] 只增不减，包含解析失败的歌单；[ratio] 供进度条使用。
+ */
+data class PlaylistDownloadProgress(val done: Int, val total: Int) {
+    val ratio: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+}
+
 /** 搜索页分类：单曲 / 歌单。 */
 enum class SearchCategory(val label: String) {
     SONG("单曲"),
@@ -86,7 +94,9 @@ data class PlaybackUiState(
     /** 收藏歌单解析完成后、等待选音质的下载批次。 */
     val pendingPlaylistDownload: PlaylistDownloadBatch? = null,
     /** 正在回源读取收藏歌单里的曲目。 */
-    val isPreparingPlaylistDownload: Boolean = false
+    val isPreparingPlaylistDownload: Boolean = false,
+    /** 准备期间的实时进度，选得多时不能让用户干等；结束时置空。 */
+    val playlistDownloadProgress: PlaylistDownloadProgress? = null
 ) {
     val isPlaying: Boolean
         get() = playerStatus == PlayerStatus.PLAYING
