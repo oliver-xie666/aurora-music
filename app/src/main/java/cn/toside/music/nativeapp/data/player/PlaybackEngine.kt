@@ -21,7 +21,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class EngineState(
+    /** 与底层播放器实际出声的音频对应的曲目；底栏 / 通知 / MediaSession 都以此为准。 */
     val currentSong: SongItem? = null,
+    /**
+     * 正在取链或等待播放器准备的下一首。存在时 [currentSong] 仍是旧歌，
+     * 避免「界面显示新歌、耳机里还是旧歌」的错配窗口。
+     */
+    val pendingSong: SongItem? = null,
     val queue: List<SongItem> = emptyList(),
     val currentIndex: Int = -1,
     val playerStatus: PlayerStatus = PlayerStatus.IDLE,
@@ -80,7 +86,7 @@ class PlaybackEngine(
         // 在改队列前留存「音频真正在播」的那份状态，供取链失败时整体回滚。
         val previous = _state.value
         queueManager.setQueue(songs, startIndex)
-        publishQueue()
+        // 不在这里 publishQueue：取链期间仍要把旧歌留在界面上，发布时机交给 playAt。
         if (songs.isEmpty()) {
             stop()
         } else {
@@ -104,19 +110,30 @@ class PlaybackEngine(
     private fun playAt(index: Int, previous: EngineState) {
         val song = queueManager.selectIndex(index) ?: return
         val requestId = ++playbackRequestId
-        // 取链是异步的：在链接真正交给播放器之前，底层仍是上一首在播。
-        // 失败时必须把界面回滚到这份快照，否则底栏显示新歌、音频却还是旧歌（Issue #IL31JS）。
+        // 取链是异步的：在链接真正交给播放器之前，底层仍是上一首在播（Issue #IL31JS）。
+        // 有旧歌在出声时，取链/换源窗口（主源 10s + 多个候选源各 10s）里界面必须继续
+        // 显示旧歌，只用 pendingSong 表达「正在准备下一首」；否则底栏 / 通知 / MediaSession
+        // 宣称在播新歌，onPlayerProgress 却把旧歌进度一路写进新歌状态。
+        val deferCurrentSong = player != null && previous.currentSong != null &&
+            previous.playerStatus != PlayerStatus.STOPPED &&
+            previous.playerStatus != PlayerStatus.IDLE &&
+            previous.playerStatus != PlayerStatus.ERROR
         _state.update {
-            it.copy(
-                currentSong = song,
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex,
-                currentPositionMs = 0L,
-                durationMs = song.durationMs,
-                lyrics = emptyList(),
-                playerStatus = PlayerStatus.PREPARING,
-                errorMessage = null
-            )
+            if (deferCurrentSong) {
+                it.copy(pendingSong = song, errorMessage = null)
+            } else {
+                it.copy(
+                    currentSong = song,
+                    pendingSong = null,
+                    queue = queueManager.queue,
+                    currentIndex = queueManager.currentIndex,
+                    currentPositionMs = 0L,
+                    durationMs = song.durationMs,
+                    lyrics = emptyList(),
+                    playerStatus = PlayerStatus.PREPARING,
+                    errorMessage = null
+                )
+            }
         }
         DebugLogStore.add("PLAYER", "开始解析播放链接，song=${song.name} source=${song.source}")
 
@@ -165,6 +182,8 @@ class PlaybackEngine(
                 return@launch
             }
 
+            // URL 到手、即将交给播放器：此刻才允许把新歌当作「在播曲目」发布。
+            publishResolvedSong(song)
             // 本地曲目没有对应的在线条目，查歌词只会查到同名他曲。
             if (!SourceType.isLocal(song.source)) loadLyrics(song, requestId)
             startForegroundServiceIfNeeded()
@@ -250,6 +269,7 @@ class PlaybackEngine(
         _state.update {
             it.copy(
                 currentSong = null,
+                pendingSong = null,
                 queue = emptyList(),
                 currentIndex = -1,
                 currentPositionMs = 0L,
@@ -281,10 +301,28 @@ class PlaybackEngine(
 
     private fun publishQueue() {
         _state.update {
+            // 取链期间 queueManager 已经指向待播曲目，不能用它覆盖仍在出声的旧歌。
             it.copy(
                 queue = queueManager.queue,
                 currentIndex = queueManager.currentIndex,
-                currentSong = queueManager.currentSong
+                currentSong = if (it.pendingSong != null) it.currentSong else queueManager.currentSong
+            )
+        }
+    }
+
+    /** 取链成功、URL 即将交给播放器时才调用：界面从此刻起才能宣称新歌在播。 */
+    private fun publishResolvedSong(song: SongItem) {
+        _state.update {
+            it.copy(
+                currentSong = song,
+                pendingSong = null,
+                queue = queueManager.queue,
+                currentIndex = queueManager.currentIndex,
+                currentPositionMs = 0L,
+                durationMs = song.durationMs,
+                lyrics = emptyList(),
+                playerStatus = PlayerStatus.PREPARING,
+                errorMessage = null
             )
         }
     }
@@ -309,6 +347,7 @@ class PlaybackEngine(
             previous.copy(
                 queue = queueManager.queue,
                 currentIndex = queueManager.currentIndex,
+                pendingSong = null,
                 errorMessage = null
             )
         }

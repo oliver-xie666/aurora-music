@@ -27,6 +27,8 @@ enum class SearchCategory(val label: String) {
  */
 data class PlaybackUiState(
     val currentSong: SongItem? = null,
+    /** 正在取链/等待播放器准备的下一首；底栏仍以 [currentSong] 显示真实在播曲目。 */
+    val pendingSong: SongItem? = null,
     val queue: List<SongItem> = emptyList(),
     val currentIndex: Int = -1,
     val playerStatus: PlayerStatus = PlayerStatus.IDLE,

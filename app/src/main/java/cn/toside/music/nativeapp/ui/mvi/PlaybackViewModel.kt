@@ -184,6 +184,7 @@ class PlaybackViewModel @JvmOverloads constructor(
         val lineProg = LyricSyncEngine.calculateLineProgress(lyrics, activeIdx, position)
         return ui.copy(
             currentSong = state.currentSong?.copy(isLiked = key(state.currentSong) in likedKeys),
+            pendingSong = state.pendingSong,
             queue = state.queue.map { it.copy(isLiked = key(it) in likedKeys) },
             currentIndex = state.currentIndex,
             playerStatus = state.playerStatus,
