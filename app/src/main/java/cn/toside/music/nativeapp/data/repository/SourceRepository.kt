@@ -439,6 +439,12 @@ class SourceRepository(
         inFlight[inFlightKey] = deferred
         try {
             var result = resolveSingleQuality(source, song, primary)
+            // QQ 官方 vkey 兜底（Issue #IL31K2）：音源脚本的 QQ 后端依赖第三方服务，
+            // 限流 / 失效时会整段失败；官方 vkey 对非付费曲目仍可取到直链。
+            // 放在换源之前，优先保证用户点的是 QQ 曲目就播 QQ 的版本。
+            if (result.isNullOrBlank() && source.equals(SourceType.TX.id, ignoreCase = true)) {
+                result = resolveQqOfficialUrl(song)
+            }
             // 与音源脚本的 allowToggleSource 一致：当前平台取不到链接时，用同一首歌在其它平台的
             // 同名版本继续播（酷狗/QQ/咪咕的第三方通道失效时，靠这一步落到能取链的平台）。
             if (result.isNullOrBlank()) {
@@ -618,6 +624,41 @@ class SourceRepository(
     /** 伴奏、live、remix 等版本标记必须两边一致，否则宁可不换源。 */
     private fun sameVersionTag(left: String, right: String): Boolean =
         VERSION_TAGS.all { tag -> left.contains(tag) == right.contains(tag) }
+
+    /**
+     * QQ 官方 vkey 兜底取链（Issue #IL31K2）。
+     *
+     * 音源脚本的 QQ 后端（vkeys / ChKSz / 星海）是第三方代理，会限流或关停；
+     * 官方 `vkey.GetVkeyServer` 使用匿名 guid 即可为非付费曲目签发直链。付费曲目
+     * 返回 104003，这里如实留空、交给换源流程，不缓存、不伪装、不反复重试。
+     */
+    private suspend fun resolveQqOfficialUrl(song: SongItem): String? = withContext(Dispatchers.IO) {
+        val mid = song.meta.songmid.ifBlank { song.id }
+        if (mid.isBlank()) return@withContext null
+        val data = QqVkeyResolver.buildRequestJson(mid)
+        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg?data=${java.net.URLEncoder.encode(data, "UTF-8")}"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MOBILE_UA)
+            .header("Referer", "https://y.qq.com/")
+            .build()
+        val parsed = runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    QqVkeyResult(null, "QQ vkey HTTP ${response.code}")
+                } else {
+                    QqVkeyResolver.parseResponse(response.body?.string().orEmpty())
+                }
+            }
+        }.getOrDefault(QqVkeyResult(null, "QQ vkey 请求异常"))
+        if (parsed.url.isNullOrBlank()) {
+            DebugLogStore.add("SOURCE", "QQ 官方 vkey 未取到链：${song.name}（${parsed.reason}）")
+            null
+        } else {
+            DebugLogStore.add("SOURCE", "QQ 官方 vkey 取链成功：${song.name}")
+            parsed.url
+        }
+    }
 
     /** 真正向上游发请求的地方：缓存 → 脚本。脚本失败时按错误性质决定是否降级。 */
     private suspend fun resolveSingleQuality(source: String, song: SongItem, quality: String): String? {
