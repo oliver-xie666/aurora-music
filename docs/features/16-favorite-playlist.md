@@ -8,6 +8,7 @@
 > **补充（2026-12-15，Issue #IL31JE）**：批量动作条在「取消收藏」旁增加「下载 N」；确认音质后回源拉取每张歌单曲目并各建独立文件夹。单测 + 双变体构建通过；2026-12-15 真机（PKJ110 / Android 16）验证：批量态「下载 2」位于「取消收藏 2」左侧，音质面板「下载 2 张歌单 / 共 101 首」，两张歌单各自落到 `<根目录>/<歌单名>/`（50 + 51 首），根目录当日新增 0 个文件。取证 `test-results/adb/2026-12-15-issues/04-longpress-selection.png`、`06-after-tap-download.png`。**本轮未覆盖**：未解锁下载时按钮置灰、解析中态与单张歌单失败隔离、暂停/重试后目录不变、改全局下载目录的影响。
 > **补充（2026-12-15，批量准备提速）**：选十几二十张歌单时，原实现逐张串行回源，且只在动作条上写「解析中…」（点按钮后动作条已退出，等于全程无提示），用户会误以为卡死。现改为最多 4 路并发 + 模态进度卡（已完成 X/N 张、进度条、取消、返回键）+ 请求淘汰，并在 `[DOWNLOAD]` 日志打准备耗时。2026-12-15 真机（PKJ110 / Android 16）验证：全选 22 张，进度卡即时出现并逐张推进，`22/22 张，耗时 3435ms` 后弹出音质面板「共 2011 首」；点「取消」后等 20s 无晚到面板、无「准备完成」日志。取证 `test-results/adb/2026-12-15-favorite-playlist-batch-progress/`。
 > **补充（2026-12-15，已下载标记）**：本地已完成且文件仍可读的曲目，在收藏曲目行歌名旁显示绿色小勾，收藏歌单卡片封面右上角显示绿色角标、底部标「已下载 K 首」；收藏曲目批量下载与「下载全部」会过滤掉这些曲目，音质面板与批量按钮显示过滤后的真实数量（如 154 首中 1 首已下载 → 面板「共 153 首」、选中 2 首 → 按钮「下载 1」），歌单批量准备与确认入队同样跳过。2026-12-15 真机（PKJ110 / Android 16）验证见 `test-results/adb/2026-12-15-downloaded-song-marker/REPORT.md`。
+> **补充（2026-12-16，文件被移除后的标记刷新与重新下载）**：回前台时强制重算已下载索引（`RefreshLocalDownloads`），文件被移走 / 删除后绿勾与计数立即刷新；重新入队时仓库会替换同一去重签名下的陈旧 `COMPLETED` 记录并真正重新下载，不再出现「面板计入却未入队」或「提示已在下载列表中」。2026-12-16 真机（PKJ110 / Android 16）验证：歌单详情删文件回前台 49→48、绿勾消失；「下载全部」面板「共 2 首」→ Toast 2 首；单曲「下载」→ Toast 1 首；多选勾选缺失 + 已下载 2 首时「下载选择」只列「共 1 首」，确认后 Toast 1 首，三条路径文件均恢复且计数回到 50。取证 `test-results/adb/2026-12-16-downloaded-file-removal/`。
 
 ## 1. 一句话说明
 
@@ -58,7 +59,7 @@
 - 某张歌单回源失败或没有可用曲目只记日志 / Toast，不影响同批其它歌单；部分失败时 Toast「已完成 M/N 张歌单，K 张解析失败」，全部失败时提示「歌单下载准备失败：<首个原因>」且不弹音质面板。
 - 准备阶段最多 4 路请求同时在途（避免平台限流），结果按选择顺序汇总；进度卡支持「取消」与返回键，取消后在途请求一并撤销，不会再弹音质面板。
 - 下载目录在确认音质时按歌单名冻结并写进任务记录；此后修改全局下载目录、暂停、重试、重启都不会改变既定目录（见 `features/05-song-download.md`）。
-- 已下载标记与跳过共用同一份索引：只认「状态为已完成且文件仍可读（`content://` 能打开 / 普通文件非空）」的任务，文件被用户在文件管理器删掉后标记自动消失并允许重新下载；判定按 `<source>:<songId>`，不区分音质，单曲下载与歌单详情页下载仍可另存其他音质 / 副本。歌单卡片的「已下载 K 首」按 `<下载根目录>/<歌单名>` 目录统计已完成且可读的任务数。
+- 已下载标记与跳过共用同一份索引：只认「状态为已完成且文件仍可读（`content://` 能打开 / 普通文件非空）」的任务，文件被用户在文件管理器删掉后回前台即撤掉标记，重新下载会替换旧完成任务；判定按 `<source>:<songId>`，不区分音质，单曲下载与歌单详情页下载仍可另存其他音质 / 副本。歌单卡片的「已下载 K 首」按 `<下载根目录>/<歌单名>` 目录统计已完成且可读的任务数。
 
 ## 5. 数据与接口
 
@@ -104,7 +105,7 @@
 - [x] 解析期间显示进度卡（已完成 X / N 张 + 进度条），完成后自动消失并弹音质面板；多张歌单并发回源、结果按选择顺序（单测 4 项；2026-12-15 真机 22 张耗时 3435ms）。
 - [x] 进度卡点「取消」后，在途请求撤销、不再弹音质面板（单测 `cancelPreparationDropsLateResultsAndPanel`；2026-12-15 真机等待 20s 无晚到面板）。
 - [x] 本地已完成且文件可读时，收藏曲目行显示绿色小勾、歌单卡片显示绿色角标与「已下载 K 首」；收藏曲目「下载全部」与批量动作条按过滤后的真实曲目数展示（真机：154 首中 1 首已下载，面板「共 153 首」，选中 2 首按钮「下载 1」）。
-- [x] 收藏歌单准备与确认入队跳过本地已下载曲目、文件被删后可重新下载（`LocalDownloadIndexTest` 6 项 + `DownloadedSongSkipTest` 6 项；歌单批量跳过 Toast 真机未覆盖）。
+- [x] 收藏歌单准备与确认入队跳过本地已下载曲目、文件被删后回前台标记立即消失并可重新下载（`LocalDownloadIndexTest` 6 项 + `DownloadedSongSkipTest` 7 项 + `DownloadRepositoryRemovedFileTest` 3 项；2026-12-16 真机验证歌单详情单曲 / 下载全部 / 多选路径，收藏歌单批量跳过 Toast 真机未覆盖）。
 - [x] 从收藏歌单点进歌单详情后，已下载曲目逐行显示绿色小勾、小节显示「已下载 K 首」，点「下载全部」不重复入队（2026-12-15 真机，取证 `test-results/adb/2026-12-15-playlist-detail-downloaded-marker/`）。
 - [ ] 单张歌单解析失败时其余歌单仍可下载；全部失败时不弹音质面板并给出原因（部分失败已由单测覆盖，真机未覆盖）。
 - [ ] 歌单任务暂停 / 重启 / 重试后仍落在原歌单目录；改全局下载目录不影响已入队任务（仅验证 force-stop 重启后 `folder` 持久化，暂停/重试与改全局目录未覆盖）。
@@ -120,7 +121,8 @@
 - `app/src/test/java/cn/toside/music/nativeapp/domain/download/DownloadGroupTest.kt` —— 4 项：目录拼接、空标题兜底名、空歌单不产生分组、批次扁平视图保留分组目录。
 - `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/FavoritePlaylistDownloadProgressTest.kt` —— 4 项：多张歌单并发解析（在途峰值 > 1 且 ≤ 4、总耗时短于串行、结果保序）、准备中逐张上报进度且结束清空、取消后丢弃晚到结果与音质面板、部分失败仍按选择顺序成组。
 - `app/src/test/java/cn/toside/music/nativeapp/domain/download/LocalDownloadIndexTest.kt` —— 6 项：只索引已完成且可用的任务、按显式目录统计、同曲多目录各计一次、过滤保持选择顺序、文件不可用时不拦重新下载、按歌曲列表统计已下载数量。
-- `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/DownloadedSongSkipTest.kt` —— 6 项：界面暴露已下载标记、批量入队跳过已下载、无 flag 时保留另存音质/副本、文件被删后可重新下载、歌单准备跳过、歌单确认按最新索引再过滤。
+- `app/src/test/java/cn/toside/music/nativeapp/ui/mvi/DownloadedSongSkipTest.kt` —— 7 项：界面暴露已下载标记、批量入队跳过已下载、无 flag 时保留另存音质/副本、文件被删后可重新下载、回前台刷新撤掉外部删除的标记并允许重新入队、歌单准备跳过、歌单确认按最新索引再过滤。
+- `app/src/test/java/cn/toside/music/nativeapp/data/download/DownloadRepositoryRemovedFileTest.kt` —— 3 项：文件被删后入队替换旧 `COMPLETED` 任务（全局目录 / 歌单目录），文件仍在时仍按签名去重跳过。
 
 **真机步骤**
 
@@ -135,7 +137,7 @@ adb -s <serial> install -r app/build/outputs/apk/debug/app-debug.apk
 4. 杀进程重进 → 收藏歌单仍在 → 回归「收藏曲目」的下载全部 / 播放 / 取消收藏。
 5. **（#IL31JE，2026-12-15 PKJ110 / Android 16 已验证）** 收藏 2 张歌单 → 长按进入批量态 → 全选 → 点「下载 2」→ 选音质确认 → 下载完成后 `adb shell ls /sdcard/Music/Aurora/<歌单名>` 核对每张歌单的文件只在自己目录内；暂停一条再继续、杀进程重启后复核目录不变。取证 `test-results/adb/2026-12-15-issues/`。
 
-**取证**：`adb logcat -d | grep AURORA_LOG`；截图归档 `test-results/adb/2026-12-11-favorite-playlist/`（`my-songs.png` / `my-playlists.png` / `detail-favorited.png` / `my-playlists-after-unfavorite.png`）；已下载标记真机取证 `test-results/adb/2026-12-15-downloaded-song-marker/`。
+**取证**：`adb logcat -d | grep AURORA_LOG`；截图归档 `test-results/adb/2026-12-11-favorite-playlist/`（`my-songs.png` / `my-playlists.png` / `detail-favorited.png` / `my-playlists-after-unfavorite.png`）；已下载标记真机取证 `test-results/adb/2026-12-15-downloaded-song-marker/`；文件移除后重新下载与刷新标记取证 `test-results/adb/2026-12-16-downloaded-file-removal/`。
 
 ## 9. 风险与回滚
 

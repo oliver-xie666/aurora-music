@@ -83,6 +83,11 @@ class PlaybackViewModel @JvmOverloads constructor(
     private var playlistDownloadRequestId = 0L
     private var playlistDownloadJob: Job? = null
 
+    /** 已完成任务的签名与索引缓存：签名不变时下载进度 tick 不重复做文件可读性检查。 */
+    private var localIndexSignature: List<String> = emptyList()
+    private var cachedLocalDownloadIndex = LocalDownloadIndex()
+    private var localIndexJob: Job? = null
+
     /** 发现页当前取到第几页推荐歌单：下拉刷新即往后翻一页。 */
     private var discoveryPage = 1
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
@@ -169,21 +174,10 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            // 文件可读性检查走 IO；只在「已完成任务」的签名变化时重算，避免每次进度 tick
-            // 都对上千条已完成记录重复 openFileDescriptor。
-            var lastSignature: List<String> = emptyList()
-            var lastIndex = LocalDownloadIndex()
             downloadRepository.tasks.collect { tasks ->
-                val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
-                val signature = completed.map { "${it.id}|${it.contentUri}|${it.tempPath}|${it.folder}" }
-                if (signature != lastSignature) {
-                    lastIndex = withContext(indexDispatcher) {
-                        LocalDownloadIndex.of(completed) { localFileAvailability(it) }
-                    }
-                    lastSignature = signature
-                }
-                _uiState.update { it.copy(downloadTasks = tasks, localDownloadIndex = lastIndex) }
+                _uiState.update { it.copy(downloadTasks = tasks) }
                 syncDownloadService(tasks)
+                refreshLocalDownloadIndex(tasks)
             }
         }
         // 恢复在后台线程跑，首帧读到的往往是空表；把「还在载入」如实告诉界面，
@@ -193,6 +187,34 @@ class PlaybackViewModel @JvmOverloads constructor(
             downloadRepository.loaded.collect { loaded ->
                 _uiState.update { it.copy(downloadRestoring = !loaded) }
             }
+        }
+    }
+
+    /**
+     * 重算「本地已下载且文件可读」索引。
+     *
+     * 文件可读性检查走 IO；任务列表进度 tick 不改变「已完成任务」签名时直接复用缓存，
+     * 避免每次下载进度刷新都对上千条已完成记录重复 openFileDescriptor。
+     * [force] 用于回到前台时绕过签名缓存：文件被外部删除时任务表本身不会变化。
+     */
+    private fun refreshLocalDownloadIndex(
+        tasks: List<DownloadTask> = downloadRepository.tasks.value,
+        force: Boolean = false
+    ) {
+        val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
+        val signature = completed.map { "${it.id}|${it.contentUri}|${it.tempPath}|${it.folder}" }
+        if (!force && signature == localIndexSignature) {
+            _uiState.update { it.copy(localDownloadIndex = cachedLocalDownloadIndex) }
+            return
+        }
+        localIndexJob?.cancel()
+        localIndexJob = viewModelScope.launch {
+            val index = withContext(indexDispatcher) {
+                LocalDownloadIndex.of(completed) { localFileAvailability(it) }
+            }
+            localIndexSignature = signature
+            cachedLocalDownloadIndex = index
+            _uiState.update { it.copy(localDownloadIndex = index) }
         }
     }
 
@@ -338,6 +360,7 @@ class PlaybackViewModel @JvmOverloads constructor(
             PlaybackIntent.DismissFavoritePlaylistDownload ->
                 _uiState.update { it.copy(pendingPlaylistDownload = null) }
             PlaybackIntent.CancelFavoritePlaylistDownload -> cancelFavoritePlaylistDownload()
+            PlaybackIntent.RefreshLocalDownloads -> refreshLocalDownloadIndex(force = true)
             is PlaybackIntent.PauseDownload -> downloadRepository.pause(intent.id)
             is PlaybackIntent.ResumeDownload -> downloadRepository.resume(intent.id)
             is PlaybackIntent.RetryDownload -> downloadRepository.retry(intent.id)

@@ -89,4 +89,6 @@ sealed interface PlaybackIntent {
     data class PlayLocalDownload(val taskId: String) : PlaybackIntent
     data class SetDownloadConcurrency(val count: Int) : PlaybackIntent
     data class SetDownloadFolder(val folder: String) : PlaybackIntent
+    /** 回到前台时重查已完成任务的本地文件是否还在，及时撤掉被外部删除曲目的已下载标记。 */
+    data object RefreshLocalDownloads : PlaybackIntent
 }
