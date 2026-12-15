@@ -111,30 +111,8 @@ class SettingsRepository(
         _favoritePlaylists = MutableStateFlow(readFavoritePlaylists())
     }
 
-    private fun readFavoriteSongs(): List<SongItem> = runCatching {
-        val array = JSONArray(prefs?.getString("favorite_songs", "[]") ?: "[]")
-        List(array.length()) { index ->
-            val song = array.getJSONObject(index)
-            SongItem(
-                id = song.getString("id"),
-                name = song.getString("name"),
-                singer = song.optString("singer"),
-                album = song.optString("album"),
-                durationMs = song.optLong("durationMs"),
-                picUrl = song.optString("picUrl").takeIf(String::isNotBlank),
-                source = song.optString("source", "kw"),
-                // Stream URLs may expire; re-resolve when a favorite is played.
-                playUrl = null,
-                quality = AudioQuality.fromString(song.optString("quality", "128k")),
-                meta = SongMeta(
-                    declaredQualities = song.optJSONArray("qualities")?.let { array ->
-                        List(array.length()) { array.optString(it) }
-                    }.orEmpty()
-                ),
-                isLiked = true
-            )
-        }
-    }.getOrDefault(emptyList())
+    private fun readFavoriteSongs(): List<SongItem> =
+        decodeFavoriteSongs(prefs?.getString("favorite_songs", "[]"))
 
     fun toggleFavorite(song: SongItem) {
         val current = _favoriteSongs.value.toMutableList()
@@ -159,24 +137,7 @@ class SettingsRepository(
 
     private fun applyFavoriteSongs(current: List<SongItem>) {
         _favoriteSongs.value = current
-        val array = JSONArray().apply {
-            current.forEach { item ->
-                put(JSONObject().apply {
-                    put("id", item.id)
-                    put("name", item.name)
-                    put("singer", item.singer)
-                    put("album", item.album)
-                    put("durationMs", item.durationMs)
-                    put("picUrl", item.picUrl)
-                    put("source", item.source)
-                    put("quality", item.quality.label)
-                    if (item.meta.declaredQualities.isNotEmpty()) {
-                        put("qualities", JSONArray(item.meta.declaredQualities))
-                    }
-                })
-            }
-        }
-        prefs?.edit()?.putString("favorite_songs", array.toString())?.apply()
+        prefs?.edit()?.putString("favorite_songs", encodeFavoriteSongs(current))?.apply()
     }
 
     private fun readFavoritePlaylists(): List<FavoritePlaylist> =
@@ -285,6 +246,108 @@ class SettingsRepository(
 // 收藏歌单的 JSON 编解码。
 // 与收藏曲目（favorite_songs）并列存一份独立 key：歌单不是曲目，字段与生命周期都不同，
 // 混在一个数组里会让「取消收藏歌单」误伤它下面的歌。
+/**
+ * 收藏曲目的持久化编解码。
+ *
+ * 取链关键字段（QQ 的 songmid、酷狗的 hash、咪咕的 copyrightId、各音质 hash）必须落盘：
+ * 否则杀进程后从收藏再播同一首，音源脚本拿到的是纯数字 id，直接报「音源未能解析播放链接」。
+ * 播放直链（playUrl）有意不写盘，避免过期链接被长期沿用。
+ */
+internal fun decodeFavoriteSongs(json: String?): List<SongItem> = runCatching {
+    val array = JSONArray(json ?: "[]")
+    buildList {
+        for (index in 0 until array.length()) {
+            val song = array.optJSONObject(index) ?: continue
+            val id = song.optString("id")
+            if (id.isBlank()) continue
+            val meta = song.optJSONObject("meta")
+            add(
+                SongItem(
+                    id = id,
+                    name = song.optString("name"),
+                    singer = song.optString("singer"),
+                    album = song.optString("album"),
+                    durationMs = song.optLong("durationMs"),
+                    picUrl = song.optString("picUrl").takeIf(String::isNotBlank),
+                    source = song.optString("source", "kw"),
+                    playUrl = null,
+                    quality = AudioQuality.fromString(song.optString("quality", "128k")),
+                    meta = SongMeta(
+                        songmid = meta?.optString("songmid").orEmpty(),
+                        strMediaMid = meta?.optString("strMediaMid").orEmpty(),
+                        albumId = meta?.optString("albumId").orEmpty(),
+                        hash = meta?.optString("hash").orEmpty(),
+                        copyrightId = meta?.optString("copyrightId").orEmpty(),
+                        albumName = meta?.optString("albumName").orEmpty(),
+                        interval = meta?.optString("interval").orEmpty(),
+                        qualityHashes = meta?.optJSONObject("qualityHashes")?.let { hashes ->
+                            buildMap {
+                                for (key in hashes.keys()) {
+                                    hashes.optString(key).takeIf(String::isNotBlank)?.let { put(key, it) }
+                                }
+                            }
+                        }.orEmpty(),
+                        // 旧版数据把声明音质写在顶层 qualities，继续兼容。
+                        declaredQualities = meta?.optJSONArray("declaredQualities")?.let { arr ->
+                            List(arr.length()) { arr.optString(it) }
+                        }?.takeIf { it.isNotEmpty() }
+                            ?: song.optJSONArray("qualities")?.let { arr ->
+                                List(arr.length()) { arr.optString(it) }
+                            }.orEmpty()
+                    ),
+                    isLiked = true
+                )
+            )
+        }
+    }
+}.getOrDefault(emptyList())
+
+internal fun encodeFavoriteSongs(songs: List<SongItem>): String {
+    val array = JSONArray()
+    songs.forEach { item ->
+        array.put(
+            JSONObject().apply {
+                put("id", item.id)
+                put("name", item.name)
+                put("singer", item.singer)
+                put("album", item.album)
+                put("durationMs", item.durationMs)
+                put("picUrl", item.picUrl)
+                put("source", item.source)
+                put("quality", item.quality.label)
+                put(
+                    "meta",
+                    JSONObject().apply {
+                        put("songmid", item.meta.songmid)
+                        put("strMediaMid", item.meta.strMediaMid)
+                        put("albumId", item.meta.albumId)
+                        put("hash", item.meta.hash)
+                        put("copyrightId", item.meta.copyrightId)
+                        put("albumName", item.meta.albumName)
+                        put("interval", item.meta.interval)
+                        if (item.meta.qualityHashes.isNotEmpty()) {
+                            put(
+                                "qualityHashes",
+                                JSONObject().apply {
+                                    item.meta.qualityHashes.forEach { (key, value) -> put(key, value) }
+                                }
+                            )
+                        }
+                        if (item.meta.declaredQualities.isNotEmpty()) {
+                            put("declaredQualities", JSONArray(item.meta.declaredQualities))
+                        }
+                    }
+                )
+                // 旧版 qualities 顶层字段继续写一份，兼容尚未升级的读取方。
+                if (item.meta.declaredQualities.isNotEmpty()) {
+                    put("qualities", JSONArray(item.meta.declaredQualities))
+                }
+            }
+        )
+    }
+    return array.toString()
+}
+
 internal fun decodeFavoritePlaylists(json: String?): List<FavoritePlaylist> = runCatching {
     val array = JSONArray(json ?: "[]")
     buildList {

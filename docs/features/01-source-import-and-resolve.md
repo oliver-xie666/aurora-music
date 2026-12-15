@@ -6,6 +6,7 @@
 > **最后验证**：2026-12-04，OPPO PKJ110 / Android 16 —— 脚本加载、切源、取链、换源通过；**本地文件选择器完整路径未复验**（导入入口被系统中断），下次真机需补
 > **补充（2026-12-08，Issue #IL1F18）**：设置页「清理缓存」改为清内存 + 磁盘 + 换源候选 + 平台健康度并回显条数，单测与 `assembleDebug` 通过。
 > **补充（2026-12-10，Issue #IL1F18 真机闭环）**：PKJ110 / Android 16 上按钮下方显示「已缓存 62 条播放链接 · 清理后重新取链」，点击后 Toast「已清理 67 条播放链接缓存」，回显同步变为「暂无缓存的播放链接」，交互与清理均生效（取证 `test-results/adb/2026-12-10-issues/36-clear-cache-toast.png`）。
+> **补充（2026-12-15，Issue #IL31K2）**：QQ 取链新增官方 vkey 原生兜底；收藏曲目的取链关键字段（songmid / hash / copyrightId / 各音质 hash）改为随 prefs 落盘。单测 + 双变体构建通过；真机待验。
 
 ## 1. 一句话说明
 
@@ -71,6 +72,8 @@
 - **并发合并**：同 `source:id:quality` 的在途请求共享一个 `CompletableDeferred`，防连点与预取重复打上游。
 - **降级**：非 hard reject（认证 / 配额 / 版权）才降一档到 `128k` 重试一次；hard reject 直接返回 null，避免二次烧额度。
 - **不可播放直链过滤**：`.mflac` / `.mgg` / `.mmp3`（含 URL decode 后判断）视为不可用。
+- **QQ 官方 vkey 兜底**：音源脚本的 QQ 后端依赖第三方代理（vkeys / ChKSz / 星海），限流或关停时会整段失败。脚本未取到链接时，用匿名 `guid=10000` 调官方 `vkey.GetVkeyServer`，从 `sip[0] + purl` 拼出直链；付费曲目返回 `result=104003`，如实留空并交给换源流程。兜底不写 URL 缓存（vkey 有时效）。解析规则见 `data/repository/QqVkeyResolver.kt`。
+- **收藏曲目的取链字段**：`favorite_songs` 的 `meta` 段保存 `songmid` / `strMediaMid` / `albumId` / `hash` / `copyrightId` / `qualityHashes` / `declaredQualities`，旧版顶层 `qualities` 继续兼容；杀进程后从收藏再播无需重新搜索即可取链。
 - **日志脱敏**：`DebugLogStore` 保留 250 条，URL 重写为 `host/[路径参数已隐藏]`，`token/cookie/authorization/password/secret` 一律打码，整体截断 1200 字。
 
 ## 7. 验收条件
