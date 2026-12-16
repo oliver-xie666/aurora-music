@@ -11,6 +11,7 @@ import cn.toside.music.nativeapp.domain.local.LocalLibrary
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
+import cn.toside.music.nativeapp.domain.model.HotChart
 import cn.toside.music.nativeapp.domain.model.LyricLine
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.PlayerStatus
@@ -74,6 +75,11 @@ data class PlaybackUiState(
     val playlistSearchResults: List<PlaylistRecommendation> = emptyList(),
     val isSearchingPlaylists: Boolean = false,
     val playlistSearchError: String? = null,
+    // 搜索页热门榜单（docs/features/19-search-hot-charts.md）
+    val activeHotChart: HotChart? = null,
+    val hotChartSongs: List<SongItem> = emptyList(),
+    val isLoadingHotChart: Boolean = false,
+    val hotChartError: String? = null,
     val activeSourcePackage: SourcePackageInfo? = null,
     val installedSources: List<InstalledSource> = emptyList(),
     val activeSourceId: String? = null,

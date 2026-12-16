@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
+import cn.toside.music.nativeapp.domain.model.HotChart
+import cn.toside.music.nativeapp.domain.model.HotChartCatalog
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackUiState
@@ -227,6 +229,77 @@ private fun LazyListScope.songSearchContent(
     onTagClick: (String) -> Unit,
     playbackViewModel: PlaybackViewModel
 ) {
+    // 热门榜单详情：返回箭头 + 榜单标题 + 加载 / 失败 / 歌曲列表
+    val activeChart = uiState.activeHotChart
+    if (activeChart != null) {
+        item(contentType = "chart_header") {
+            HotChartDetailHeader(
+                chart = activeChart,
+                onBack = { playbackViewModel.onIntent(PlaybackIntent.CloseHotChart) }
+            )
+        }
+        when {
+            uiState.isLoadingHotChart -> item(contentType = "chart_loading") {
+                SearchLoadingRow(text = "正在加载${activeChart.title}...")
+            }
+            uiState.hotChartError != null -> item(contentType = "chart_error") {
+                SearchErrorBlock(
+                    title = "榜单加载失败",
+                    message = uiState.hotChartError ?: "请检查网络后重试。",
+                    onRetry = { playbackViewModel.onIntent(PlaybackIntent.OpenHotChart(activeChart)) }
+                )
+            }
+            uiState.hotChartSongs.isEmpty() -> item(contentType = "chart_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "该榜单暂时没有歌曲",
+                        color = AuroraTheme.colors.textSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            else -> {
+                item(contentType = "chart_songs_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "共 ${uiState.hotChartSongs.size} 首",
+                            color = AuroraTheme.colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "播放全部 ▶",
+                            color = AuroraTheme.colors.accentPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                playbackViewModel.onIntent(PlaybackIntent.SetQueue(uiState.hotChartSongs, 0))
+                            }
+                        )
+                    }
+                }
+                itemsIndexed(
+                    items = uiState.hotChartSongs,
+                    key = { index, song -> "chart_${activeChart.id}_${song.source}_${song.id}_$index" },
+                    contentType = { _, _ -> "chart_song_row" }
+                ) { _, song ->
+                    SongSearchRow(song = song, playbackViewModel = playbackViewModel)
+                }
+            }
+        }
+        return
+    }
+
     // Hot tags & Initial guidance when query is empty
     if (query.isEmpty() && uiState.searchResults.isEmpty()) {
         item(contentType = "hot_tags") {
@@ -235,6 +308,18 @@ private fun LazyListScope.songSearchContent(
                 onTagClick = onTagClick,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
+        }
+        val charts = HotChartCatalog.forSource(uiState.selectedSource)
+        if (charts.isNotEmpty()) {
+            item(contentType = "hot_charts") {
+                HotChartSection(
+                    charts = charts,
+                    onChartClick = { chart ->
+                        playbackViewModel.onIntent(PlaybackIntent.OpenHotChart(chart))
+                    },
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
         }
         item(contentType = "search_guide") {
             Box(

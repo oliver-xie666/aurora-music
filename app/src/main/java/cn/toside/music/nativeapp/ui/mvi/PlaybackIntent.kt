@@ -6,6 +6,7 @@ import cn.toside.music.nativeapp.domain.download.DownloadGroup
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
+import cn.toside.music.nativeapp.domain.model.HotChart
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -48,6 +49,9 @@ sealed interface PlaybackIntent {
     data object RefreshLeaderboard : PlaybackIntent
     data class PerformSearch(val query: String) : PlaybackIntent
     data class PerformPlaylistSearch(val query: String) : PlaybackIntent
+    /** 打开搜索页热门榜单并拉取榜单歌曲。 */
+    data class OpenHotChart(val chart: HotChart) : PlaybackIntent
+    data object CloseHotChart : PlaybackIntent
     data class SwitchSearchCategory(
         val category: SearchCategory,
         /** 输入框当前值；为 null 时退回上次已提交的关键词。 */

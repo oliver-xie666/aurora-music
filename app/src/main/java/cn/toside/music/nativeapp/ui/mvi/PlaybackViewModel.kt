@@ -28,6 +28,7 @@ import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
 import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
+import cn.toside.music.nativeapp.domain.model.HotChart
 import cn.toside.music.nativeapp.domain.model.PlayMode
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -79,6 +80,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     private var sleepTimerJob: Job? = null
     private var searchRequestId = 0L
     private var playlistSearchRequestId = 0L
+    private var hotChartRequestId = 0L
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
     private var playlistDownloadRequestId = 0L
@@ -339,7 +341,10 @@ class PlaybackViewModel @JvmOverloads constructor(
             is PlaybackIntent.RemoveFavoritePlaylists -> removeFavoritePlaylists(intent.playlists)
             is PlaybackIntent.SetFullPlayerOpen -> _uiState.update { it.copy(isFullPlayerOpen = intent.open) }
             is PlaybackIntent.SetQueueSheetOpen -> _uiState.update { it.copy(isQueueSheetOpen = intent.open) }
-            is PlaybackIntent.SwitchSource -> _uiState.update { it.copy(selectedSource = intent.source) }
+            is PlaybackIntent.SwitchSource -> {
+                closeHotChart()
+                _uiState.update { it.copy(selectedSource = intent.source) }
+            }
             is PlaybackIntent.RefreshLeaderboard -> refreshLeaderboard()
             is PlaybackIntent.OpenPlaylist -> openPlaylist(intent.source, intent.linkOrId, intent.seed)
             PlaybackIntent.CloseOpenedPlaylist -> _uiState.update {
@@ -351,6 +356,8 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             is PlaybackIntent.PerformSearch -> performSearch(intent.query)
             is PlaybackIntent.PerformPlaylistSearch -> performPlaylistSearch(intent.query)
+            is PlaybackIntent.OpenHotChart -> openHotChart(intent.chart)
+            PlaybackIntent.CloseHotChart -> closeHotChart()
             is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category, intent.query)
             is PlaybackIntent.ImportSourceUrl -> importSourceUrl(intent.url, intent.onSuccess)
             is PlaybackIntent.ImportLocalScript -> importLocalScript(intent.script, intent.onSuccess)
@@ -843,6 +850,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     }
 
     private fun performSearch(query: String) {
+        if (_uiState.value.activeHotChart != null) closeHotChart()
         val requestId = ++searchRequestId
         viewModelScope.launch {
             if (query.isBlank()) {
@@ -904,9 +912,55 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
+    /** 打开热门榜单：先展示榜单头与加载态，再拉取该平台榜单歌曲。 */
+    private fun openHotChart(chart: HotChart) {
+        val requestId = ++hotChartRequestId
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    activeHotChart = chart,
+                    hotChartSongs = emptyList(),
+                    isLoadingHotChart = true,
+                    hotChartError = null
+                )
+            }
+            val result = sourceRepository.fetchHotChartResult(chart)
+            if (requestId != hotChartRequestId) return@launch
+            result.fold(
+                onSuccess = { songs ->
+                    _uiState.update {
+                        it.copy(hotChartSongs = songs, isLoadingHotChart = false, hotChartError = null)
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            hotChartSongs = emptyList(),
+                            isLoadingHotChart = false,
+                            hotChartError = error.message ?: "榜单加载失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    private fun closeHotChart() {
+        hotChartRequestId++
+        _uiState.update {
+            it.copy(
+                activeHotChart = null,
+                hotChartSongs = emptyList(),
+                isLoadingHotChart = false,
+                hotChartError = null
+            )
+        }
+    }
+
     /** 切换搜索分类；已有查询词时按新分类立即重发，与切平台 tab 的口径一致。 */
     private fun switchSearchCategory(category: SearchCategory, inputQuery: String? = null) {
         if (_uiState.value.searchCategory == category) return
+        if (_uiState.value.activeHotChart != null) closeHotChart()
         _uiState.update { it.copy(searchCategory = category) }
         // 优先用输入框当前值：用户可能改了词但没回车，此时旧 searchQuery 已与界面不一致。
         val query = inputQuery?.takeIf { it.isNotBlank() } ?: _uiState.value.searchQuery
