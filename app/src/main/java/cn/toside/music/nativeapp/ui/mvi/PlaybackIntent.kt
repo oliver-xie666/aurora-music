@@ -87,6 +87,8 @@ sealed interface PlaybackIntent {
     data class SetDownloadManagerOpen(val open: Boolean) : PlaybackIntent
     data class UnlockDownloads(val code: String) : PlaybackIntent
     data class PlayLocalDownload(val taskId: String) : PlaybackIntent
+    /** 从「本地」页整张歌单或未归组列表发起播放，队列里都是本地已落盘曲目。 */
+    data class PlayLocalDownloads(val taskIds: List<String>, val startIndex: Int = 0) : PlaybackIntent
     data class SetDownloadConcurrency(val count: Int) : PlaybackIntent
     data class SetDownloadFolder(val folder: String) : PlaybackIntent
     /** 回到前台时重查已完成任务的本地文件是否还在，及时撤掉被外部删除曲目的已下载标记。 */

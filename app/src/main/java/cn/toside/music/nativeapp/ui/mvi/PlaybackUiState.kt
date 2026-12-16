@@ -7,6 +7,7 @@ import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
 import cn.toside.music.nativeapp.data.repository.SourcePackageInfo
 import cn.toside.music.nativeapp.domain.download.LocalDownloadIndex
 import cn.toside.music.nativeapp.domain.download.PlaylistDownloadBatch
+import cn.toside.music.nativeapp.domain.local.LocalLibrary
 import cn.toside.music.nativeapp.domain.model.DownloadFilter
 import cn.toside.music.nativeapp.domain.model.DownloadTask
 import cn.toside.music.nativeapp.domain.model.FavoritePlaylist
@@ -101,7 +102,9 @@ data class PlaybackUiState(
     /** 准备期间的实时进度，选得多时不能让用户干等；结束时置空。 */
     val playlistDownloadProgress: PlaylistDownloadProgress? = null,
     /** 本地已下载且文件仍可读的曲目，供收藏列表打标记与批量入队去重。 */
-    val localDownloadIndex: LocalDownloadIndex = LocalDownloadIndex()
+    val localDownloadIndex: LocalDownloadIndex = LocalDownloadIndex(),
+    /** 「本地」页数据：按目录归类的已下载歌单 + 未归入歌单的散曲。 */
+    val localLibrary: LocalLibrary = LocalLibrary()
 ) {
     val isPlaying: Boolean
         get() = playerStatus == PlayerStatus.PLAYING

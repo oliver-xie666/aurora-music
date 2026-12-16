@@ -22,6 +22,7 @@ import cn.toside.music.nativeapp.domain.download.DownloadFolder
 import cn.toside.music.nativeapp.domain.download.LocalDownloadIndex
 import cn.toside.music.nativeapp.domain.download.DownloadGroup
 import cn.toside.music.nativeapp.domain.download.PlaylistDownloadBatch
+import cn.toside.music.nativeapp.domain.local.LocalLibrary
 import cn.toside.music.nativeapp.domain.lyric.LyricSyncEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
 import cn.toside.music.nativeapp.domain.model.DownloadStatus
@@ -86,6 +87,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     /** 已完成任务的签名与索引缓存：签名不变时下载进度 tick 不重复做文件可读性检查。 */
     private var localIndexSignature: List<String> = emptyList()
     private var cachedLocalDownloadIndex = LocalDownloadIndex()
+    private var cachedLocalLibrary = LocalLibrary()
     private var localIndexJob: Job? = null
 
     /** 发现页当前取到第几页推荐歌单：下拉刷新即往后翻一页。 */
@@ -204,17 +206,25 @@ class PlaybackViewModel @JvmOverloads constructor(
         val completed = tasks.filter { it.status == DownloadStatus.COMPLETED }
         val signature = completed.map { "${it.id}|${it.contentUri}|${it.tempPath}|${it.folder}" }
         if (!force && signature == localIndexSignature) {
-            _uiState.update { it.copy(localDownloadIndex = cachedLocalDownloadIndex) }
+            _uiState.update {
+                it.copy(
+                    localDownloadIndex = cachedLocalDownloadIndex,
+                    localLibrary = cachedLocalLibrary
+                )
+            }
             return
         }
         localIndexJob?.cancel()
         localIndexJob = viewModelScope.launch {
-            val index = withContext(indexDispatcher) {
-                LocalDownloadIndex.of(completed) { localFileAvailability(it) }
+            val (index, library) = withContext(indexDispatcher) {
+                // 文件可读性只探测一次，已下载标记与「本地」页共用同一份结果。
+                val readable = completed.filter { localFileAvailability(it) }
+                LocalDownloadIndex.of(readable) to LocalLibrary.from(readable)
             }
             localIndexSignature = signature
             cachedLocalDownloadIndex = index
-            _uiState.update { it.copy(localDownloadIndex = index) }
+            cachedLocalLibrary = library
+            _uiState.update { it.copy(localDownloadIndex = index, localLibrary = library) }
         }
     }
 
@@ -377,6 +387,7 @@ class PlaybackViewModel @JvmOverloads constructor(
             }
             is PlaybackIntent.UnlockDownloads -> unlockDownloads(intent.code)
             is PlaybackIntent.PlayLocalDownload -> playLocalDownload(intent.taskId)
+            is PlaybackIntent.PlayLocalDownloads -> playLocalDownloads(intent.taskIds, intent.startIndex)
             is PlaybackIntent.SetDownloadConcurrency ->
                 settingsRepository.setDownloadConcurrency(intent.count)
             is PlaybackIntent.SetDownloadFolder -> {
@@ -392,6 +403,39 @@ class PlaybackViewModel @JvmOverloads constructor(
     /**
      * 播放已下载的曲目：直接把落盘文件交给播放器，不取链、不换源、不查在线歌词。
      */
+    /** 「本地」页整队列播放：按传入顺序落成队列，缺失文件就地标记并跳过。 */
+    private fun playLocalDownloads(taskIds: List<String>, startIndex: Int) {
+        if (taskIds.isEmpty()) return
+        val byId = downloadRepository.tasks.value.associateBy { it.id }
+        val context = runCatching { AuroraApplication.instance }.getOrNull()
+        val resolved = mutableListOf<SongItem>()
+        var resolvedStart = 0
+        var missing = 0
+        taskIds.forEachIndexed { index, id ->
+            val task = byId[id] ?: return@forEachIndexed
+            if (task.status != DownloadStatus.COMPLETED) return@forEachIndexed
+            val uri = resolveLocalUri(context, task)
+            if (uri == null) {
+                missing++
+                downloadRepository.markMissing(id)
+                return@forEachIndexed
+            }
+            if (index == startIndex) resolvedStart = resolved.size
+            resolved += task.song.copy(
+                source = SourceType.LOCAL_ID,
+                playUrl = uri,
+                picUrl = task.song.picUrl,
+                quality = task.quality
+            )
+        }
+        if (resolved.isEmpty()) {
+            viewModelScope.launch { _uiEffect.emit(PlaybackEffect.ShowToast("本地文件已不存在，已标记为需要重新下载")) }
+            return
+        }
+        playbackEngine.setQueue(resolved, resolvedStart.coerceIn(0, resolved.lastIndex))
+        DebugLogStore.add("DOWNLOAD", "本地队列播放：${resolved.size} 首" + if (missing > 0) "（跳过 $missing 首缺失）" else "")
+    }
+
     private fun playLocalDownload(taskId: String) {
         val task = downloadRepository.tasks.value.firstOrNull { it.id == taskId } ?: return
         if (task.status != DownloadStatus.COMPLETED) return

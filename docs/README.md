@@ -46,6 +46,7 @@
 | 14 | [player-album-cover.md](features/14-player-album-cover.md) | 黑胶盘心与 42dp 胶囊圆盘显示专辑封面，统一取图、无图回落渐变占位 |
 | 15 | [download-batch-actions.md](features/15-download-batch-actions.md) | 下载管理页批量模式：勾选、全选/全不选、批量下载（仅暂停/失败）、批量删除（需确认） |
 | 16 | [favorite-playlist.md](features/16-favorite-playlist.md) | 「我的」页收藏曲目 / 收藏歌单双分类，详情页红心只收藏歌单本体、不含其歌曲 |
+| 17 | [local-library.md](features/17-local-library.md) | 底部导航「本地」页：已下载的本地歌单按目录分组，散曲单独列出，支持本地队列播放 |
 
 ## 命名规则
 
