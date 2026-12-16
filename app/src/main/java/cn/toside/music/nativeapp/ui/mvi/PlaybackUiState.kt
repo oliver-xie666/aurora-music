@@ -1,5 +1,6 @@
 package cn.toside.music.nativeapp.ui.mvi
 
+import cn.toside.music.nativeapp.data.repository.ArtistItem
 import cn.toside.music.nativeapp.data.repository.InstalledSource
 import cn.toside.music.nativeapp.data.repository.OpenedPlaylist
 import cn.toside.music.nativeapp.data.repository.PlatformPlaylists
@@ -26,10 +27,11 @@ data class PlaylistDownloadProgress(val done: Int, val total: Int) {
     val ratio: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
 }
 
-/** 搜索页分类：单曲 / 歌单。 */
+/** 搜索页分类：单曲 / 歌单 / 歌手。 */
 enum class SearchCategory(val label: String) {
     SONG("单曲"),
-    PLAYLIST("歌单")
+    PLAYLIST("歌单"),
+    ARTIST("歌手")
 }
 
 /**
@@ -80,6 +82,10 @@ data class PlaybackUiState(
     val hotChartSongs: List<SongItem> = emptyList(),
     val isLoadingHotChart: Boolean = false,
     val hotChartError: String? = null,
+    // 歌手搜索（docs/features/18-artist-search.md）
+    val artistSearchResults: List<ArtistItem> = emptyList(),
+    val isSearchingArtists: Boolean = false,
+    val artistSearchError: String? = null,
     val activeSourcePackage: SourcePackageInfo? = null,
     val installedSources: List<InstalledSource> = emptyList(),
     val activeSourceId: String? = null,
