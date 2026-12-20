@@ -1,8 +1,21 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// 发布签名从 local.properties 读取（该文件已 gitignore，密钥不入库）。
+// 若未提供签名材料（如 CI / 其他开发者环境），release 仍产出 unsigned apk，不阻断构建。
+val releaseSigningProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) FileInputStream(f).use { load(it) }
+}
+val releaseKeystorePath = releaseSigningProps.getProperty("signing.keystoreFile")
+val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+    rootProject.file(releaseKeystorePath).exists()
 
 android {
     namespace = "cn.toside.music.nativeapp"
@@ -38,13 +51,27 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystorePath)
+                storePassword = releaseSigningProps.getProperty("signing.storePassword")
+                keyAlias = releaseSigningProps.getProperty("signing.keyAlias")
+                keyPassword = releaseSigningProps.getProperty("signing.keyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
