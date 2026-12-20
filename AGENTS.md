@@ -34,8 +34,9 @@ Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 
 
 | 分支 | 用途 | 从哪拉 | 合回哪 |
 | --- | --- | --- | --- |
-| `main` | 发布 | — | 只接受 `develop/v1` 合并，**禁止直推** |
+| `main` | 发布 | — | 只接受 `develop/v1` 或 `release/v1.0.0` 合并，**禁止直推** |
 | `develop/v1` | 集成 | `main` | — |
+| `release/v1.0.0` | 正式发布（必带 CHANGELOG） | `develop/v1` | `main` + `develop/v1` |
 | `feature/v1.0.0-<desc>` | 新功能 / 新模块 | `develop/v1` | `develop/v1` |
 | `bugfix/v1.0.0-<desc>` | 缺陷修复 | `develop/v1` | `develop/v1` |
 | `refactor/v1.0.0-<desc>` | 重构（行为不变） | `develop/v1` | `develop/v1` |
@@ -44,6 +45,7 @@ Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 
 - 描述必须说清改动本身：`feature/v1.0.0-song-download-resume`、`bugfix/v1.0.0-lyric-empty-lines`；禁止 `update`、`fix-bug`、`test1`。
 - **分支名由 AI 起名**：AI 拿到需求后先给出分支名并说明含义，再动手。
 - 小版本号怎么定：`main` 上的补丁发布走 `v1.0.1`、`v1.0.2`；功能累积到 `develop/v2` 才进 `v2.0.0`。
+- `release/vX.Y.Z`：正式发布分支，从 `develop/v1` 拉出；合入前必须在根目录 `CHANGELOG.md` 补齐对应版本条目（含日期与新增/修复/已知限制）；先合 `main` 并打 `vX.Y.Z` tag，再并回 `develop/v1`。允许直接以 `release/vX.Y.Z → main` 提 PR。
 - 合入只走 Gitee PR，合并用 `--no-ff` 保留分支历史；禁止 `push --force` 到 `main` / `develop/v1`。
 - 一个分支只做一件事。需求变了先改文档再改代码。
 
