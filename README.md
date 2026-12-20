@@ -53,6 +53,7 @@ adb install -r app/build/outputs/apk/tvcar/debug/app-tvcar-debug.apk
 - [AGENTS.md](AGENTS.md)：分支、提交、质量闸门、AI 边界与权限的**硬约束**，人与 AI 都遵守。
 - [docs/](docs/README.md)：文档索引。上手顺序 = README → AGENTS.md → `docs/architecture.md` → `docs/glossary.md` → `docs/runbooks/device-test.md`。
 - 新功能必须带 `docs/features/NN-<kebab>.md`（含验收条件与测试方式）；换库、跨层、改存储格式必须带 `docs/adr/`。
+- [CHANGELOG.md](CHANGELOG.md)：各版本变更记录。
 
 ## 项目结构
 
