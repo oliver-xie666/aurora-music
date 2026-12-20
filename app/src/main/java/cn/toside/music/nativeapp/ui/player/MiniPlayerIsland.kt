@@ -112,11 +112,12 @@ fun MiniPlayerIsland(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
+                    // 取链期间主标题仍是与音频一致的旧歌，副行提示正在准备的下一首。
                     // 本地曲目直接标明来源，避免用户以为还在走在线音源。
-                    text = if (SourceType.isLocal(song.source)) {
-                        "${song.singer} • 本地"
-                    } else {
-                        "${song.singer} • ${song.quality.badge}"
+                    text = when {
+                        uiState.pendingSong != null -> "正在准备《${uiState.pendingSong.name}》"
+                        SourceType.isLocal(song.source) -> "${song.singer} • 本地"
+                        else -> "${song.singer} • ${song.quality.badge}"
                     },
                     color = AuroraTheme.colors.textSecondary,
                     fontSize = 11.sp,

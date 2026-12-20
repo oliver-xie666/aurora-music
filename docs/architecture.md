@@ -86,7 +86,7 @@ ui/mvi ──intent──▶ PlaybackViewModel ──▶ PlaybackEngine ──�
 
 | 数据 | 位置 | 备注 |
 | --- | --- | --- |
-| 设置 / 收藏 / 主题 / 音质 / 下载目录 | `SharedPreferences("aurora_settings_prefs")` | key 如 `favorite_songs`（JSON 数组）、`theme_mode`、`pref_quality`、`download_folder` |
+| 设置 / 收藏 / 主题 / 音质 / 下载目录 | `SharedPreferences("aurora_settings_prefs")` | key 如 `favorite_songs`、`favorite_playlists`（均为 JSON 数组）、`theme_mode`、`pref_quality`、`download_folder` |
 | 下载任务队列 | `SharedPreferences("aurora_download_prefs")` | 冷启动把残留任务转为 `PAUSED` |
 | 已导入音源 | `filesDir/sources/<uuid>.js` + prefs `installed_sources` | `active_source_id` 指向当前激活音源 |
 | 崩溃现场 | `filesDir/latest_crash.txt` | `:crash` 进程的 `CrashReportActivity` 读取 |

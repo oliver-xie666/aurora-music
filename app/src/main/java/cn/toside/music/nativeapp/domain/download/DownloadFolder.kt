@@ -42,4 +42,14 @@ object DownloadFolder {
         val index = folder.indexOf('/')
         return if (index < 0) "" else folder.substring(index + 1)
     }
+
+    /**
+     * 歌单专属下载目录：在当前下载根目录下，按歌单名建一层子目录。
+     * 根目录非法时退回默认目录；歌单名由 [DownloadNaming] 清洗，空标题给兜底名。
+     */
+    fun forPlaylist(baseFolder: String?, playlistTitle: String): String {
+        val base = normalize(baseFolder) ?: DEFAULT
+        val child = DownloadNaming.sanitize(playlistTitle).ifBlank { "未命名歌单" }
+        return "$base/$child"
+    }
 }

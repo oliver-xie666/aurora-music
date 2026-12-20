@@ -14,10 +14,11 @@ sealed class Screen(
     data object Leaderboard : Screen("leaderboard", "发现", AppIcons.Explore)
     data object Search : Screen("search", "搜索", AppIcons.Search)
     data object My : Screen("my", "我的", AppIcons.LibraryMusic)
+    data object Local : Screen("local", "本地", AppIcons.Download)
     data object Settings : Screen("settings", "设置", AppIcons.Settings)
 
     companion object {
         val items: List<Screen>
-            get() = listOf(Leaderboard, Search, My, Settings)
+            get() = listOf(Leaderboard, Search, My, Local, Settings)
     }
 }

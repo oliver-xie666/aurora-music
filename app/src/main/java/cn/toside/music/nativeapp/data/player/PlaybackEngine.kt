@@ -21,7 +21,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class EngineState(
+    /** 与底层播放器实际出声的音频对应的曲目；底栏 / 通知 / MediaSession 都以此为准。 */
     val currentSong: SongItem? = null,
+    /**
+     * 正在取链或等待播放器准备的下一首。存在时 [currentSong] 仍是旧歌，
+     * 避免「界面显示新歌、耳机里还是旧歌」的错配窗口。
+     */
+    val pendingSong: SongItem? = null,
     val queue: List<SongItem> = emptyList(),
     val currentIndex: Int = -1,
     val playerStatus: PlayerStatus = PlayerStatus.IDLE,
@@ -43,7 +49,9 @@ class PlaybackEngine(
     private val sourceRepository: SourceRepository,
     private val queueManager: PlaybackQueueManager = PlaybackQueueManager(),
     private val scope: CoroutineScope,
-    private val preferredQuality: () -> String = { "320k" }
+    private val preferredQuality: () -> String = { "320k" },
+    /** 仅用于单测注入替身；生产环境始终为 null。 */
+    private val audioPlayer: NativeAudioPlayer? = null
 ) {
     private val appContext = context?.applicationContext
     private val _state = MutableStateFlow(EngineState(playMode = queueManager.playMode))
@@ -62,9 +70,10 @@ class PlaybackEngine(
     private var playErrorRetried = false
 
     init {
-        if (appContext != null) {
-            player = NativeAudioPlayer(
-                context = appContext,
+        if (appContext != null || audioPlayer != null) {
+            val playbackContext = appContext
+            player = audioPlayer ?: NativeAudioPlayer(
+                context = requireNotNull(playbackContext) { "注入 audioPlayer 时可不传 context" },
                 onStateChanged = { state -> onPlayerStateChanged(state) },
                 onProgress = { current, duration -> onPlayerProgress(current, duration) },
                 onCompleted = { next() },
@@ -74,41 +83,62 @@ class PlaybackEngine(
     }
 
     fun setQueue(songs: List<SongItem>, startIndex: Int = 0) {
+        // 在改队列前留存「音频真正在播」的那份状态，供取链失败时整体回滚。
+        val previous = _state.value
         queueManager.setQueue(songs, startIndex)
-        publishQueue()
+        // 不在这里 publishQueue：取链期间仍要把旧歌留在界面上，发布时机交给 playAt。
         if (songs.isEmpty()) {
             stop()
         } else {
-            playAt(startIndex)
+            playAt(startIndex, previous)
         }
     }
 
     fun playSong(song: SongItem) {
+        val previous = _state.value
         if (!queueManager.queue.any { it.id == song.id }) {
             queueManager.insertNext(song)
         }
         val index = queueManager.queue.indexOfFirst { it.id == song.id }
-        playAt(if (index >= 0) index else 0)
+        playAt(if (index >= 0) index else 0, previous)
     }
 
     fun playAt(index: Int) {
+        playAt(index, _state.value)
+    }
+
+    private fun playAt(index: Int, previous: EngineState) {
         val song = queueManager.selectIndex(index) ?: return
         val requestId = ++playbackRequestId
+        // 取链是异步的：在链接真正交给播放器之前，底层仍是上一首在播（Issue #IL31JS）。
+        // 有旧歌在出声时，取链/换源窗口（主源 10s + 多个候选源各 10s）里界面必须继续
+        // 显示旧歌，只用 pendingSong 表达「正在准备下一首」；否则底栏 / 通知 / MediaSession
+        // 宣称在播新歌，onPlayerProgress 却把旧歌进度一路写进新歌状态。
+        val deferCurrentSong = player != null && previous.currentSong != null &&
+            previous.playerStatus != PlayerStatus.STOPPED &&
+            previous.playerStatus != PlayerStatus.IDLE &&
+            previous.playerStatus != PlayerStatus.ERROR
         _state.update {
-            it.copy(
-                currentSong = song,
-                queue = queueManager.queue,
-                currentIndex = queueManager.currentIndex,
-                currentPositionMs = 0L,
-                durationMs = song.durationMs,
-                lyrics = emptyList(),
-                playerStatus = PlayerStatus.PREPARING,
-                errorMessage = null
-            )
+            if (deferCurrentSong) {
+                it.copy(pendingSong = song, errorMessage = null)
+            } else {
+                it.copy(
+                    currentSong = song,
+                    pendingSong = null,
+                    queue = queueManager.queue,
+                    currentIndex = queueManager.currentIndex,
+                    currentPositionMs = 0L,
+                    durationMs = song.durationMs,
+                    lyrics = emptyList(),
+                    playerStatus = PlayerStatus.PREPARING,
+                    errorMessage = null
+                )
+            }
         }
         DebugLogStore.add("PLAYER", "开始解析播放链接，song=${song.name} source=${song.source}")
 
         if (player == null) {
+            // 没有播放器就没有任何音频在播，保留失败曲目 + ERROR 让用户看到原因。
             val message = "音频播放器初始化失败"
             _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
             scope.launch { _effects.emit(message) }
@@ -141,11 +171,19 @@ class PlaybackEngine(
 
             if (url.isNullOrBlank() || player == null) {
                 val message = if (url.isNullOrBlank()) "音源未能解析播放链接，请检查音源配置" else "音频播放器初始化失败"
-                _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
+                if (player != null) {
+                    // 有真实播放器：旧歌仍在出声，界面必须回滚到它（Issue #IL31JS）。
+                    DebugLogStore.add("PLAYER", "取链失败，界面回滚到在播曲目：${previous.currentSong?.name ?: "无"}（尝试 ${song.name}）")
+                    restorePreviousPlayback(previous)
+                } else {
+                    _state.update { it.copy(playerStatus = PlayerStatus.ERROR, errorMessage = message) }
+                }
                 _effects.emit(message)
                 return@launch
             }
 
+            // URL 到手、即将交给播放器：此刻才允许把新歌当作「在播曲目」发布。
+            publishResolvedSong(song)
             // 本地曲目没有对应的在线条目，查歌词只会查到同名他曲。
             if (!SourceType.isLocal(song.source)) loadLyrics(song, requestId)
             startForegroundServiceIfNeeded()
@@ -167,14 +205,16 @@ class PlaybackEngine(
     }
 
     fun next() {
+        val previous = _state.value
         val song = queueManager.next() ?: return
-        playAt(queueManager.currentIndex)
+        playAt(queueManager.currentIndex, previous)
         DebugLogStore.add("PLAYER", "切换下一首，song=${song.name}")
     }
 
     fun previous() {
+        val previous = _state.value
         val song = queueManager.previous() ?: return
-        playAt(queueManager.currentIndex)
+        playAt(queueManager.currentIndex, previous)
         DebugLogStore.add("PLAYER", "切换上一首，song=${song.name}")
     }
 
@@ -229,6 +269,7 @@ class PlaybackEngine(
         _state.update {
             it.copy(
                 currentSong = null,
+                pendingSong = null,
                 queue = emptyList(),
                 currentIndex = -1,
                 currentPositionMs = 0L,
@@ -260,10 +301,54 @@ class PlaybackEngine(
 
     private fun publishQueue() {
         _state.update {
+            // 取链期间 queueManager 已经指向待播曲目，不能用它覆盖仍在出声的旧歌。
             it.copy(
                 queue = queueManager.queue,
                 currentIndex = queueManager.currentIndex,
-                currentSong = queueManager.currentSong
+                currentSong = if (it.pendingSong != null) it.currentSong else queueManager.currentSong
+            )
+        }
+    }
+
+    /** 取链成功、URL 即将交给播放器时才调用：界面从此刻起才能宣称新歌在播。 */
+    private fun publishResolvedSong(song: SongItem) {
+        _state.update {
+            it.copy(
+                currentSong = song,
+                pendingSong = null,
+                queue = queueManager.queue,
+                currentIndex = queueManager.currentIndex,
+                currentPositionMs = 0L,
+                durationMs = song.durationMs,
+                lyrics = emptyList(),
+                playerStatus = PlayerStatus.PREPARING,
+                errorMessage = null
+            )
+        }
+    }
+
+    /**
+     * 取链失败后把界面回滚到「音频仍在播」的那首（Issue #IL31JS）。
+     *
+     * 播放器只有拿到 URL 才会 `play()`，失败时底层解码器仍是旧歌；因此不能把取链失败的歌
+     * 留在 `currentSong` 冒充在播。队列也一并回滚：否则底栏显示旧歌、播放队列却是新歌单，
+     * 点下一首又会从新队列开始，依旧对不上。失败原因通过 Toast 告知，不写进 errorMessage，
+     * 避免旧歌一恢复就被错误横幅盖住。
+     */
+    private fun restorePreviousPlayback(previous: EngineState) {
+        if (queueManager.queue != previous.queue) {
+            // setQueue / insertNext 改变了队列内容，整份回滚。
+            queueManager.setQueue(previous.queue, previous.currentIndex.coerceAtLeast(0))
+        } else if (previous.currentIndex in queueManager.queue.indices) {
+            // next / previous 只挪了下标：用 selectIndex 回滚，保留洗牌策略的内部顺序。
+            queueManager.selectIndex(previous.currentIndex)
+        }
+        _state.update {
+            previous.copy(
+                queue = queueManager.queue,
+                currentIndex = queueManager.currentIndex,
+                pendingSong = null,
+                errorMessage = null
             )
         }
     }

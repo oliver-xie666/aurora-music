@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -35,8 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.toside.music.nativeapp.data.repository.ThemeMode
+import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackViewModel
 import cn.toside.music.nativeapp.ui.navigation.AppNavigation
 import cn.toside.music.nativeapp.ui.theme.AuroraColors
@@ -49,6 +50,10 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
  */
 class MainActivity : ComponentActivity() {
 
+    // 由 Activity 的 ViewModelStore 持有：配置变更不丢播放队列与下载状态，
+    // onResume 里也能直接通知它重查本地下载文件是否还在。
+    private val playbackViewModel: PlaybackViewModel by viewModels()
+
     private val requestNotificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -56,6 +61,12 @@ class MainActivity : ComponentActivity() {
     /** 从下载通知进入时直接打开下载管理页。 */
     private val openDownloadsOnLaunch: Boolean
         get() = intent?.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false) == true
+
+    override fun onResume() {
+        super.onResume()
+        // 用户可能在文件管理器里移走 / 删除了已下载文件；回前台时重查标记与可重新下载状态。
+        playbackViewModel.onIntent(PlaybackIntent.RefreshLocalDownloads)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,10 +86,6 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             var composeCrashError by remember { mutableStateOf<String?>(null) }
-            // 用 viewModel() 而非 remember：后者寿命等同 Composition，配置变更（显示大小、
-            // 字体缩放、语言、深浅色）会丢弃实例，导致播放队列与播放态丢失，且 onCleared() 永不执行。
-            // 注意转屏与分屏已由 android:configChanges 屏蔽，不会重建 Activity。
-            val playbackViewModel: PlaybackViewModel = viewModel()
             val settings by playbackViewModel.settingsRepository.settings.collectAsState()
 
             val accentColor = remember(settings.accentColorHex) { Color(settings.accentColorHex) }

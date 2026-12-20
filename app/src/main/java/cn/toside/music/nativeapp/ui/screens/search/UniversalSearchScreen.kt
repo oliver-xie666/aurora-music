@@ -46,7 +46,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.toside.music.nativeapp.data.repository.ArtistItem
 import cn.toside.music.nativeapp.data.repository.PlaylistRecommendation
+import cn.toside.music.nativeapp.domain.model.HotChart
+import cn.toside.music.nativeapp.domain.model.HotChartCatalog
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.ui.mvi.PlaybackIntent
 import cn.toside.music.nativeapp.ui.mvi.PlaybackUiState
@@ -58,7 +61,8 @@ import cn.toside.music.nativeapp.ui.theme.AuroraTheme
 
 /**
  * Screen 02: Universal Cross-Source Search Screen.
- * 支持「单曲 / 歌单」分类切换；歌单搜索见 docs/features/11-playlist-search.md。
+ * 支持「单曲 / 歌单 / 歌手」分类切换；歌单搜索见 docs/features/11-playlist-search.md，
+ * 歌手分类见 docs/features/18-artist-search.md。
  * Search currently uses the native KW/WY adapters; custom-source search is not wired yet.
  * Fully supports dynamic themes and 120Hz smooth list recycling.
  */
@@ -74,13 +78,24 @@ fun UniversalSearchScreen(
 
     val hotTags = listOf("海阔天空", "晴天", "七里香", "夜曲", "红豆", "千千阙歌", "光辉岁月", "纯音乐")
     val isPlaylistMode = uiState.searchCategory == SearchCategory.PLAYLIST
+    val isArtistMode = uiState.searchCategory == SearchCategory.ARTIST
 
     val submitSearch: (String) -> Unit = { keyword ->
         if (keyword.isNotBlank()) {
-            if (isPlaylistMode) {
-                playbackViewModel.onIntent(PlaybackIntent.PerformPlaylistSearch(keyword))
-            } else {
-                playbackViewModel.onIntent(PlaybackIntent.PerformSearch(keyword))
+            when (uiState.searchCategory) {
+                SearchCategory.PLAYLIST -> playbackViewModel.onIntent(PlaybackIntent.PerformPlaylistSearch(keyword))
+                SearchCategory.ARTIST -> playbackViewModel.onIntent(PlaybackIntent.PerformArtistSearch(keyword))
+                SearchCategory.SONG -> playbackViewModel.onIntent(PlaybackIntent.PerformSearch(keyword))
+            }
+        }
+    }
+
+    val searchInCurrentCategory: (String) -> Unit = { keyword ->
+        if (keyword.isNotBlank()) {
+            when (uiState.searchCategory) {
+                SearchCategory.PLAYLIST -> playbackViewModel.onIntent(PlaybackIntent.PerformPlaylistSearch(keyword))
+                SearchCategory.ARTIST -> playbackViewModel.onIntent(PlaybackIntent.PerformArtistSearch(keyword))
+                SearchCategory.SONG -> playbackViewModel.onIntent(PlaybackIntent.PerformSearch(keyword))
             }
         }
     }
@@ -101,6 +116,7 @@ fun UniversalSearchScreen(
                 if (it.isBlank()) {
                     playbackViewModel.onIntent(PlaybackIntent.PerformSearch(""))
                     playbackViewModel.onIntent(PlaybackIntent.PerformPlaylistSearch(""))
+                    playbackViewModel.onIntent(PlaybackIntent.PerformArtistSearch(""))
                 }
             },
             onSearch = submitSearch
@@ -108,7 +124,7 @@ fun UniversalSearchScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // 单曲 / 歌单分类切换
+        // 单曲 / 歌单 / 歌手分类切换
         SearchCategoryTabs(
             selected = uiState.searchCategory,
             onSelect = { playbackViewModel.onIntent(PlaybackIntent.SwitchSearchCategory(it, query)) }
@@ -121,13 +137,7 @@ fun UniversalSearchScreen(
             selectedSource = uiState.selectedSource,
             onSourceSelected = { source ->
                 playbackViewModel.onIntent(PlaybackIntent.SwitchSource(source))
-                if (query.isNotBlank()) {
-                    if (isPlaylistMode) {
-                        playbackViewModel.onIntent(PlaybackIntent.PerformPlaylistSearch(query))
-                    } else {
-                        playbackViewModel.onIntent(PlaybackIntent.PerformSearch(query))
-                    }
-                }
+                if (query.isNotBlank()) searchInCurrentCategory(query)
             },
             modifier = Modifier.fillMaxWidth(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
@@ -156,6 +166,22 @@ fun UniversalSearchScreen(
                         )
                     }
                 )
+            } else if (isArtistMode) {
+                artistSearchContent(
+                    uiState = uiState,
+                    query = query,
+                    hotTags = hotTags,
+                    onTagClick = { tag ->
+                        query = tag
+                        playbackViewModel.onIntent(PlaybackIntent.PerformArtistSearch(tag))
+                    },
+                    onRetry = { playbackViewModel.onIntent(PlaybackIntent.PerformArtistSearch(uiState.searchQuery)) },
+                    onArtistClick = { artist ->
+                        // 点击歌手名称：关键词同步成歌手名并切到「单曲」分类搜其歌曲。
+                        query = artist.name
+                        playbackViewModel.onIntent(PlaybackIntent.SearchArtistSongs(artist.name))
+                    }
+                )
             } else {
                 songSearchContent(
                     uiState = uiState,
@@ -180,7 +206,7 @@ fun UniversalSearchScreen(
 /** Material 无障碍最小触控目标。视觉尺寸可以更小，但命中区不应低于此值。 */
 private val TouchTargetSize = 48.dp
 
-/** 分类切换 chip：单曲 / 歌单。 */
+/** 分类切换 chip：单曲 / 歌单 / 歌手。 */
 @Composable
 private fun SearchCategoryTabs(
     selected: SearchCategory,
@@ -227,6 +253,77 @@ private fun LazyListScope.songSearchContent(
     onTagClick: (String) -> Unit,
     playbackViewModel: PlaybackViewModel
 ) {
+    // 热门榜单详情：返回箭头 + 榜单标题 + 加载 / 失败 / 歌曲列表
+    val activeChart = uiState.activeHotChart
+    if (activeChart != null) {
+        item(contentType = "chart_header") {
+            HotChartDetailHeader(
+                chart = activeChart,
+                onBack = { playbackViewModel.onIntent(PlaybackIntent.CloseHotChart) }
+            )
+        }
+        when {
+            uiState.isLoadingHotChart -> item(contentType = "chart_loading") {
+                SearchLoadingRow(text = "正在加载${activeChart.title}...")
+            }
+            uiState.hotChartError != null -> item(contentType = "chart_error") {
+                SearchErrorBlock(
+                    title = "榜单加载失败",
+                    message = uiState.hotChartError ?: "请检查网络后重试。",
+                    onRetry = { playbackViewModel.onIntent(PlaybackIntent.OpenHotChart(activeChart)) }
+                )
+            }
+            uiState.hotChartSongs.isEmpty() -> item(contentType = "chart_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "该榜单暂时没有歌曲",
+                        color = AuroraTheme.colors.textSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            else -> {
+                item(contentType = "chart_songs_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "共 ${uiState.hotChartSongs.size} 首",
+                            color = AuroraTheme.colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "播放全部 ▶",
+                            color = AuroraTheme.colors.accentPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                playbackViewModel.onIntent(PlaybackIntent.SetQueue(uiState.hotChartSongs, 0))
+                            }
+                        )
+                    }
+                }
+                itemsIndexed(
+                    items = uiState.hotChartSongs,
+                    key = { index, song -> "chart_${activeChart.id}_${song.source}_${song.id}_$index" },
+                    contentType = { _, _ -> "chart_song_row" }
+                ) { _, song ->
+                    SongSearchRow(song = song, playbackViewModel = playbackViewModel)
+                }
+            }
+        }
+        return
+    }
+
     // Hot tags & Initial guidance when query is empty
     if (query.isEmpty() && uiState.searchResults.isEmpty()) {
         item(contentType = "hot_tags") {
@@ -235,6 +332,18 @@ private fun LazyListScope.songSearchContent(
                 onTagClick = onTagClick,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
+        }
+        val charts = HotChartCatalog.forSource(uiState.selectedSource)
+        if (charts.isNotEmpty()) {
+            item(contentType = "hot_charts") {
+                HotChartSection(
+                    charts = charts,
+                    onChartClick = { chart ->
+                        playbackViewModel.onIntent(PlaybackIntent.OpenHotChart(chart))
+                    },
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
         }
         item(contentType = "search_guide") {
             Box(
@@ -503,6 +612,153 @@ private fun LazyListScope.playlistSearchContent(
             contentType = { _, _ -> "playlist_card" }
         ) { _, playlist ->
             PlaylistSearchCard(playlist = playlist, onClick = { onPlaylistClick(playlist) })
+        }
+    }
+}
+
+
+private fun LazyListScope.artistSearchContent(
+    uiState: PlaybackUiState,
+    query: String,
+    hotTags: List<String>,
+    onTagClick: (String) -> Unit,
+    onRetry: () -> Unit,
+    onArtistClick: (ArtistItem) -> Unit
+) {
+    if (query.isEmpty() && uiState.artistSearchResults.isEmpty() && !uiState.isSearchingArtists) {
+        item(contentType = "artist_hot_tags") {
+            SearchHotTags(
+                tags = hotTags,
+                onTagClick = onTagClick,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+        }
+        item(contentType = "artist_guide") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(AuroraTheme.colors.cardBackground)
+                    .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Person,
+                        contentDescription = null,
+                        tint = AuroraTheme.colors.textTertiary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text(
+                        text = "搜索歌手",
+                        color = AuroraTheme.colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "输入歌手名，按热度查看当前平台匹配到的歌手\n点击歌手即可查看并播放其歌曲",
+                        color = AuroraTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    if (uiState.isSearchingArtists) {
+        item(contentType = "artist_loading") {
+            SearchLoadingRow(text = "正在检索歌手...")
+        }
+        return
+    }
+
+    if (uiState.artistSearchError != null && uiState.searchQuery.isNotBlank()) {
+        item(contentType = "artist_error") {
+            SearchErrorBlock(
+                title = "歌手搜索失败",
+                message = uiState.artistSearchError ?: "请检查网络后重试。",
+                onRetry = onRetry
+            )
+        }
+        return
+    }
+
+    if (uiState.searchQuery.isNotBlank() && uiState.artistSearchResults.isEmpty()) {
+        item(contentType = "artist_empty") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(AuroraTheme.colors.cardBackground)
+                    .border(0.5.dp, AuroraTheme.colors.borderGlass, RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFFFAB00),
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text(
+                        text = "未检索到相关歌手",
+                        color = AuroraTheme.colors.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "未在当前平台找到与 \"${uiState.searchQuery}\" 相关的歌手。\n请尝试切换上方平台源，或换个关键词。",
+                        color = AuroraTheme.colors.textSecondary,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    if (uiState.artistSearchResults.isNotEmpty()) {
+        item(contentType = "artist_results_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "歌手结果 (${uiState.artistSearchResults.size} 位)",
+                    color = AuroraTheme.colors.textSecondary,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = "按热度排列",
+                    color = AuroraTheme.colors.textTertiary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        itemsIndexed(
+            items = uiState.artistSearchResults,
+            key = { index, artist -> "${artist.source.id}_${artist.id}_$index" },
+            contentType = { _, _ -> "artist_row" }
+        ) { _, artist ->
+            ArtistSearchRow(artist = artist, onClick = { onArtistClick(artist) })
         }
     }
 }

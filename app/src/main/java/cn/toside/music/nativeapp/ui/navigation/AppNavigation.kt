@@ -37,6 +37,7 @@ import cn.toside.music.nativeapp.ui.player.PlayQueueBottomSheet
 import cn.toside.music.nativeapp.ui.screens.download.DownloadManagerScreen
 import cn.toside.music.nativeapp.ui.screens.download.SongActionSheet
 import cn.toside.music.nativeapp.ui.screens.leaderboard.LeaderboardScreen
+import cn.toside.music.nativeapp.ui.screens.local.LocalLibraryScreen
 import cn.toside.music.nativeapp.ui.screens.my.MyLibraryScreen
 import cn.toside.music.nativeapp.ui.screens.playlist.PlaylistDetailScreen
 import cn.toside.music.nativeapp.ui.screens.search.UniversalSearchScreen
@@ -297,6 +298,9 @@ private fun ScreenHost(
             Screen.My -> MyLibraryScreen(
                 playbackViewModel = playbackViewModel,
                 onOpenDownloads = onOpenDownloads
+            )
+            Screen.Local -> LocalLibraryScreen(
+                playbackViewModel = playbackViewModel
             )
             Screen.Settings -> SettingsScreen(
                 playbackViewModel = playbackViewModel,

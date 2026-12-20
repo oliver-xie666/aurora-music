@@ -16,7 +16,7 @@ class ScreenNavigationTest {
 
         val items = Screen.items
         assertThat(items).isNotNull()
-        assertThat(items).hasSize(4)
+        assertThat(items).hasSize(5)
 
         for (screen in items) {
             assertThat(screen).isNotNull()

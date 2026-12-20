@@ -6,6 +6,7 @@ import android.util.Log
 import cn.toside.music.nativeapp.data.cache.LruMemoryCache
 import cn.toside.music.nativeapp.data.engine.SourceEngine
 import cn.toside.music.nativeapp.domain.model.AudioQuality
+import cn.toside.music.nativeapp.domain.model.HotChart
 import cn.toside.music.nativeapp.domain.model.SongItem
 import cn.toside.music.nativeapp.domain.model.SongMeta
 import cn.toside.music.nativeapp.domain.model.SourceType
@@ -64,6 +65,23 @@ data class PlaylistRecommendation(
     val creatorName: String = ""
 )
 
+/**
+ * 搜索页「歌手」分类结果项（docs/features/18-artist-search.md）。
+ *
+ * [songCount] / [albumCount] 来自各平台搜索结果字段，缺失时为 0；
+ * 列表按 [songCount] 降序展示（酷狗不返回曲目数，保留平台原顺序），作为热度排序依据。
+ */
+data class ArtistItem(
+    val id: String,
+    val name: String,
+    val picUrl: String,
+    val songCount: Int,
+    val albumCount: Int,
+    val source: SourceType,
+    /** 别名 / 补充说明（网易云 alias、酷我简介摘要等），没有时为空串。 */
+    val alias: String = ""
+)
+
 data class PlatformPlaylists(
     val source: SourceType,
     val playlists: List<PlaylistRecommendation>,
@@ -81,7 +99,12 @@ data class OpenedPlaylist(
     val coverUrl: String = "",
     val description: String = "",
     val playCount: Long = 0L,
-    val songs: List<SongItem> = emptyList()
+    val songs: List<SongItem> = emptyList(),
+    /**
+     * 平台侧歌单 ID（已从链接规整）。
+     * 收藏歌单只需存这个 ID 就能重新打开，不必把整份曲目落盘。
+     */
+    val id: String = ""
 )
 
 enum class SourceOrigin(val label: String) {
@@ -434,6 +457,12 @@ class SourceRepository(
         inFlight[inFlightKey] = deferred
         try {
             var result = resolveSingleQuality(source, song, primary)
+            // QQ 官方 vkey 兜底（Issue #IL31K2）：音源脚本的 QQ 后端依赖第三方服务，
+            // 限流 / 失效时会整段失败；官方 vkey 对非付费曲目仍可取到直链。
+            // 放在换源之前，优先保证用户点的是 QQ 曲目就播 QQ 的版本。
+            if (result.isNullOrBlank() && source.equals(SourceType.TX.id, ignoreCase = true)) {
+                result = resolveQqOfficialUrl(song)
+            }
             // 与音源脚本的 allowToggleSource 一致：当前平台取不到链接时，用同一首歌在其它平台的
             // 同名版本继续播（酷狗/QQ/咪咕的第三方通道失效时，靠这一步落到能取链的平台）。
             if (result.isNullOrBlank()) {
@@ -613,6 +642,41 @@ class SourceRepository(
     /** 伴奏、live、remix 等版本标记必须两边一致，否则宁可不换源。 */
     private fun sameVersionTag(left: String, right: String): Boolean =
         VERSION_TAGS.all { tag -> left.contains(tag) == right.contains(tag) }
+
+    /**
+     * QQ 官方 vkey 兜底取链（Issue #IL31K2）。
+     *
+     * 音源脚本的 QQ 后端（vkeys / ChKSz / 星海）是第三方代理，会限流或关停；
+     * 官方 `vkey.GetVkeyServer` 使用匿名 guid 即可为非付费曲目签发直链。付费曲目
+     * 返回 104003，这里如实留空、交给换源流程，不缓存、不伪装、不反复重试。
+     */
+    private suspend fun resolveQqOfficialUrl(song: SongItem): String? = withContext(Dispatchers.IO) {
+        val mid = song.meta.songmid.ifBlank { song.id }
+        if (mid.isBlank()) return@withContext null
+        val data = QqVkeyResolver.buildRequestJson(mid)
+        val url = "https://u.y.qq.com/cgi-bin/musicu.fcg?data=${java.net.URLEncoder.encode(data, "UTF-8")}"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", MOBILE_UA)
+            .header("Referer", "https://y.qq.com/")
+            .build()
+        val parsed = runCatching {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    QqVkeyResult(null, "QQ vkey HTTP ${response.code}")
+                } else {
+                    QqVkeyResolver.parseResponse(response.body?.string().orEmpty())
+                }
+            }
+        }.getOrDefault(QqVkeyResult(null, "QQ vkey 请求异常"))
+        if (parsed.url.isNullOrBlank()) {
+            DebugLogStore.add("SOURCE", "QQ 官方 vkey 未取到链：${song.name}（${parsed.reason}）")
+            null
+        } else {
+            DebugLogStore.add("SOURCE", "QQ 官方 vkey 取链成功：${song.name}")
+            parsed.url
+        }
+    }
 
     /** 真正向上游发请求的地方：缓存 → 脚本。脚本失败时按错误性质决定是否降级。 */
     private suspend fun resolveSingleQuality(source: String, song: SongItem, quality: String): String? {
@@ -797,6 +861,308 @@ class SourceRepository(
             }
             Result.success(playlists)
         }
+    }
+
+    /**
+     * 歌手搜索：与单曲 / 歌单搜索同构，按平台返回歌手列表（docs/features/18-artist-search.md）。
+     */
+    suspend fun searchArtistResult(
+        query: String,
+        source: SourceType = SourceType.KW
+    ): Result<List<ArtistItem>> = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext Result.success(emptyList())
+        val request = buildArtistSearchRequest(query, source)
+            ?: return@withContext Result.failure(IllegalArgumentException("暂不支持 ${source.displayName} 歌手搜索"))
+        guardSearchResult("Artist search", query) {
+            val artists = httpClient.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "歌手搜索失败：HTTP ${response.code}" }
+                val json = response.body?.string() ?: error("歌手搜索响应为空")
+                parseArtistSearchResponse(json, source)
+            }
+            Result.success(artists)
+        }
+    }
+
+    internal fun buildArtistSearchUrl(query: String, source: SourceType): okhttp3.HttpUrl? = when (source) {
+        SourceType.WY -> "https://music.163.com/api/search/get/web".toHttpUrl().newBuilder()
+            .addQueryParameter("s", query)
+            .addQueryParameter("type", "100")
+            .addQueryParameter("offset", "0")
+            .addQueryParameter("total", "true")
+            .addQueryParameter("limit", "30")
+            .build()
+        SourceType.KW -> "http://search.kuwo.cn/r.s".toHttpUrl().newBuilder()
+            .addQueryParameter("all", query)
+            .addQueryParameter("ft", "artist")
+            .addQueryParameter("itemset", "web_2013")
+            .addQueryParameter("client", "kt")
+            .addQueryParameter("pn", "0")
+            .addQueryParameter("rn", "30")
+            .addQueryParameter("rformat", "json")
+            .addQueryParameter("encoding", "utf8")
+            .build()
+        SourceType.KG -> "http://mobilecdn.kugou.com/api/v3/search/singer".toHttpUrl().newBuilder()
+            .addQueryParameter("keyword", query)
+            .addQueryParameter("page", "1")
+            .addQueryParameter("pagesize", "30")
+            .addQueryParameter("showtype", "1")
+            .build()
+        SourceType.TX -> "https://u.y.qq.com/cgi-bin/musics.fcg".toHttpUrl()
+        SourceType.MG -> "https://jadeite.migu.cn/music_search/v3/search/searchAll".toHttpUrl().newBuilder()
+            .addQueryParameter("isCorrect", "0")
+            .addQueryParameter("isCopyright", "1")
+            .addQueryParameter(
+                "searchSwitch",
+                "{\"singer\":1,\"song\":0,\"album\":0,\"songlist\":0,\"tagSong\":0,\"mvSong\":0,\"bestShow\":0,\"lyricSong\":0}"
+            )
+            .addQueryParameter("pageSize", "30")
+            .addQueryParameter("text", query)
+            .addQueryParameter("pageNo", "1")
+            .addQueryParameter("sort", "0")
+            .addQueryParameter("sid", "USS")
+            .build()
+        else -> null
+    }
+
+    internal fun buildArtistSearchRequest(query: String, source: SourceType): Request? {
+        val baseUrl = buildArtistSearchUrl(query, source) ?: return null
+        return when (source) {
+            SourceType.TX -> {
+                val body = JSONObject().apply {
+                    put("comm", UnofficialSearchAuth.qqComm())
+                    put("music.search.SearchCgiService", JSONObject().apply {
+                        put("module", "music.search.SearchCgiService")
+                        put("method", "DoSearchForQQMusicDesktop")
+                        put("param", JSONObject().apply {
+                            put("grp", 1)
+                            put("num_per_page", 30)
+                            put("page_num", 1)
+                            put("query", query)
+                            put("remoteplace", "txt.newclient.top")
+                            put("search_type", 1)
+                            put(
+                                "searchid",
+                                java.util.UUID.randomUUID().toString().replace("-", "").uppercase(Locale.US) +
+                                    (0..99999).random().toString().padStart(5, '0')
+                            )
+                        })
+                    })
+                }.toString()
+                val sign = AuroraCrypto.zzcSign(body)
+                val url = baseUrl.newBuilder().addQueryParameter("sign", sign).build()
+                Request.Builder().url(url)
+                    .header("User-Agent", UnofficialSearchAuth.QQ_USER_AGENT)
+                    .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+            }
+            SourceType.MG -> {
+                val timestamp = System.currentTimeMillis().toString()
+                val deviceId = UnofficialSearchAuth.MG_DEVICE_ID
+                val sign = md5Hex(
+                    query + UnofficialSearchAuth.MG_SIGN_SALT_HEAD +
+                        UnofficialSearchAuth.MG_SIGN_SALT_TAIL + deviceId + timestamp
+                )
+                Request.Builder().url(baseUrl)
+                    .header("uiVersion", UnofficialSearchAuth.MG_UI_VERSION)
+                    .header("deviceId", deviceId)
+                    .header("timestamp", timestamp)
+                    .header("sign", sign)
+                    .header("channel", UnofficialSearchAuth.MG_CHANNEL)
+                    .header("User-Agent", UnofficialSearchAuth.MG_USER_AGENT)
+                    .build()
+            }
+            SourceType.KG -> Request.Builder().url(baseUrl)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AuroraMusic/1.0.0")
+                .build()
+            else -> Request.Builder().url(baseUrl)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                .header("Referer", if (source == SourceType.WY) "https://music.163.com/" else "https://www.kuwo.cn/")
+                .build()
+        }
+    }
+
+    /** 歌手搜索响应必须能解析成 JSON；解析失败与「没有结果」分开报错。 */
+    private fun artistSearchJson(json: String, source: SourceType): JSONObject =
+        try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            throw IllegalStateException("歌手搜索解析失败（${source.displayName}）：响应不是合法 JSON", e)
+        }
+
+    private fun malformedArtistSearch(source: SourceType, reason: String): Nothing =
+        throw IllegalStateException("歌手搜索解析失败（${source.displayName}）：$reason")
+
+    /**
+     * 解析五平台歌手搜索响应（docs/features/18-artist-search.md）。
+     * 契约与单曲 / 歌单搜索一致：非法 JSON、缺容器、平台错误码都抛 [IllegalStateException]。
+     */
+    internal fun parseArtistSearchResponse(json: String, source: SourceType): List<ArtistItem> {
+        val results = mutableListOf<ArtistItem>()
+        try {
+            when (source) {
+                SourceType.WY -> {
+                    val obj = artistSearchJson(json, source)
+                    val code = obj.optInt("code", 200)
+                    if (code != 200) malformedArtistSearch(source, "code=$code")
+                    val arr = obj.optJSONObject("result")?.optJSONArray("artists")
+                        ?: malformedArtistSearch(source, "缺少 result.artists")
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("id")
+                        val name = item.optString("name")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            ArtistItem(
+                                id = id,
+                                name = name,
+                                picUrl = item.optString("picUrl"),
+                                songCount = item.optInt("musicSize", 0),
+                                albumCount = item.optInt("albumSize", 0),
+                                source = source,
+                                alias = jsonArrayText(item.optJSONArray("alias"))
+                            )
+                        )
+                    }
+                }
+                SourceType.KW -> {
+                    val cleaned = if (json.trimStart().startsWith("{")) json
+                    else json.substringAfter("='").substringBefore("';")
+                    val obj = artistSearchJson(cleaned, source)
+                    val arr = obj.optJSONArray("abslist")
+                        ?: malformedArtistSearch(source, "缺少 abslist")
+                    val basePic = obj.optString("BASEPICPATH").ifBlank { "http://img1.kuwo.cn/star/starheads/" }
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("ARTISTID").ifBlank { item.optString("DC_TARGETID") }
+                        val name = item.optString("ARTIST")
+                        if (id.isBlank() || name.isBlank()) continue
+                        val picPath = item.optString("PICPATH")
+                        results.add(
+                            ArtistItem(
+                                id = id,
+                                name = name,
+                                picUrl = if (picPath.isBlank()) "" else (basePic.trimEnd('/') + "/" + picPath.trimStart('/'))
+                                    .replace("http://", "https://"),
+                                songCount = item.optString("SONGNUM").toIntOrNull() ?: 0,
+                                albumCount = item.optString("ALBUMNUM").toIntOrNull() ?: 0,
+                                source = source,
+                                alias = item.optString("desc").take(60)
+                            )
+                        )
+                    }
+                }
+                SourceType.KG -> {
+                    val obj = artistSearchJson(json, source)
+                    val status = obj.optInt("status", -1)
+                    if (status != 1) malformedArtistSearch(source, "status=$status")
+                    val arr = obj.optJSONArray("data")
+                        ?: malformedArtistSearch(source, "缺少 data")
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("singerid")
+                        val name = item.optString("singername")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            ArtistItem(
+                                id = id,
+                                name = name,
+                                picUrl = "",
+                                songCount = 0,
+                                albumCount = 0,
+                                source = source
+                            )
+                        )
+                    }
+                }
+                SourceType.TX -> {
+                    val obj = artistSearchJson(json, source)
+                    val code = obj.optInt("code", 0)
+                    if (code != 0) malformedArtistSearch(source, "code=$code")
+                    val service = obj.optJSONObject("music.search.SearchCgiService")
+                        ?: malformedArtistSearch(source, "缺少 music.search.SearchCgiService")
+                    val serviceCode = service.optInt("code", -1)
+                    if (serviceCode != 0) malformedArtistSearch(source, "service.code=$serviceCode")
+                    val arr = service.optJSONObject("data")?.optJSONObject("body")
+                        ?.optJSONObject("singer")?.optJSONArray("list")
+                        ?: malformedArtistSearch(source, "缺少 data.body.singer.list")
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("singerID").ifBlank { item.optString("singerMID") }
+                        val name = item.optString("singerName")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            ArtistItem(
+                                id = id,
+                                name = name,
+                                picUrl = item.optString("singerPic").replace("http://", "https://"),
+                                songCount = item.optInt("songNum", 0),
+                                albumCount = item.optInt("albumNum", 0),
+                                source = source
+                            )
+                        )
+                    }
+                }
+                SourceType.MG -> {
+                    val obj = artistSearchJson(json, source)
+                    val code = obj.optString("code")
+                    if (code != "000000") malformedArtistSearch(source, "code=$code")
+                    val arr = obj.optJSONObject("singerResultData")?.optJSONArray("result")
+                        ?: malformedArtistSearch(source, "缺少 singerResultData.result")
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val id = item.optString("id")
+                        val name = item.optString("name")
+                        if (id.isBlank() || name.isBlank()) continue
+                        results.add(
+                            ArtistItem(
+                                id = id,
+                                name = name,
+                                picUrl = miguArtistPic(item.optJSONArray("singerPicUrl")),
+                                songCount = item.optString("songCount").toIntOrNull() ?: 0,
+                                albumCount = item.optString("albumCount").toIntOrNull() ?: 0,
+                                source = source
+                            )
+                        )
+                    }
+                }
+                SourceType.CUSTOM -> Unit
+            }
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (e: Exception) {
+            throw IllegalStateException("歌手搜索解析失败（${source.displayName}）：${e.message.orEmpty()}", e)
+        }
+        return results
+            .map {
+                it.copy(
+                    name = decodeDisplayText(it.name),
+                    alias = decodeDisplayText(it.alias).trim()
+                )
+            }
+            // 各平台返回顺序本身含相关度；有曲目数的平台再按曲目数降序强调「热度」，
+            // 酷狗全部为 0，稳定排序保留平台原顺序。
+            .sortedByDescending { it.songCount }
+    }
+
+    private fun jsonArrayText(array: JSONArray?): String {
+        if (array == null) return ""
+        return (0 until array.length())
+            .mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+            .joinToString(" / ")
+    }
+
+    /** 咪咕歌手头像是多尺寸数组，优先取 01 号小图，没有则取第一张。 */
+    private fun miguArtistPic(array: JSONArray?): String {
+        if (array == null) return ""
+        var fallback = ""
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val img = item.optString("img")
+            if (img.isBlank()) continue
+            if (fallback.isBlank()) fallback = img
+            if (item.optString("imgSizeType") == "01") return img
+        }
+        return fallback
     }
 
     internal fun buildPlaylistSearchUrl(query: String, source: SourceType): okhttp3.HttpUrl? = when (source) {
@@ -1077,6 +1443,181 @@ class SourceRepository(
     suspend fun fetchLeaderboardResult(source: SourceType = SourceType.KW): Result<List<SongItem>> =
         searchMusicResult("热歌", source)
 
+    /**
+     * 搜索页「热门榜单」拉取（Issue #IL34ID，docs/features/19-search-hot-charts.md）。
+     * 网易 / QQ / 酷狗 / 酷我走平台榜单接口；咪咕暂无已核实榜单接口，用 `search:<关键词>` 搜索兜底。
+     */
+    suspend fun fetchHotChartResult(chart: HotChart): Result<List<SongItem>> = withContext(Dispatchers.IO) {
+        if (chart.source == SourceType.CUSTOM) {
+            return@withContext Result.failure(IllegalArgumentException("自定义音源暂不提供热门榜单"))
+        }
+        if (chart.id.startsWith("search:")) {
+            return@withContext searchMusicResult(chart.id.removePrefix("search:"), chart.source)
+        }
+        guardSearchResult("Hot chart", chart.title) {
+            val songs = when (chart.source) {
+                SourceType.WY -> fetchNeteasePlaylist(chart.id).songs
+                SourceType.TX -> {
+                    val url = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg" +
+                        "?topid=${chart.id}&format=json&page=detail&song_begin=0&song_num=30&tpl=3&platform=yqq.json"
+                    val request = Request.Builder().url(url)
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                        .header("Referer", "https://y.qq.com/")
+                        .build()
+                    httpClient.newCall(request).execute().use { response ->
+                        check(response.isSuccessful) { "热门榜单请求失败：HTTP ${response.code}" }
+                        parseQqChartResponse(response.body?.string() ?: error("热门榜单响应为空"))
+                    }
+                }
+                SourceType.KG -> {
+                    val url = "http://mobilecdn.kugou.com/api/v3/rank/song?rankid=${chart.id}" +
+                        "&page=1&pagesize=30&version=9108"
+                    val request = Request.Builder().url(url)
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AuroraMusic/1.0.0")
+                        .build()
+                    httpClient.newCall(request).execute().use { response ->
+                        check(response.isSuccessful) { "热门榜单请求失败：HTTP ${response.code}" }
+                        parseKugouChartResponse(response.body?.string() ?: error("热门榜单响应为空"))
+                    }
+                }
+                SourceType.KW -> {
+                    val url = "http://wapi.kuwo.cn/api/www/bang/bang/musicList?bangId=${chart.id}&pn=1&rn=30"
+                    val request = Request.Builder().url(url)
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                        .header("Referer", "https://www.kuwo.cn/")
+                        .header("csrf", "x")
+                        .build()
+                    httpClient.newCall(request).execute().use { response ->
+                        check(response.isSuccessful) { "热门榜单请求失败：HTTP ${response.code}" }
+                        parseKuwoChartResponse(response.body?.string() ?: error("热门榜单响应为空"))
+                    }
+                }
+                else -> emptyList()
+            }
+            check(songs.isNotEmpty()) { "${chart.source.displayName}「${chart.title}」暂无歌曲" }
+            Result.success(songs)
+        }
+    }
+
+    private fun chartJson(json: String): JSONObject =
+        try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            throw IllegalStateException("热门榜单解析失败：响应不是合法 JSON", e)
+        }
+
+    private fun malformedChart(reason: String): Nothing =
+        throw IllegalStateException("热门榜单解析失败：$reason")
+
+    /** QQ 榜单：fgc_v8_toplist_cp.fcg 的 songlist[].data。 */
+    internal fun parseQqChartResponse(json: String): List<SongItem> {
+        val obj = chartJson(json)
+        val code = obj.optInt("code", -1)
+        if (code != 0) malformedChart("code=$code")
+        val arr = obj.optJSONArray("songlist") ?: malformedChart("缺少 songlist")
+        val results = mutableListOf<SongItem>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i)?.optJSONObject("data") ?: continue
+            val mid = item.optString("songmid").ifBlank { item.optString("mid") }
+            val id = item.optString("songid").ifBlank { mid }
+            val name = item.optString("songname").ifBlank { item.optString("title") }
+            if (id.isBlank() || name.isBlank()) continue
+            val album = item.optString("albumname")
+            val albumMid = item.optString("albummid")
+            results.add(
+                SongItem(
+                    id = id,
+                    name = name,
+                    singer = decodeDisplayText(firstArrayName(item.optJSONArray("singer"))),
+                    album = album,
+                    durationMs = normalizeDurationMs(item.optLong("interval", 0L)),
+                    picUrl = qqAlbumCover(albumMid),
+                    source = SourceType.TX.id,
+                    meta = SongMeta(
+                        songmid = mid,
+                        strMediaMid = item.optString("strMediaMid").ifBlank { mid },
+                        albumName = album,
+                        albumId = albumMid
+                    )
+                )
+            )
+        }
+        return results
+    }
+
+    /** 酷狗榜单：rank/song 的 data.info，filename 形如「歌手 - 歌名」。 */
+    internal fun parseKugouChartResponse(json: String): List<SongItem> {
+        val obj = chartJson(json)
+        val status = obj.optInt("status", -1)
+        if (status != 1) malformedChart("status=$status")
+        val arr = obj.optJSONObject("data")?.optJSONArray("info")
+            ?: malformedChart("缺少 data.info")
+        val results = mutableListOf<SongItem>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val filename = item.optString("filename")
+            val hash = item.optString("hash", item.optString("Hash"))
+            if (filename.isBlank() && hash.isBlank()) continue
+            val parts = filename.split(" - ", limit = 2)
+            val singer = if (parts.size == 2) parts[0] else "未知歌手"
+            val name = if (parts.size == 2) parts[1] else filename
+            val album = item.optString("album_name").ifBlank { item.optString("remark") }
+            val qualityHashes = mapOf(
+                "128k" to hash,
+                "320k" to item.optString("320hash"),
+                "flac" to item.optString("sqhash")
+            ).filterValues(String::isNotBlank)
+            results.add(
+                SongItem(
+                    id = item.optString("audio_id").ifBlank { hash },
+                    name = name,
+                    singer = singer,
+                    album = album,
+                    durationMs = normalizeDurationMs(item.optLong("duration", 0L)),
+                    picUrl = item.optString("album_sizable_cover").replace("{size}", "400")
+                        .takeIf(String::isNotBlank),
+                    source = SourceType.KG.id,
+                    meta = SongMeta(
+                        hash = hash,
+                        albumId = item.optString("album_id"),
+                        albumName = album,
+                        qualityHashes = qualityHashes
+                    )
+                )
+            )
+        }
+        return results
+    }
+
+    /** 酷我榜单：bang/musicList 的 data.musicList。 */
+    internal fun parseKuwoChartResponse(json: String): List<SongItem> {
+        val obj = chartJson(json)
+        val code = obj.optInt("code", -1)
+        if (code != 200) malformedChart("code=$code")
+        val arr = obj.optJSONObject("data")?.optJSONArray("musicList")
+            ?: malformedChart("缺少 data.musicList")
+        val results = mutableListOf<SongItem>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val id = item.optString("rid").ifBlank { item.optString("musicrid").removePrefix("MUSIC_") }
+            val name = item.optString("name")
+            if (id.isBlank() || name.isBlank()) continue
+            results.add(
+                SongItem(
+                    id = id,
+                    name = name,
+                    singer = decodeDisplayText(item.optString("artist", "未知歌手")),
+                    album = item.optString("album"),
+                    durationMs = normalizeDurationMs(item.optLong("duration", 0L)),
+                    picUrl = item.optString("albumpic").ifBlank { item.optString("pic") }
+                        .takeIf(String::isNotBlank),
+                    source = SourceType.KW.id
+                )
+            )
+        }
+        return results
+    }
+
     suspend fun openPlaylist(
         source: SourceType,
         linkOrId: String,
@@ -1098,11 +1639,13 @@ class SourceRepository(
                 Result.failure(IllegalStateException("歌单已打开，但平台没有返回歌曲"))
             } else {
                 val merged = mergePlaylistSeed(result, seed)
+                // 各平台 fetcher 拿不到规整后的 ID，统一在这里补：收藏歌单要用它重新打开。
+                val withId = merged.copy(id = id)
                 Result.success(
-                    if (merged.title.isBlank()) {
-                        merged.copy(title = "${source.displayName}歌单 $id")
+                    if (withId.title.isBlank()) {
+                        withId.copy(title = "${source.displayName}歌单 $id")
                     } else {
-                        merged
+                        withId
                     }
                 )
             }

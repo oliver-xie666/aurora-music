@@ -13,6 +13,9 @@ data class DownloadBatch(val songs: List<SongItem>, val title: String = TITLE_AL
     companion object {
         const val TITLE_ALL = "下载全部"
 
+        /** 批量态下只下勾选的那几首，标题与「下载全部」区分开。 */
+        const val TITLE_SELECTED = "下载选择"
+
         fun of(songs: List<SongItem>, title: String = TITLE_ALL): DownloadBatch? =
             if (songs.isEmpty()) null else DownloadBatch(songs, title)
     }
