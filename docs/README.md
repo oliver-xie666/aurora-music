@@ -47,6 +47,7 @@
 | 15 | [download-batch-actions.md](features/15-download-batch-actions.md) | 下载管理页批量模式：勾选、全选/全不选、批量下载（仅暂停/失败）、批量删除（需确认） |
 | 16 | [favorite-playlist.md](features/16-favorite-playlist.md) | 「我的」页收藏曲目 / 收藏歌单双分类，详情页红心只收藏歌单本体、不含其歌曲 |
 | 17 | [local-library.md](features/17-local-library.md) | 底部导航「本地」页：已下载的本地歌单按目录分组，散曲单独列出，支持本地队列播放 |
+| 18 | [artist-search.md](features/18-artist-search.md) | 搜索页「歌手」分类：五平台歌手搜索、按热度排序、点击歌手名搜其歌曲 |
 | 19 | [search-hot-charts.md](features/19-search-hot-charts.md) | 搜索页「热门榜单」：空关键词时展示平台热歌/新歌/飙升榜，站内展开并播放 |
 
 ## 命名规则

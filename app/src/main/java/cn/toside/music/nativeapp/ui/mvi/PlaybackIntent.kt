@@ -52,6 +52,9 @@ sealed interface PlaybackIntent {
     /** 打开搜索页热门榜单并拉取榜单歌曲。 */
     data class OpenHotChart(val chart: HotChart) : PlaybackIntent
     data object CloseHotChart : PlaybackIntent
+    data class PerformArtistSearch(val query: String) : PlaybackIntent
+    /** 点击歌手结果：切到「单曲」分类并按歌手名搜索其歌曲。 */
+    data class SearchArtistSongs(val artistName: String) : PlaybackIntent
     data class SwitchSearchCategory(
         val category: SearchCategory,
         /** 输入框当前值；为 null 时退回上次已提交的关键词。 */

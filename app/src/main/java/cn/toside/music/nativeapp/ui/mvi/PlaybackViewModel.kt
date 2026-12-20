@@ -81,6 +81,7 @@ class PlaybackViewModel @JvmOverloads constructor(
     private var searchRequestId = 0L
     private var playlistSearchRequestId = 0L
     private var hotChartRequestId = 0L
+    private var artistSearchRequestId = 0L
     private var leaderboardRequestId = 0L
     private var playlistRequestId = 0L
     private var playlistDownloadRequestId = 0L
@@ -358,6 +359,8 @@ class PlaybackViewModel @JvmOverloads constructor(
             is PlaybackIntent.PerformPlaylistSearch -> performPlaylistSearch(intent.query)
             is PlaybackIntent.OpenHotChart -> openHotChart(intent.chart)
             PlaybackIntent.CloseHotChart -> closeHotChart()
+            is PlaybackIntent.PerformArtistSearch -> performArtistSearch(intent.query)
+            is PlaybackIntent.SearchArtistSongs -> searchArtistSongs(intent.artistName)
             is PlaybackIntent.SwitchSearchCategory -> switchSearchCategory(intent.category, intent.query)
             is PlaybackIntent.ImportSourceUrl -> importSourceUrl(intent.url, intent.onSuccess)
             is PlaybackIntent.ImportLocalScript -> importLocalScript(intent.script, intent.onSuccess)
@@ -945,6 +948,48 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
+    /** 歌手搜索：与单曲 / 歌单搜索同构，独立请求号做竞态保护。 */
+    private fun performArtistSearch(query: String) {
+        val requestId = ++artistSearchRequestId
+        viewModelScope.launch {
+            if (query.isBlank()) {
+                _uiState.update {
+                    it.copy(
+                        artistSearchResults = emptyList(),
+                        isSearchingArtists = false,
+                        searchQuery = "",
+                        artistSearchError = null
+                    )
+                }
+                return@launch
+            }
+            val source = _uiState.value.selectedSource
+            _uiState.update { it.copy(isSearchingArtists = true, searchQuery = query, artistSearchError = null) }
+            val result = sourceRepository.searchArtistResult(query, source)
+            if (requestId != artistSearchRequestId) return@launch
+            result.fold(
+                onSuccess = { artists ->
+                    _uiState.update {
+                        it.copy(
+                            artistSearchResults = artists,
+                            isSearchingArtists = false,
+                            artistSearchError = null
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            artistSearchResults = emptyList(),
+                            isSearchingArtists = false,
+                            artistSearchError = error.message ?: "歌手搜索失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     private fun closeHotChart() {
         hotChartRequestId++
         _uiState.update {
@@ -957,6 +1002,13 @@ class PlaybackViewModel @JvmOverloads constructor(
         }
     }
 
+    /** 点击歌手名称：回到「单曲」分类，把关键词换成歌手名并搜索其歌曲。 */
+    private fun searchArtistSongs(artistName: String) {
+        if (artistName.isBlank()) return
+        _uiState.update { it.copy(searchCategory = SearchCategory.SONG, searchQuery = artistName) }
+        performSearch(artistName)
+    }
+
     /** 切换搜索分类；已有查询词时按新分类立即重发，与切平台 tab 的口径一致。 */
     private fun switchSearchCategory(category: SearchCategory, inputQuery: String? = null) {
         if (_uiState.value.searchCategory == category) return
@@ -965,7 +1017,11 @@ class PlaybackViewModel @JvmOverloads constructor(
         // 优先用输入框当前值：用户可能改了词但没回车，此时旧 searchQuery 已与界面不一致。
         val query = inputQuery?.takeIf { it.isNotBlank() } ?: _uiState.value.searchQuery
         if (query.isNotBlank()) {
-            if (category == SearchCategory.PLAYLIST) performPlaylistSearch(query) else performSearch(query)
+            when (category) {
+                SearchCategory.PLAYLIST -> performPlaylistSearch(query)
+                SearchCategory.ARTIST -> performArtistSearch(query)
+                SearchCategory.SONG -> performSearch(query)
+            }
         }
     }
 
