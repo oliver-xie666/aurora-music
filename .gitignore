@@ -33,3 +33,6 @@ replay_pid*
 
 # Agent scratch space
 .workbuddy/tmp/
+
+# Device-test evidence: screenshots / logs / recordings stay local, never in git
+test-results/adb/
