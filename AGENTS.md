@@ -30,38 +30,65 @@ Aurora Music：Kotlin + Jetpack Compose 原生 Android 音乐播放器（对齐 
 
 ## 2. 分支规范（硬）
 
-版本号跟着集成分支走：当前 `develop/v1` → 版本线 `v1.0.0`；将来开 `develop/v2` → 版本线 `v2.0.0`。分支名前缀 = `<类型>/<版本线>-<描述>`，类型与版本之间**统一用斜杠**，描述用 kebab-case。
+### 2.1 唯一事实源：目标集成分支 `I`
+
+分支名版本号**不由文档写死，也不由 AI 凭记忆推断**，而是从「本次改动要合入的集成分支 `I`」机械推导。`I` 形如 `develop/vX.Y.Z`（如 `develop/v1.0.1`），或历史两段名 `develop/vN`（如 `develop/v1`）。
+
+- **当前活动集成分支：`develop/v1.0.1`**（版本段 `v1.0.1`）；`develop/v1` / `v1.0.0` 属已发布 v1.0.0 历史线，不再从它拉出新分支。
+- 版本线升级时（新建 `develop/v1.0.2`、`develop/v2.0.0` 等），**只改本行的「当前活动集成分支」**，其余条款全部使用 `I` / `V` 占位符；禁止把某个具体版本号写进通用规则。
+- 不确定 `I` 时先列远端集成分支并与人确认，禁止按文档中的历史示例选：`git ls-remote --heads gitee 'develop/*'`。
+
+### 2.2 分支名版本段 `V` 的推导（硬）
+
+给定 `I`：
+
+1. `I` 为三段 `develop/vX.Y.Z` → `V = vX.Y.Z`（逐字复制 `develop/` 后的部分，如 `develop/v1.0.1` → `V = v1.0.1`）。
+2. `I` 为历史两段 `develop/vN` → `V = vN.0.0`（如 `develop/v1` → `V = v1.0.0`，仅用于维护旧线）。
+3. 除 `main`、`develop/*`、`release/*`、`hotfix/*` 外，分支名格式一律为 `<类型>/<V>-<描述>`，类型与版本之间**统一用斜杠**，描述用 kebab-case。
+4. **禁止**把 `V` 写成其它版本号：当前 `I = develop/v1.0.1` 时出现 `*/v1.0.0-*` 一律视为错误；后续 `I = develop/v1.0.2` 时同理禁止 `*/v1.0.1-*`（`hotfix` 除外）。
+
+### 2.3 分支表
 
 | 分支 | 用途 | 从哪拉 | 合回哪 |
 | --- | --- | --- | --- |
-| `main` | 发布 | — | 只接受 `develop/v1` 或 `release/v1.0.0` 合并，**禁止直推** |
-| `develop/v1` | 集成 | `main` | — |
-| `release/v1.0.0` | 正式发布（必带 CHANGELOG） | `develop/v1` | `main` + `develop/v1` |
-| `feature/v1.0.0-<desc>` | 新功能 / 新模块 | `develop/v1` | `develop/v1` |
-| `bugfix/v1.0.0-<desc>` | 缺陷修复 | `develop/v1` | `develop/v1` |
-| `refactor/v1.0.0-<desc>` | 重构（行为不变） | `develop/v1` | `develop/v1` |
-| `hotfix/v1.0.1-<desc>` | 线上紧急修复 | `main` | `main` + `develop/v1` |
+| `main` | 发布 | — | 只接受当前 `I` 或 `release/<V>` 的 PR 合并，**禁止直推** |
+| `I`（当前 `develop/v1.0.1`） | 集成 | `main` 或上一版本线集成分支 | — |
+| `release/<V>` | 正式发布（必带 CHANGELOG） | `I` | `main` + `I` |
+| `feature/<V>-<desc>` | 新功能 / 新模块 | `I` | `I` |
+| `bugfix/<V>-<desc>` | 缺陷修复 | `I` | `I` |
+| `refactor/<V>-<desc>` | 重构（行为不变） | `I` | `I` |
+| `chore/<V>-<desc>` | 文档 / 工程维护 | `I` | `I` |
+| `hotfix/vX.Y.(Z+1)-<desc>` | 线上紧急修复 | `main` | `main` + `I` |
 
-- 描述必须说清改动本身：`feature/v1.0.0-song-download-resume`、`bugfix/v1.0.0-lyric-empty-lines`；禁止 `update`、`fix-bug`、`test1`。
-- **分支名由 AI 起名**：AI 拿到需求后先给出分支名并说明含义，再动手。
-- 小版本号怎么定：`main` 上的补丁发布走 `v1.0.1`、`v1.0.2`；功能累积到 `develop/v2` 才进 `v2.0.0`。
-- `release/vX.Y.Z`：正式发布分支，从 `develop/v1` 拉出；合入前必须在根目录 `CHANGELOG.md` 补齐对应版本条目（含日期与新增/修复/已知限制）；先合 `main` 并打 `vX.Y.Z` tag，再并回 `develop/v1`。允许直接以 `release/vX.Y.Z → main` 提 PR。
-- 合入只走 Gitee PR，合并用 `--no-ff` 保留分支历史；禁止 `push --force` 到 `main` / `develop/v1`。
+- 描述必须说清改动本身：`feature/v1.0.1-song-download-resume`、`bugfix/v1.0.1-lyric-empty-lines`；禁止 `update`、`fix-bug`、`test1`。
+- **分支名由 AI 起名**：AI 拿到需求后先按 §2.2 推导 `V`，给出分支名与基分支 `I` 并说明含义，再动手。
+- 小版本号怎么定：`main` 上的补丁发布走 `v1.0.1`、`v1.0.2`；每个补丁/功能版本线对应自己的集成分支 `develop/vX.Y.Z`，功能累积到下一大版本才进 `develop/v2.0.0`。
+- `release/vX.Y.Z`：正式发布分支，从当前 `I` 拉出；合入前必须在根目录 `CHANGELOG.md` 补齐对应版本条目（含日期与新增/修复/已知限制）；先合 `main` 并打 `vX.Y.Z` tag，再并回 `I`。允许直接以 `release/vX.Y.Z → main` 提 PR。
+- 合入只走 PR（`gitee` 为主平台，`origin` 指向 GitHub 双端同步；合并用 `--no-ff` 保留分支历史）；禁止 `push --force` 到 `main` 或任何 `develop/*`。
 - 一个分支只做一件事。需求变了先改文档再改代码。
 
-### 新建分支前必须先 pull 集成分支（硬）
+### 2.4 新建分支前的推导、pull 与落位自检（硬）
 
-每次新建对话、从 `develop/vX` 拉取新分支前，必须先执行 `git pull origin develop/vX`。
-
-`X` 是版本线编号（如 `v1`、`v2`），**禁止写死 `develop/v1`**：当前版本线是什么就用什么，版本升级后按新分支名执行。
+每次新建对话、从集成分支 `I` 拉取新分支前，必须先推导 `I`、`V` 并 pull `I`：
 
 ```bash
-git switch develop/vX
-git pull origin develop/vX
-git switch -c <类型>/<版本线>-<描述> develop/vX
+I=develop/v1.0.1                       # 取自 §2.1 当前活动集成分支，或列远端后与人确认
+case "$I" in
+  develop/v[0-9]*.[0-9]*.[0-9]*) V=${I#develop/} ;;
+  develop/v[0-9]*)               V="${I#develop/}.0.0" ;;
+  *) echo "非法集成分支: $I"; exit 1 ;;
+esac
+BRANCH="<feature|bugfix|refactor|chore>/${V}-<kebab-desc>"
+
+git switch "$I"
+git pull gitee "$I"                    # 本仓库 gitee 为 PR 主平台；origin(GitHub) 为双端备份
+git switch -c "$BRANCH" "$I"
 ```
 
-- `git switch -c <分支名> develop/vX` 基于的是**本地** `develop/vX`，不先 pull 会让新分支缺失最近提交，PR 阶段产生冲突。
+- `git switch -c "$BRANCH" "$I"` 基于的是**本地** `I`，不先 pull 会让新分支缺失最近提交，PR 阶段产生冲突。
+- **拉出后自检（不通过则立即停止，不得继续开发）**：
+  - `git merge-base --is-ancestor "$I" HEAD` 必须为真（证明确实从 `I` 拉出）；
+  - `git branch --show-current` 必须等于 `$BRANCH` 且包含 `/${V}-` 版本段（证明版本段与 `I` 一致）。
 - 有未提交改动时先处理（提交或 stash），再执行 pull。
 - pull 出现分叉时先在本地解决，禁止用 `--force` 覆盖集成分支。
 
